@@ -1,0 +1,131 @@
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ...database import get_db
+from ...models import TicketStatus, User
+from ...schemas import ActionResponse, BackupTicketCreate, SurveyCreate, TicketDetail, TicketRead
+from ...security import get_counter_user
+from ...services.activity_service import record_ticket_activity
+from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event
+from ...services.queue_service import create_ticket, get_ticket_by_token, queue_metrics
+from ...state_machine import transition, utcnow
+from .counters import finish, recall, skip, start
+
+router = APIRouter(prefix="/tickets", tags=["Tickets"])
+router.add_api_route("/{ticket_id}/recall", recall, methods=["POST"], response_model=ActionResponse)
+router.add_api_route("/{ticket_id}/skip", skip, methods=["POST"], response_model=ActionResponse)
+router.add_api_route("/{ticket_id}/start", start, methods=["POST"], response_model=ActionResponse)
+router.add_api_route("/{ticket_id}/finish", finish, methods=["POST"], response_model=ActionResponse)
+
+
+@router.get("/{token}", response_model=TicketDetail)
+async def ticket_status(token: str, db: AsyncSession = Depends(get_db)):
+    ticket = await get_ticket_by_token(db, token)
+    position, estimate, waiting = await queue_metrics(db, ticket)
+    detail = TicketDetail.model_validate(ticket)
+    detail.position = position
+    detail.estimate_minutes = estimate
+    detail.waiting_count = waiting
+    return detail
+
+
+@router.post("/backup", response_model=TicketRead, status_code=status.HTTP_201_CREATED)
+async def backup_ticket(payload: BackupTicketCreate, user: User = Depends(get_counter_user), db: AsyncSession = Depends(get_db)):
+    ticket = await create_ticket(
+        db,
+        payload.service_id,
+        customer_name=payload.customer_name,
+        phone=payload.phone,
+        source="backup",
+        branch_id=user.branch_id,
+        actor=user,
+    )
+    await enqueue_realtime_event(
+        db,
+        f"queue.{ticket.branch.code}.{ticket.service.code}",
+        "queue.updated",
+        {"ticket_code": ticket.ticket_code},
+        branch_id=ticket.branch_id,
+    )
+    await enqueue_realtime_event(
+        db,
+        f"display.{ticket.branch.code}",
+        "display.updated",
+        {"ticket_code": ticket.ticket_code, "status": ticket.status.value},
+        branch_id=ticket.branch_id,
+    )
+    await enqueue_branch_counter_updates(
+        db,
+        ticket.branch_id,
+        {"ticket_code": ticket.ticket_code, "status": ticket.status.value},
+    )
+    await db.commit()
+    await db.refresh(ticket, ["branch", "service"])
+    return ticket
+
+
+@router.post("/{token}/cancel", response_model=ActionResponse)
+async def cancel_ticket(token: str, db: AsyncSession = Depends(get_db)):
+    ticket = await get_ticket_by_token(db, token, for_update=True)
+    if ticket.status != TicketStatus.WAITING:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Hanya tiket yang masih menunggu dapat dibatalkan")
+    transition(ticket, TicketStatus.CANCELLED, at=utcnow())
+    await record_ticket_activity(
+        db,
+        ticket,
+        actor=None,
+        actor_name="Pelanggan",
+        action="ticket.cancelled",
+        summary=f"Tiket {ticket.ticket_code} dibatalkan pelanggan",
+    )
+    await enqueue_realtime_event(
+        db,
+        f"ticket.{ticket.token}",
+        "ticket.status",
+        {"status": TicketStatus.CANCELLED.value},
+        branch_id=ticket.branch_id,
+    )
+    await enqueue_realtime_event(
+        db,
+        f"queue.{ticket.branch.code}.{ticket.service.code}",
+        "queue.updated",
+        {"cancelled": ticket.ticket_code},
+        branch_id=ticket.branch_id,
+    )
+    await enqueue_realtime_event(
+        db,
+        f"display.{ticket.branch.code}",
+        "display.updated",
+        {"ticket_code": ticket.ticket_code, "status": ticket.status.value},
+        branch_id=ticket.branch_id,
+    )
+    await enqueue_branch_counter_updates(
+        db,
+        ticket.branch_id,
+        {"ticket_code": ticket.ticket_code, "status": ticket.status.value},
+    )
+    await db.commit()
+    return ActionResponse(ticket=TicketRead.model_validate(ticket), message="Tiket berhasil dibatalkan")
+
+
+@router.post("/{token}/survey", response_model=TicketRead)
+async def submit_survey(token: str, payload: SurveyCreate, db: AsyncSession = Depends(get_db)):
+    ticket = await get_ticket_by_token(db, token, for_update=True)
+    if ticket.status != TicketStatus.COMPLETED:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Penilaian tersedia setelah layanan selesai")
+    if ticket.satisfaction_rating is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Penilaian sudah pernah dikirim")
+    ticket.satisfaction_rating = payload.rating
+    ticket.satisfaction_comment = payload.comment
+    await record_ticket_activity(
+        db,
+        ticket,
+        actor=None,
+        actor_name="Pelanggan",
+        action="ticket.surveyed",
+        summary=f"Penilaian untuk tiket {ticket.ticket_code} dikirim",
+        metadata={"rating": payload.rating},
+    )
+    await db.commit()
+    return TicketRead.model_validate(ticket)

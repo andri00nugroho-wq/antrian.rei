@@ -1,0 +1,455 @@
+from datetime import date
+import uuid
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from ...config import get_settings
+from ...database import get_db
+from ...models import Booking, BookingStatus, Branch, Counter, Service, Ticket, TicketStatus, User, UserRole
+from ...schemas import ActionResponse, BookingRead, CounterDashboard, FinishTicketRequest, TicketRead
+from ...security import get_counter_user
+from ...services.activity_service import record_activity, record_ticket_activity
+from ...services.jobs import enqueue_branch_counter_updates, enqueue_job, enqueue_realtime_event
+from ...services.queue_service import business_today, create_ticket, enqueue_message, public_ticket_url, queue_metrics, update_service_average
+from ...services.settings_service import get_settings_map, render_template
+from ...state_machine import transition, utcnow
+
+router = APIRouter(prefix="/counters", tags=["Counters"])
+
+
+async def load_ticket(db: AsyncSession, ticket_id: uuid.UUID, *, branch_id: uuid.UUID, serialize_counter: bool = False) -> Ticket:
+    query = (
+        select(Ticket)
+        .options(selectinload(Ticket.service), selectinload(Ticket.counter).selectinload(Counter.service))
+        .where(Ticket.id == ticket_id, Ticket.branch_id == branch_id)
+    )
+    result = await db.execute(query)
+    ticket = result.scalar_one_or_none()
+    if not ticket:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tiket tidak ditemukan")
+    if serialize_counter and ticket.counter_id:
+        counter = await db.scalar(
+            select(Counter.id)
+            .where(Counter.id == ticket.counter_id, Counter.branch_id == ticket.branch_id)
+            .with_for_update()
+        )
+        if not counter:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Loket tiket tidak valid")
+    result = await db.execute(query.with_for_update().execution_options(populate_existing=True))
+    return result.scalar_one()
+
+
+def authorize_ticket(user: User, ticket: Ticket) -> None:
+    if ticket.branch_id != user.branch_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tiket bukan milik cabang Anda")
+    if user.role != UserRole.ADMIN and ticket.counter_id != user.counter_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tiket bukan milik loket Anda")
+
+
+async def ensure_no_other_active(db: AsyncSession, ticket: Ticket) -> None:
+    if not ticket.counter_id:
+        return
+    result = await db.execute(
+        select(Ticket.id).where(
+            Ticket.branch_id == ticket.branch_id,
+            Ticket.counter_id == ticket.counter_id,
+            Ticket.status.in_([TicketStatus.CALLED, TicketStatus.SERVING]),
+            Ticket.id != ticket.id,
+        )
+    )
+    if result.scalar_one_or_none():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Loket masih memiliki tiket aktif")
+
+
+async def enqueue_counter_update(db: AsyncSession, ticket: Ticket) -> None:
+    counter_name = ticket.counter.name if ticket.counter else None
+    await enqueue_realtime_event(
+        db,
+        f"counter.{ticket.counter_id}",
+        "counter.updated",
+        {"ticket_id": str(ticket.id), "ticket_code": ticket.ticket_code, "status": ticket.status.value},
+        branch_id=ticket.branch_id,
+    )
+    await enqueue_realtime_event(
+        db,
+        f"queue.{ticket.branch.code}.{ticket.service.code}",
+        "queue.updated",
+        {"ticket_code": ticket.ticket_code, "status": ticket.status.value, "counter_name": counter_name},
+        branch_id=ticket.branch_id,
+    )
+    await enqueue_realtime_event(
+        db,
+        f"ticket.{ticket.token}",
+        "ticket.status",
+        {"status": ticket.status.value, "ticket_code": ticket.ticket_code, "counter_name": counter_name},
+        branch_id=ticket.branch_id,
+    )
+    await enqueue_realtime_event(
+        db,
+        f"display.{ticket.branch.code}",
+        "display.updated",
+        {"ticket_code": ticket.ticket_code, "status": ticket.status.value, "counter_name": counter_name},
+        branch_id=ticket.branch_id,
+    )
+
+
+@router.get("/mine", response_model=CounterDashboard)
+async def my_counter(
+    counter_id: uuid.UUID | None = Query(default=None),
+    service_id: uuid.UUID | None = Query(default=None),
+    all_services: bool = Query(default=False),
+    user: User = Depends(get_counter_user),
+    db: AsyncSession = Depends(get_db),
+):
+    selected_id = counter_id if user.role == UserRole.ADMIN and counter_id else user.counter_id
+    if not selected_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Pilih loket terlebih dahulu")
+    result = await db.execute(
+        select(Counter)
+        .options(selectinload(Counter.service))
+        .where(Counter.id == selected_id, Counter.branch_id == user.branch_id, Counter.active)
+        .with_for_update()
+    )
+    counter = result.scalar_one_or_none()
+    if not counter:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Loket tidak tersedia")
+    active_result = await db.execute(
+        select(Ticket)
+        .options(selectinload(Ticket.service), selectinload(Ticket.counter).selectinload(Counter.service))
+        .where(
+            Ticket.branch_id == user.branch_id,
+            Ticket.counter_id == counter.id,
+            Ticket.status.in_([TicketStatus.CALLED, TicketStatus.SERVING]),
+        )
+        .order_by(Ticket.called_at.desc())
+        .limit(1)
+    )
+    waiting_query = (
+        select(Ticket)
+        .options(selectinload(Ticket.service))
+        .where(Ticket.branch_id == user.branch_id, Ticket.status == TicketStatus.WAITING)
+    )
+    if service_id:
+        waiting_query = waiting_query.where(Ticket.service_id == service_id).order_by(
+            Ticket.queue_number, Ticket.queued_at, Ticket.id
+        )
+    elif all_services or not counter.service_id:
+        waiting_query = waiting_query.order_by(Ticket.queued_at, Ticket.id)
+    else:
+        waiting_query = waiting_query.where(Ticket.service_id == counter.service_id).order_by(
+            Ticket.queue_number, Ticket.queued_at, Ticket.id
+        )
+    waiting_result = await db.execute(waiting_query.limit(50))
+    return CounterDashboard(counter=counter, active_ticket=active_result.scalar_one_or_none(), waiting=waiting_result.scalars().all())
+
+
+@router.post("/{counter_id}/call-next", response_model=ActionResponse)
+async def call_next(
+    counter_id: uuid.UUID,
+    service_id: uuid.UUID | None = Query(default=None),
+    all_services: bool = Query(default=False),
+    user: User = Depends(get_counter_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if user.role != UserRole.ADMIN and user.counter_id != counter_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Anda hanya dapat mengoperasikan loket sendiri")
+    result = await db.execute(
+        select(Counter).where(Counter.id == counter_id, Counter.branch_id == user.branch_id, Counter.active).with_for_update()
+    )
+    counter = result.scalar_one_or_none()
+    if not counter:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Loket tidak tersedia")
+    active_result = await db.execute(
+        select(Ticket.id).where(
+            Ticket.branch_id == user.branch_id,
+            Ticket.counter_id == counter.id,
+            Ticket.status.in_([TicketStatus.CALLED, TicketStatus.SERVING]),
+        )
+    )
+    if active_result.scalar_one_or_none():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Selesaikan atau lewati tiket aktif terlebih dahulu")
+    query = select(Ticket).where(Ticket.branch_id == user.branch_id, Ticket.status == TicketStatus.WAITING)
+    if service_id:
+        query = query.where(Ticket.service_id == service_id).order_by(
+            Ticket.queue_number, Ticket.queued_at, Ticket.id
+        )
+    elif all_services or not counter.service_id:
+        query = query.order_by(Ticket.queued_at, Ticket.id)
+    else:
+        query = query.where(Ticket.service_id == counter.service_id).order_by(
+            Ticket.queue_number, Ticket.queued_at, Ticket.id
+        )
+    result = await db.execute(
+        query.options(selectinload(Ticket.service), selectinload(Ticket.branch), selectinload(Ticket.counter))
+        .with_for_update(skip_locked=True)
+        .limit(1)
+    )
+    ticket = result.scalar_one_or_none()
+    if not ticket:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Belum ada antrian berikutnya")
+    transition(ticket, TicketStatus.CALLED, counter_id=counter.id, user_id=user.id)
+    await record_ticket_activity(
+        db,
+        ticket,
+        actor=user,
+        action="ticket.called",
+        summary=f"Tiket {ticket.ticket_code} dipanggil ke {counter.name}",
+    )
+    if ticket.phone:
+        settings = await get_settings_map(db, branch_id=ticket.branch_id)
+        text = render_template(
+            settings["wa_templates"]["called"],
+            {"kode": ticket.ticket_code, "loket": counter.name},
+        )
+        await enqueue_message(
+            db,
+            branch_id=ticket.branch_id,
+            phone=ticket.phone,
+            text=text,
+            kind="called",
+            ticket_id=ticket.id,
+            unique_key=f"called:{ticket.id}:{ticket.call_count}",
+        )
+    await enqueue_counter_update(db, ticket)
+    await enqueue_realtime_event(
+        db,
+        f"display.{ticket.branch.code}",
+        "ticket.called",
+        {"ticket_code": ticket.ticket_code, "counter_name": counter.name},
+        branch_id=ticket.branch_id,
+    )
+    await db.commit()
+    await db.refresh(ticket, ["service", "counter"])
+    return ActionResponse(ticket=TicketRead.model_validate(ticket), message=f"Nomor {ticket.ticket_code} dipanggil")
+
+
+async def recall(ticket_id: uuid.UUID, user: User = Depends(get_counter_user), db: AsyncSession = Depends(get_db)):
+    ticket = await load_ticket(db, ticket_id, branch_id=user.branch_id, serialize_counter=True)
+    authorize_ticket(user, ticket)
+    await ensure_no_other_active(db, ticket)
+    if ticket.status == TicketStatus.CALLED:
+        ticket.call_count += 1
+        ticket.called_at = utcnow()
+    elif ticket.status == TicketStatus.SKIPPED:
+        transition(ticket, TicketStatus.CALLED, user_id=user.id)
+    else:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Tiket tidak dapat dipanggil ulang")
+    await record_ticket_activity(
+        db,
+        ticket,
+        actor=user,
+        action="ticket.recalled",
+        summary=f"Tiket {ticket.ticket_code} dipanggil ulang",
+    )
+    if ticket.phone:
+        settings = await get_settings_map(db, branch_id=ticket.branch_id)
+        text = render_template(settings["wa_templates"]["called"], {"kode": ticket.ticket_code, "loket": ticket.counter.name if ticket.counter else "loket"})
+        await enqueue_message(
+            db,
+            branch_id=ticket.branch_id,
+            phone=ticket.phone,
+            text=text,
+            kind="called",
+            ticket_id=ticket.id,
+            unique_key=f"called:{ticket.id}:{ticket.call_count}",
+        )
+    await enqueue_counter_update(db, ticket)
+    await enqueue_realtime_event(
+        db,
+        f"display.{ticket.branch.code}",
+        "ticket.called",
+        {"ticket_code": ticket.ticket_code, "counter_name": ticket.counter.name if ticket.counter else None},
+        branch_id=ticket.branch_id,
+    )
+    await db.commit()
+    return ActionResponse(ticket=TicketRead.model_validate(ticket), message=f"Nomor {ticket.ticket_code} dipanggil ulang")
+
+
+async def skip(ticket_id: uuid.UUID, user: User = Depends(get_counter_user), db: AsyncSession = Depends(get_db)):
+    ticket = await load_ticket(db, ticket_id, branch_id=user.branch_id)
+    authorize_ticket(user, ticket)
+    transition(ticket, TicketStatus.SKIPPED)
+    await record_ticket_activity(
+        db,
+        ticket,
+        actor=user,
+        action="ticket.skipped",
+        summary=f"Tiket {ticket.ticket_code} dilewati",
+    )
+    await enqueue_counter_update(db, ticket)
+    await db.commit()
+    return ActionResponse(ticket=TicketRead.model_validate(ticket), message="Tiket ditandai dilewati")
+
+
+async def start(ticket_id: uuid.UUID, user: User = Depends(get_counter_user), db: AsyncSession = Depends(get_db)):
+    ticket = await load_ticket(db, ticket_id, branch_id=user.branch_id, serialize_counter=True)
+    authorize_ticket(user, ticket)
+    await ensure_no_other_active(db, ticket)
+    transition(ticket, TicketStatus.SERVING, user_id=user.id)
+    await record_ticket_activity(
+        db,
+        ticket,
+        actor=user,
+        action="ticket.started",
+        summary=f"Pelayanan tiket {ticket.ticket_code} dimulai",
+    )
+    await enqueue_counter_update(db, ticket)
+    await db.commit()
+    return ActionResponse(ticket=TicketRead.model_validate(ticket), message="Pelayanan dimulai")
+
+
+async def finish(
+    ticket_id: uuid.UUID,
+    payload: FinishTicketRequest | None = Body(default=None),
+    user: User = Depends(get_counter_user),
+    db: AsyncSession = Depends(get_db),
+):
+    ticket = await load_ticket(db, ticket_id, branch_id=user.branch_id)
+    authorize_ticket(user, ticket)
+    outcome = payload.transaction_outcome if payload else "transacted"
+    transition(ticket, TicketStatus.COMPLETED)
+    ticket.transaction_outcome = outcome
+    await record_ticket_activity(
+        db,
+        ticket,
+        actor=user,
+        action="ticket.completed",
+        summary=f"Pelayanan tiket {ticket.ticket_code} selesai ({'Jadi transaksi' if outcome == 'transacted' else 'Tidak transaksi'})",
+        metadata={"transaction_outcome": outcome},
+    )
+    await update_service_average(db, ticket.service_id)
+    if ticket.phone:
+        settings = await get_settings_map(db, branch_id=ticket.branch_id)
+        text = render_template(
+            settings["wa_templates"]["completed"],
+            {"kode": ticket.ticket_code, "link": f"{get_settings().public_base_url.rstrip('/')}/antrian/{ticket.token}"},
+        )
+        await enqueue_message(
+            db,
+            branch_id=ticket.branch_id,
+            phone=ticket.phone,
+            text=text,
+            kind="completed",
+            ticket_id=ticket.id,
+            unique_key=f"completed:{ticket.id}",
+        )
+        await enqueue_job(
+            db,
+            "ticket.survey",
+            {"ticket_id": str(ticket.id)},
+            branch_id=ticket.branch_id,
+            unique_key=f"survey-job:{ticket.id}",
+            delay_seconds=600,
+        )
+    await enqueue_counter_update(db, ticket)
+    await db.commit()
+    return ActionResponse(ticket=TicketRead.model_validate(ticket), message="Pelayanan selesai")
+
+
+@router.get("/bookings", response_model=list[BookingRead])
+async def list_counter_bookings(
+    booking_date: date | None = Query(default=None, alias="date"),
+    user: User = Depends(get_counter_user),
+    db: AsyncSession = Depends(get_db),
+):
+    query = (
+        select(Booking)
+        .where(Booking.branch_id == user.branch_id)
+        .options(selectinload(Booking.service))
+        .order_by(Booking.booking_date, Booking.booking_time)
+    )
+    if booking_date:
+        query = query.where(Booking.booking_date == booking_date)
+    result = await db.execute(query.limit(500))
+    return result.scalars().all()
+
+
+@router.post("/bookings/{booking_id}/convert", response_model=BookingRead)
+async def convert_counter_booking(
+    booking_id: uuid.UUID,
+    user: User = Depends(get_counter_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Booking)
+        .where(Booking.id == booking_id, Booking.branch_id == user.branch_id)
+        .with_for_update()
+    )
+    booking = result.scalar_one_or_none()
+    if not booking:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking tidak ditemukan")
+    if booking.ticket_id:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Booking sudah dikonversi menjadi tiket")
+    if booking.status not in {BookingStatus.SCHEDULED, BookingStatus.CONFIRMED}:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Booking tidak dapat dikonversi")
+    if booking.booking_date != business_today():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Booking hanya dapat dikonversi pada tanggal booking")
+    branch = await db.scalar(select(Branch).where(Branch.id == user.branch_id))
+    if not branch:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cabang tidak ditemukan")
+    ticket = await create_ticket(
+        db,
+        booking.service_id,
+        customer_name=booking.customer_name,
+        phone=booking.phone,
+        source="booking",
+        branch_id=branch.id,
+        actor=user,
+    )
+    position, estimate, _ = await queue_metrics(db, ticket)
+    settings = await get_settings_map(db, branch_id=branch.id)
+    service = await db.scalar(
+        select(Service).where(Service.id == booking.service_id, Service.branch_id == branch.id)
+    )
+    if not service:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Layanan tidak ditemukan")
+    text = render_template(
+        settings["wa_templates"]["ticket"],
+        {
+            "kode": ticket.ticket_code,
+            "layanan": service.name,
+            "posisi": position,
+            "estimasi": estimate,
+            "link": public_ticket_url(ticket.token),
+            "nama": booking.customer_name,
+        },
+    )
+    await enqueue_message(
+        db,
+        branch_id=branch.id,
+        phone=booking.phone,
+        text=text,
+        kind="ticket",
+        ticket_id=ticket.id,
+        unique_key=f"ticket:{ticket.id}",
+    )
+    booking.ticket_id = ticket.id
+    booking.status = BookingStatus.CONFIRMED
+    await enqueue_realtime_event(
+        db,
+        f"display.{branch.code}",
+        "display.updated",
+        {"ticket_code": ticket.ticket_code, "status": ticket.status.value},
+        branch_id=branch.id,
+    )
+    await enqueue_branch_counter_updates(
+        db,
+        branch.id,
+        {"ticket_code": ticket.ticket_code, "status": ticket.status.value},
+    )
+    await record_activity(
+        db,
+        actor=user,
+        branch_id=branch.id,
+        action="booking.converted",
+        entity_type="booking",
+        entity_id=booking.id,
+        summary=f"Booking {str(booking.id)[:8].upper()} divalidasi di loket menjadi tiket {ticket.ticket_code}",
+        metadata={"ticket_id": str(ticket.id), "ticket_code": ticket.ticket_code},
+    )
+    await db.commit()
+    await db.refresh(booking, ["service"])
+    return booking

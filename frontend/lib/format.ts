@@ -1,0 +1,93 @@
+import type { TicketStatus, BookingStatus } from "./types";
+
+export function toDateInputValue(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function formatDate(value?: string | null, options?: Intl.DateTimeFormatOptions): string {
+  if (!value) return "-";
+  const date = new Date(value.length === 10 ? `${value}T00:00:00` : value);
+  if (Number.isNaN(date.getTime())) return "-";
+  return new Intl.DateTimeFormat("id-ID", options ?? { day: "numeric", month: "long", year: "numeric" }).format(date);
+}
+
+export function formatTime(value?: string | null): string {
+  if (!value) return "-";
+  const timeOnly = /^\d{2}:\d{2}(:\d{2})?$/.test(value);
+  const date = new Date(timeOnly ? `1970-01-01T${value}` : value);
+  if (Number.isNaN(date.getTime())) return "-";
+  return new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit" }).format(date);
+}
+
+export function formatDateTime(value?: string | null): string {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+export function formatClock(date: Date): string {
+  return new Intl.DateTimeFormat("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).format(date);
+}
+
+export function minutesLabel(value?: number | null): string {
+  if (value == null) return "-";
+  if (value <= 1) return "kurang dari 1 menit";
+  return `± ${value} menit`;
+}
+
+const ticketStatus: Record<TicketStatus, { label: string; tone: "neutral" | "info" | "warning" | "success" | "danger" }> = {
+  waiting: { label: "Menunggu", tone: "neutral" },
+  called: { label: "Dipanggil", tone: "warning" },
+  serving: { label: "Dilayani", tone: "info" },
+  completed: { label: "Selesai", tone: "success" },
+  skipped: { label: "Dilewati", tone: "warning" },
+  cancelled: { label: "Dibatalkan", tone: "danger" },
+};
+
+export function ticketStatusMeta(status: TicketStatus) {
+  return ticketStatus[status] ?? { label: status, tone: "neutral" as const };
+}
+
+const bookingStatus: Record<BookingStatus, { label: string; tone: "neutral" | "info" | "warning" | "success" | "danger" }> = {
+  scheduled: { label: "Terjadwal", tone: "neutral" },
+  confirmed: { label: "Dikonfirmasi", tone: "info" },
+  cancelled: { label: "Dibatalkan", tone: "danger" },
+  completed: { label: "Selesai", tone: "success" },
+};
+
+export function bookingStatusMeta(status: BookingStatus) {
+  return bookingStatus[status] ?? { label: status, tone: "neutral" as const };
+}
+
+export function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  return "Terjadi kesalahan. Silakan coba kembali.";
+}
+
+export function formatBranchDisplayName(name?: string | null): string {
+  const clean = (name ?? "").trim();
+  if (!clean) return "Raja Emas Indonesia";
+  if (/^raja emas indonesia\b/i.test(clean)) return clean;
+  return `Raja Emas Indonesia - ${clean}`;
+}
+
+export function elapsedMinutes(value?: string | null): number {
+  if (!value) return 0;
+  const difference = Date.now() - new Date(value).getTime();
+  return Number.isNaN(difference) ? 0 : Math.max(0, Math.floor(difference / 60000));
+}

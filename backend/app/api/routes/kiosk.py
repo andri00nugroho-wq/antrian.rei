@@ -1,0 +1,137 @@
+import secrets
+from datetime import timedelta
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ...database import get_db
+from ...models import QrToken, Ticket
+from ...schemas import KioskTicketCreate, KioskTicketReceipt, QrRead
+from ...services.branch_service import get_branch, resolve_branch_wa_config
+from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event
+from ...services.queue_service import create_ticket
+from ...services.settings_service import get_setting
+from ...state_machine import utcnow
+
+router = APIRouter(prefix="/kiosk", tags=["Kiosk"])
+
+
+@router.get("/qr", response_model=QrRead)
+async def get_qr(
+    kiosk_id: str = Query(default="kiosk-1", min_length=1, max_length=80),
+    branch: str | None = Query(default=None, min_length=2, max_length=24),
+    db: AsyncSession = Depends(get_db),
+):
+    branch_data = await get_branch(db, branch, active_only=True)
+    wa_config = await resolve_branch_wa_config(db, branch_data)
+    if not wa_config or not wa_config.wa_number:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="WhatsApp cabang belum dikonfigurasi",
+        )
+    now = utcnow()
+    if db.bind.dialect.name == "postgresql":
+        await db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+            {"key": f"kiosk:{branch_data.id}:{kiosk_id}"},
+        )
+    result = await db.execute(
+        select(QrToken)
+        .where(QrToken.branch_id == branch_data.id, QrToken.kiosk_id == kiosk_id, QrToken.used_at.is_(None), QrToken.expires_at > now)
+        .order_by(QrToken.created_at.desc())
+        .limit(1)
+    )
+    token = result.scalar_one_or_none()
+    if not token:
+        previous = await db.execute(
+            select(QrToken)
+            .where(QrToken.branch_id == branch_data.id, QrToken.kiosk_id == kiosk_id, QrToken.used_at.is_(None))
+            .with_for_update()
+        )
+        for old_token in previous.scalars():
+            old_token.used_at = now
+        ttl = int(await get_setting(db, "qr_ttl_seconds", 300, branch_id=branch_data.id))
+        token = QrToken(
+            branch_id=branch_data.id,
+            token=secrets.token_urlsafe(32),
+            kiosk_id=kiosk_id,
+            expires_at=now + timedelta(seconds=ttl),
+        )
+        db.add(token)
+        await db.commit()
+        await db.refresh(token)
+    qr_payload = f"https://wa.me/{wa_config.wa_number}?text={quote(token.token)}"
+    return QrRead(
+        token=token.token,
+        qr_payload=qr_payload,
+        expires_at=token.expires_at,
+        kiosk_id=token.kiosk_id,
+        branch={"id": branch_data.id, "code": branch_data.code, "name": branch_data.name, "active": branch_data.active},
+    )
+
+
+@router.get("/customer-lookup")
+async def lookup_customer(
+    phone: str = Query(min_length=4, max_length=32),
+    branch: str | None = Query(default=None, min_length=2, max_length=24),
+    db: AsyncSession = Depends(get_db),
+):
+    branch_data = await get_branch(db, branch, active_only=True)
+    clean_phone = "".join(ch for ch in phone if ch.isdigit())
+    if len(clean_phone) < 6:
+        return {"found": False, "customer_name": None}
+    result = await db.execute(
+        select(Ticket.customer_name)
+        .where(
+            Ticket.branch_id == branch_data.id,
+            Ticket.phone.is_not(None),
+            Ticket.customer_name.is_not(None),
+            Ticket.phone.ilike(f"%{clean_phone[-8:]}"),
+        )
+        .order_by(Ticket.created_at.desc())
+        .limit(1)
+    )
+    name = result.scalar_one_or_none()
+    return {"found": bool(name), "customer_name": name}
+
+
+@router.post("/tickets", response_model=KioskTicketReceipt, status_code=status.HTTP_201_CREATED)
+async def create_kiosk_ticket(
+    payload: KioskTicketCreate,
+    branch: str | None = Query(default=None, min_length=2, max_length=24),
+    db: AsyncSession = Depends(get_db),
+):
+    branch_data = await get_branch(db, branch, active_only=True)
+    ticket = await create_ticket(db, payload.service_id, source="kiosk", branch_id=branch_data.id, customer_name=payload.customer_name, phone=payload.phone)
+    await enqueue_realtime_event(
+        db,
+        f"queue.{branch_data.code}.{ticket.service.code}",
+        "queue.updated",
+        {"ticket_code": ticket.ticket_code},
+        branch_id=branch_data.id,
+    )
+    await enqueue_realtime_event(
+        db,
+        f"display.{branch_data.code}",
+        "display.updated",
+        {"ticket_code": ticket.ticket_code, "status": ticket.status.value},
+        branch_id=branch_data.id,
+    )
+    await enqueue_branch_counter_updates(
+        db,
+        branch_data.id,
+        {"ticket_code": ticket.ticket_code, "status": ticket.status.value},
+    )
+    await db.commit()
+    await db.refresh(ticket, ["service", "branch"])
+    return KioskTicketReceipt(
+        ticket_code=ticket.ticket_code,
+        service_name=ticket.service.name,
+        branch_name=ticket.branch.name,
+        queued_at=ticket.queued_at,
+        token=ticket.token,
+        customer_name=ticket.customer_name,
+        phone=ticket.phone,
+    )

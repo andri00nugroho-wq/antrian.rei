@@ -1,0 +1,2247 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { BrandMark } from "@/components/public-shell";
+import { GoldPrices } from "@/components/gold-prices";
+import { Icon, type IconName } from "@/components/icon";
+import {
+  Alert,
+  Badge,
+  Button,
+  ButtonLink,
+  Card,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  Field,
+  Input,
+  LoadingState,
+  Modal,
+  PageHeader,
+  Select,
+  StatCard,
+  TicketBadge,
+  cx,
+} from "@/components/ui";
+import { api, clearAccessToken, getAccessToken, setStoredUser } from "@/lib/api";
+import { errorMessage, formatDate, formatDateTime, formatTime } from "@/lib/format";
+import type {
+  ActivityLog,
+  Branch,
+  BranchAdminInput,
+  BranchInput,
+  BranchListResponse,
+  BranchWhatsAppInput,
+  CustomerApiConfig,
+  CustomerListResponse,
+  GlobalTicket,
+  GoldPriceData,
+  Id,
+  ManagedUserInput,
+  ReiBranchListResponse,
+  Service,
+  StaffDirectoryListResponse,
+  StandardServiceCode,
+  SuperadminDashboard,
+  SuperadminWaOverview,
+  TicketStatus,
+  User,
+} from "@/lib/types";
+
+type SuperadminSection = "ringkasan" | "harga" | "cabang" | "layanan" | "pengguna" | "antrian" | "aktivitas" | "api_customer" | "pengaturan";
+type Notice = { tone: "success" | "danger"; message: string };
+
+const NAVIGATION: Array<{ id: SuperadminSection; label: string; icon: IconName }> = [
+  { id: "ringkasan", label: "Ringkasan", icon: "chart" },
+  { id: "harga", label: "Harga Emas", icon: "goldBar" },
+  { id: "cabang", label: "Cabang", icon: "building" },
+  { id: "layanan", label: "Layanan", icon: "route" },
+  { id: "pengguna", label: "Pengguna", icon: "users" },
+  { id: "antrian", label: "Antrian", icon: "ticket" },
+  { id: "aktivitas", label: "Log Aktivitas", icon: "clockRotate" },
+  { id: "api_customer", label: "API", icon: "lock" },
+  { id: "pengaturan", label: "Pengaturan", icon: "whatsapp" },
+];
+
+const GOLD_REGIONS = [
+  { value: "jawa", label: "Jawa" },
+  { value: "bali-sumatera-lombok-bangka", label: "Bali, Sumatera, Lombok, Bangka" },
+  { value: "kalimantan-sulawesi-indonesia-timur", label: "Kalimantan, Sulawesi, Indonesia Timur" },
+  { value: "batam", label: "Batam" },
+];
+
+const BUYBACK_REGIONS = [
+  { value: "jawa", label: "Jawa" },
+  { value: "sumatera-bali", label: "Sumatera, Bali" },
+  { value: "kalimantan-sulawesi-lombok", label: "Kalimantan, Sulawesi, Lombok" },
+  { value: "batam", label: "Batam" },
+];
+
+const LIST_PAGE_SIZE = 50;
+
+const TICKET_STATUS_OPTIONS: Array<{ value: TicketStatus; label: string }> = [
+  { value: "waiting", label: "Menunggu" },
+  { value: "called", label: "Dipanggil" },
+  { value: "serving", label: "Dilayani" },
+  { value: "completed", label: "Selesai" },
+  { value: "skipped", label: "Dilewati" },
+  { value: "cancelled", label: "Dibatalkan" },
+];
+
+const STANDARD_SERVICE_OPTIONS: Array<{ value: StandardServiceCode; label: string }> = [
+  { value: "A", label: "A — JUAL" },
+  { value: "B", label: "B — CEK BARANG" },
+  { value: "C", label: "C — BELI" },
+  { value: "D", label: "D — TANYA HARGA" },
+];
+
+const TABLE_HEAD = "px-4 py-3 text-left text-[10px] font-extrabold uppercase tracking-[0.12em] text-muted";
+const TABLE_CELL = "px-4 py-4 align-middle text-sm text-ink";
+
+function useRemoteData<T>(load: () => Promise<T>, dependencies: unknown[]) {
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  const requestRef = useRef(0);
+  const dataRef = useRef<T | null>(null);
+  const [data, setData] = useState<T | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  const reload = useCallback(async (background = false) => {
+    const requestId = ++requestRef.current;
+    setError(null);
+    if (background && dataRef.current !== null) setRefreshing(true);
+    else setLoading(true);
+    try {
+      const result = await loadRef.current();
+      if (requestId !== requestRef.current) return;
+      dataRef.current = result;
+      setData(result);
+    } catch (loadError) {
+      if (requestId === requestRef.current) setError(loadError);
+    } finally {
+      if (requestId === requestRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void reload();
+    return () => {
+      requestRef.current += 1;
+    };
+  }, [...dependencies, reload]);
+
+  return { data, loading, refreshing, error, reload };
+}
+
+function NoticeAlert({ notice, onDismiss }: { notice: Notice; onDismiss: () => void }) {
+  return (
+    <Alert tone={notice.tone} title={notice.tone === "success" ? "Berhasil" : "Tindakan gagal"} className="mb-4">
+      <div className="flex items-start justify-between gap-4">
+        <p>{notice.message}</p>
+        <Button type="button" variant="ghost" size="sm" icon="xmark" onClick={onDismiss} aria-label="Tutup pemberitahuan" className="-mr-2 -mt-2 shrink-0" />
+      </div>
+    </Alert>
+  );
+}
+
+function RefreshButton({ loading, onClick }: { loading: boolean; onClick: () => void }) {
+  return <Button type="button" variant="outline" icon="refresh" loading={loading} onClick={onClick}>Segarkan</Button>;
+}
+
+function ActiveBadge({ active }: { active: boolean }) {
+  return <Badge tone={active ? "success" : "neutral"}>{active ? "Aktif" : "Nonaktif"}</Badge>;
+}
+
+function RoleBadge({ role }: { role: User["role"] | null }) {
+  if (role === "superadmin") return <Badge tone="gold"><Icon name="shield" />SUPERADMIN</Badge>;
+  if (role === "admin") return <Badge tone="info"><Icon name="userShield" />Admin cabang</Badge>;
+  if (!role) return <Badge><Icon name="server" />Sistem / pelanggan</Badge>;
+  return <Badge><Icon name="user" />Staff</Badge>;
+}
+
+function RegionLabel(value: string, options: typeof GOLD_REGIONS): string {
+  return options.find((option) => option.value === value)?.label ?? value;
+}
+
+export default function SuperadminPage() {
+  const router = useRouter();
+  const [session, setSession] = useState<User | null>(null);
+  const [checking, setChecking] = useState(true);
+
+  useEffect(() => {
+    const token = getAccessToken();
+    if (!token) {
+      void router.replace("/admin");
+      return;
+    }
+    let active = true;
+    api.me()
+      .then((user) => {
+        if (!active) return;
+        if (!user.active) throw new Error("Akun tidak aktif");
+        if (user.role !== "superadmin") {
+          void router.replace("/admin");
+          return;
+        }
+        setSession(user);
+        setStoredUser(user);
+      })
+      .catch(() => {
+        if (!active) return;
+        clearAccessToken();
+        void router.replace("/admin");
+      })
+      .finally(() => {
+        if (active) setChecking(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [router]);
+
+  useEffect(() => {
+    const onExpired = () => {
+      clearAccessToken();
+      setSession(null);
+      void router.replace("/admin");
+    };
+    window.addEventListener("antrian:auth-expired", onExpired);
+    return () => window.removeEventListener("antrian:auth-expired", onExpired);
+  }, [router]);
+
+  const logout = useCallback(() => {
+    clearAccessToken();
+    setSession(null);
+    void router.replace("/admin");
+  }, [router]);
+
+  if (checking || !session) {
+    return (
+      <main className="dark-grid flex min-h-dvh items-center justify-center px-4">
+        <LoadingState label="Memeriksa akses SUPERADMIN..." />
+      </main>
+    );
+  }
+
+  return <SuperadminShell session={session} onLogout={logout} />;
+}
+
+function SuperadminShell({ session, onLogout }: { session: User; onLogout: () => void }) {
+  const [section, setSection] = useState<SuperadminSection>("ringkasan");
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const current = NAVIGATION.find((item) => item.id === section) ?? NAVIGATION[0];
+
+  const navigate = (next: SuperadminSection) => {
+    setSection(next);
+    setMobileOpen(false);
+  };
+
+  return (
+    <div className="admin-pattern min-h-dvh text-ink">
+      <a href="#superadmin-content" className="skip-link">Lewati ke konten</a>
+      <aside className="fixed inset-y-0 left-0 z-50 hidden w-72 flex-col overflow-hidden bg-navy text-white lg:flex">
+        <div className="relative border-b border-white/10 px-6 py-6">
+          <div className="absolute -right-16 -top-20 h-52 w-52 rounded-full bg-brand/25 blur-3xl" />
+          <div className="relative flex items-center gap-3">
+            <BrandMark className="h-11 w-11 rounded-2xl" priority />
+            <div><p className="text-xl font-black tracking-tight">Antrian REI</p><p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-gold">Superadmin</p></div>
+          </div>
+        </div>
+        <div className="px-4 pt-5">
+          <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-white/10 to-white/[0.03] p-4">
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-400">Pusat kendali</p>
+            <p className="mt-2 text-sm font-extrabold">Satu jaringan, data terpisah.</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-400">Kelola cabang dan akses tanpa mencampur antrian pelanggan.</p>
+          </div>
+        </div>
+        <nav aria-label="Navigasi SUPERADMIN" className="flex-1 space-y-1 overflow-y-auto px-4 py-6">
+          {NAVIGATION.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => navigate(item.id)}
+              aria-current={section === item.id ? "page" : undefined}
+              className={cx(
+                "flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-extrabold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30",
+                section === item.id ? "bg-white/10 text-white shadow-inner" : "text-slate-400 hover:bg-white/5 hover:text-white",
+              )}
+            >
+              <Icon name={item.icon} className={cx("w-5", section === item.id ? "text-gold" : "text-slate-500")} />
+              {item.label}
+              {section === item.id ? <Icon name="chevronRight" className="ml-auto text-slate-500" /> : null}
+            </button>
+          ))}
+        </nav>
+        <div className="border-t border-white/10 p-4">
+          <div className="flex items-center gap-3 rounded-2xl bg-white/5 p-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand"><Icon name="userShield" size="lg" /></span>
+            <div className="min-w-0 flex-1"><p className="truncate text-sm font-extrabold">{session.name}</p><p className="truncate text-[11px] font-semibold text-slate-400">{session.email}</p></div>
+            <Button type="button" variant="ghost" size="icon" icon="logout" onClick={onLogout} aria-label="Keluar dari akun" className="shrink-0 text-slate-400 hover:bg-white/10 hover:text-white" />
+          </div>
+        </div>
+      </aside>
+
+      <header className="sticky top-0 z-40 border-b border-line bg-white/90 backdrop-blur-xl lg:hidden">
+        <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <BrandMark className="h-10 w-10 rounded-xl" priority />
+            <div className="min-w-0"><p className="truncate text-sm font-black">Pusat kendali</p><p className="truncate text-[11px] font-bold text-muted">{current.label}</p></div>
+          </div>
+          <div className="flex items-center gap-1">
+            <Button type="button" variant="ghost" size="icon" icon="logout" onClick={onLogout} aria-label="Keluar dari akun" />
+            <Button type="button" variant="outline" size="icon" icon={mobileOpen ? "xmark" : "bars"} onClick={() => setMobileOpen((open) => !open)} aria-label={mobileOpen ? "Tutup navigasi" : "Buka navigasi"} aria-expanded={mobileOpen} aria-controls="superadmin-mobile-nav" />
+          </div>
+        </div>
+        {mobileOpen ? (
+          <nav id="superadmin-mobile-nav" aria-label="Navigasi SUPERADMIN seluler" className="grid grid-cols-2 gap-2 border-t border-line bg-white p-4 sm:grid-cols-5">
+            {NAVIGATION.map((item) => (
+              <button key={item.id} type="button" onClick={() => navigate(item.id)} aria-current={section === item.id ? "page" : undefined} className={cx("flex flex-col items-center gap-2 rounded-xl border px-3 py-3 text-xs font-extrabold", section === item.id ? "border-brand bg-brand-soft text-brand-dark" : "border-line text-muted hover:bg-slate-50")}>
+                <Icon name={item.icon} />{item.label}
+              </button>
+            ))}
+          </nav>
+        ) : null}
+      </header>
+
+      <div className="flex min-h-dvh flex-col lg:pl-72">
+        <main id="superadmin-content" className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+          {section === "ringkasan" ? <OverviewSection onNavigate={navigate} /> : null}
+          {section === "harga" ? <SuperadminGoldPricesSection /> : null}
+          {section === "cabang" ? <BranchesSection /> : null}
+          {section === "layanan" ? <SuperadminServicesSection /> : null}
+          {section === "pengguna" ? <UsersSection currentUserId={session.id} /> : null}
+          {section === "antrian" ? <GlobalTicketsSection /> : null}
+          {section === "aktivitas" ? <ActivitySection /> : null}
+          {section === "api_customer" ? <CustomerApiSection /> : null}
+          {section === "pengaturan" ? <SuperadminSettingsSection /> : null}
+        </main>
+        <footer className="border-t border-line bg-white/70 px-4 py-5 text-center text-xs font-bold text-muted sm:px-6 lg:px-8">© 2026 Raja Emas Indonesia | Sistem Antrian</footer>
+      </div>
+    </div>
+  );
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return <div className="flex items-start justify-between gap-5 py-3 first:pt-0 last:pb-0"><dt className="shrink-0 text-muted">{label}</dt><dd className="text-right font-extrabold text-ink">{value}</dd></div>;
+}
+
+function ListPagination({ offset, total, limit, loading, onOffsetChange, label, noun }: { offset: number; total: number; limit: number; loading: boolean; onOffsetChange: (offset: number) => void; label: string; noun: string }) {
+  if (total === 0) return null;
+  const pageCount = Math.max(1, Math.ceil(total / limit));
+  const page = Math.floor(offset / limit) + 1;
+  const first = offset + 1;
+  const last = Math.min(offset + limit, total);
+
+  return (
+    <nav aria-label={label} className="flex flex-col gap-3 border-t border-line px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-xs font-bold text-muted" role="status" aria-live="polite">Menampilkan {first}–{last} dari {total} {noun}</p>
+      <div className="flex items-center gap-2">
+        <Button type="button" variant="outline" size="sm" icon="arrowLeft" disabled={loading || offset === 0} onClick={() => onOffsetChange(Math.max(0, offset - limit))}>Sebelumnya</Button>
+        <span className="min-w-28 text-center text-xs font-extrabold text-muted" aria-label={`Halaman ${page} dari ${pageCount}`}>Halaman {page} / {pageCount}</span>
+        <Button type="button" variant="outline" size="sm" disabled={loading || offset + limit >= total} onClick={() => onOffsetChange(offset + limit)}>Berikutnya</Button>
+      </div>
+    </nav>
+  );
+}
+
+function ActivityTimelineItem({ activity }: { activity: ActivityLog }) {
+  return (
+    <li className="relative pb-5 last:pb-0">
+      <span className="absolute -left-[29px] top-0 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-brand text-[8px] text-white"><Icon name="check" /></span>
+      <div className="rounded-xl border border-line bg-slate-50/70 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Badge className="font-mono tracking-tight">{activity.action}</Badge>
+          <time dateTime={activity.created_at} className="text-[11px] font-bold text-muted">{formatDateTime(activity.created_at)}</time>
+        </div>
+        <p className="mt-3 text-sm font-bold leading-relaxed text-ink">{activity.summary}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] font-semibold text-muted">
+          <span className="inline-flex items-center gap-1.5"><Icon name="user" />{activity.actor_name || "-"}</span>
+          {activity.actor_email ? <span className="inline-flex items-center gap-1.5"><Icon name="email" />{activity.actor_email}</span> : null}
+          <span className="inline-flex items-center gap-1.5"><Icon name="building" />{activity.branch?.name ?? "Pusat / global"}</span>
+          <RoleBadge role={activity.actor_role} />
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function GlobalTicketsSection() {
+  const [branchFilter, setBranchFilter] = useState("");
+  const [dateFilter, setDateFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<TicketStatus | "">("");
+  const [serviceFilter, setServiceFilter] = useState<StandardServiceCode | "">("");
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [selectedTicket, setSelectedTicket] = useState<GlobalTicket | null>(null);
+  const branches = useRemoteData<BranchListResponse>(() => api.superadminBranches(), []);
+  const tickets = useRemoteData(() => api.superadminTickets({
+    branch_id: branchFilter || undefined,
+    date: dateFilter || undefined,
+    status: statusFilter || undefined,
+    service_code: serviceFilter || undefined,
+    search: search || undefined,
+    limit: LIST_PAGE_SIZE,
+    offset,
+  }), [branchFilter, dateFilter, statusFilter, serviceFilter, search, offset]);
+  const hasFilters = Boolean(branchFilter || dateFilter || statusFilter || serviceFilter || search);
+  const total = tickets.data?.total ?? 0;
+
+  useEffect(() => {
+    if (!tickets.data) return;
+    const lastOffset = Math.max(0, (Math.ceil(tickets.data.total / LIST_PAGE_SIZE) - 1) * LIST_PAGE_SIZE);
+    if (offset > lastOffset) setOffset(lastOffset);
+  }, [tickets.data, offset]);
+
+  const resetFilters = () => {
+    setBranchFilter("");
+    setDateFilter("");
+    setStatusFilter("");
+    setServiceFilter("");
+    setSearchInput("");
+    setSearch("");
+    setOffset(0);
+  };
+
+  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSearch(searchInput.trim());
+    setOffset(0);
+  };
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Antrian seluruh cabang"
+        title="Antrian global"
+        description="Akses baca-saja untuk memantau tiket di semua cabang tanpa mencampur data operasional antar cabang."
+        actions={<RefreshButton loading={tickets.refreshing || branches.refreshing} onClick={() => { void tickets.reload(true); void branches.reload(true); }} />}
+      />
+      {branches.error ? <div className="mb-4"><ErrorState error={branches.error} onRetry={() => void branches.reload()} /></div> : null}
+      <Card className="overflow-hidden">
+        <form onSubmit={submitSearch} className="space-y-4 border-b border-line p-4 sm:p-5">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Field label="Cabang" htmlFor="global-ticket-branch">
+              <Select id="global-ticket-branch" value={branchFilter} onChange={(event) => { setBranchFilter(event.target.value); setOffset(0); }} disabled={branches.loading} aria-busy={branches.loading}>
+                <option value="">Semua cabang</option>
+                {branches.data?.items.map((branch) => <option key={branch.id} value={String(branch.id)}>{branch.name} ({branch.code})</option>)}
+              </Select>
+            </Field>
+            <Field label="Tanggal" htmlFor="global-ticket-date">
+              <Input id="global-ticket-date" type="date" value={dateFilter} onChange={(event) => { setDateFilter(event.target.value); setOffset(0); }} />
+            </Field>
+            <Field label="Status" htmlFor="global-ticket-status">
+              <Select id="global-ticket-status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as TicketStatus | ""); setOffset(0); }}>
+                <option value="">Semua status</option>
+                {TICKET_STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </Select>
+            </Field>
+            <Field label="Layanan" htmlFor="global-ticket-service">
+              <Select id="global-ticket-service" value={serviceFilter} onChange={(event) => { setServiceFilter(event.target.value as StandardServiceCode | ""); setOffset(0); }}>
+                <option value="">Semua layanan</option>
+                {STANDARD_SERVICE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </Select>
+            </Field>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <Field label="Pencarian" htmlFor="global-ticket-search" className="min-w-0 flex-1">
+              <div className="relative">
+                <Input id="global-ticket-search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Kode tiket, nama, atau nomor telepon" maxLength={120} className="!pl-11" />
+                <Icon name="search" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+              </div>
+            </Field>
+            <div className="flex gap-2">
+              <Button type="submit" icon="search">Cari</Button>
+              {hasFilters ? <Button type="button" variant="outline" onClick={resetFilters}>Reset</Button> : null}
+            </div>
+          </div>
+        </form>
+        {tickets.loading ? <LoadingState label="Memuat antrian global..." /> : tickets.error ? <div className="p-6"><ErrorState error={tickets.error} onRetry={() => void tickets.reload()} /></div> : tickets.data?.items.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px]">
+              <thead className="bg-slate-50"><tr><th className={TABLE_HEAD}>Tiket</th><th className={TABLE_HEAD}>Cabang</th><th className={TABLE_HEAD}>Layanan</th><th className={TABLE_HEAD}>Pelanggan</th><th className={TABLE_HEAD}>Status</th><th className={TABLE_HEAD}>Waktu</th></tr></thead>
+              <tbody className="divide-y divide-line">
+                {tickets.data.items.map((ticket) => (
+                  <tr key={ticket.id} onClick={() => setSelectedTicket(ticket)} className="cursor-pointer hover:bg-slate-50/70">
+                    <td className={TABLE_CELL}><p className="font-mono font-black text-brand">{ticket.ticket_code}</p><p className="text-[11px] text-muted">{formatDate(ticket.ticket_date)}</p></td>
+                    <td className={TABLE_CELL}><p className="font-bold">{ticket.branch.name}</p><p className="text-[11px] text-muted">{ticket.branch.code}</p></td>
+                    <td className={TABLE_CELL}>{ticket.service.name}</td>
+                    <td className={TABLE_CELL}><p className="font-bold">{ticket.customer_name || "-"}</p><p className="font-mono text-[11px] text-muted">{ticket.phone || "-"}</p></td>
+                    <td className={TABLE_CELL}><TicketBadge status={ticket.status} /></td>
+                    <td className={TABLE_CELL}><p className="text-xs font-bold">{formatTime(ticket.queued_at)}</p></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <EmptyState icon="ticket" title="Belum ada tiket" description="Tidak ada antrian yang sesuai dengan filter." />}
+        <ListPagination offset={offset} total={total} limit={LIST_PAGE_SIZE} loading={tickets.loading} onOffsetChange={setOffset} label="Paginasi antrian global" noun="tiket" />
+      </Card>
+      {selectedTicket ? (
+        <Modal open onClose={() => setSelectedTicket(null)} title={`Tiket ${selectedTicket.ticket_code}`} description={`${selectedTicket.branch.name} · ${selectedTicket.service.name}`}>
+          <dl className="divide-y divide-line text-sm">
+            <Detail label="Pelanggan" value={selectedTicket.customer_name || "-"} />
+            <Detail label="Telepon" value={selectedTicket.phone || "-"} />
+            <Detail label="Status" value={selectedTicket.status} />
+            <Detail label="Waktu ambil" value={formatDateTime(selectedTicket.queued_at)} />
+            <Detail label="Hasil XRF" value={selectedTicket.xrf_result || "-"} />
+          </dl>
+        </Modal>
+      ) : null}
+    </div>
+  );
+}
+
+function ActivitySection() {
+  const [branchFilter, setBranchFilter] = useState("");
+  const [dateFilter, setDateFilter] = useState("");
+  const [actionFilter, setActionFilter] = useState("");
+  const [entityFilter, setEntityFilter] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [offset, setOffset] = useState(0);
+  const branches = useRemoteData<BranchListResponse>(() => api.superadminBranches(), []);
+  const logs = useRemoteData(() => api.superadminActivity({
+    branch_id: branchFilter || undefined,
+    date: dateFilter || undefined,
+    action: actionFilter || undefined,
+    entity_type: entityFilter || undefined,
+    search: search || undefined,
+    limit: LIST_PAGE_SIZE,
+    offset,
+  }), [branchFilter, dateFilter, actionFilter, entityFilter, search, offset]);
+  const total = logs.data?.total ?? 0;
+
+  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSearch(searchInput.trim());
+    setOffset(0);
+  };
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Audit trail"
+        title="Log aktivitas"
+        description="Rekam jejak perubahan konfigurasi, cabang, pengguna, dan operasional."
+        actions={<RefreshButton loading={logs.refreshing || branches.refreshing} onClick={() => { void logs.reload(true); void branches.reload(true); }} />}
+      />
+      <Card className="overflow-hidden">
+        <form onSubmit={submitSearch} className="space-y-4 border-b border-line p-4 sm:p-5">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Field label="Cabang" htmlFor="global-activity-branch">
+              <Select id="global-activity-branch" value={branchFilter} onChange={(event) => { setBranchFilter(event.target.value); setOffset(0); }} disabled={branches.loading}>
+                <option value="">Semua cabang</option>
+                {branches.data?.items.map((branch) => <option key={branch.id} value={String(branch.id)}>{branch.name} ({branch.code})</option>)}
+              </Select>
+            </Field>
+            <Field label="Tanggal" htmlFor="global-activity-date">
+              <Input id="global-activity-date" type="date" value={dateFilter} onChange={(event) => { setDateFilter(event.target.value); setOffset(0); }} />
+            </Field>
+            <Field label="Aksi" htmlFor="global-activity-action">
+              <Input id="global-activity-action" value={actionFilter} onChange={(event) => { setActionFilter(event.target.value); setOffset(0); }} placeholder="Misal: branch.created" />
+            </Field>
+            <Field label="Entitas" htmlFor="global-activity-entity">
+              <Input id="global-activity-entity" value={entityFilter} onChange={(event) => { setEntityFilter(event.target.value); setOffset(0); }} placeholder="Misal: branch, user" />
+            </Field>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <Field label="Pencarian" htmlFor="global-activity-search" className="min-w-0 flex-1">
+              <div className="relative">
+                <Input id="global-activity-search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Ringkasan, aktor, atau aksi" maxLength={120} className="!pl-11" />
+                <Icon name="search" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+              </div>
+            </Field>
+            <Button type="submit" icon="search">Cari</Button>
+          </div>
+        </form>
+        {logs.loading ? <LoadingState label="Memuat log aktivitas..." /> : logs.error ? <div className="p-6"><ErrorState error={logs.error} onRetry={() => void logs.reload()} /></div> : logs.data?.items.length ? (
+          <div className="p-5 sm:p-6">
+            <ol className="relative ml-3 border-l-2 border-purple-100 pl-6">
+              {logs.data.items.map((activity) => <ActivityTimelineItem key={activity.id} activity={activity} />)}
+            </ol>
+          </div>
+        ) : <EmptyState icon="clockRotate" title="Belum ada log" description="Belum ada aktivitas yang tercatat." />}
+        <ListPagination offset={offset} total={total} limit={LIST_PAGE_SIZE} loading={logs.loading} onOffsetChange={setOffset} label="Paginasi log aktivitas" noun="aktivitas" />
+      </Card>
+    </div>
+  );
+}
+
+function OverviewSection({ onNavigate }: { onNavigate: (section: SuperadminSection) => void }) {
+  const dashboard = useRemoteData<SuperadminDashboard>(() => api.superadminDashboard(), []);
+  const branches = useRemoteData<BranchListResponse>(() => api.superadminBranches(), []);
+
+  if (dashboard.loading && !dashboard.data) return <LoadingState label="Memuat ringkasan pusat..." />;
+  if (dashboard.error && !dashboard.data) return <ErrorState error={dashboard.error} onRetry={() => void dashboard.reload()} />;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Pusat kendali"
+        title="Ringkasan jaringan cabang"
+        description="Pantau seluruh cabang Raja Emas Indonesia tanpa mencampur data operasional harian."
+        actions={<><RefreshButton loading={dashboard.refreshing || branches.refreshing} onClick={() => { void dashboard.reload(true); void branches.reload(true); }} /><Button icon="plus" onClick={() => onNavigate("cabang")}>Kelola cabang</Button></>}
+      />
+      {dashboard.data ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard icon="building" label="Total cabang" value={dashboard.data.branches} detail={`${dashboard.data.active_branches} cabang aktif`} tone="navy" />
+          <StatCard icon="users" label="Admin & staf" value={dashboard.data.branch_admins + dashboard.data.staff} detail={`${dashboard.data.branch_admins} admin · ${dashboard.data.staff} staf`} tone="gold" />
+          <StatCard icon="ticket" label="Tiket hari ini" value={dashboard.data.tickets_today} detail="Seluruh cabang" tone="brand" />
+          <StatCard icon="server" label="Antrean job" value={dashboard.data.pending_jobs} detail="Menunggu diproses" tone="blue" />
+        </div>
+      ) : null}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card className="overflow-hidden lg:col-span-2">
+          <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-4">
+            <div><h2 className="font-black">Kesiapan cabang</h2><p className="mt-1 text-xs text-muted">Status operasional, wilayah harga, dan kanal WhatsApp.</p></div>
+            <Badge tone="success"><Icon name="wifi" />Terhubung otomatis</Badge>
+          </div>
+          {branches.loading ? <LoadingState label="Memuat cabang..." /> : branches.error ? <div className="p-5"><ErrorState error={branches.error} onRetry={() => void branches.reload()} /></div> : branches.data?.items.length ? (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px]">
+                <thead className="bg-slate-50"><tr><th className={TABLE_HEAD}>Cabang</th><th className={TABLE_HEAD}>Status</th><th className={TABLE_HEAD}>Wilayah harga</th><th className={TABLE_HEAD}>WhatsApp</th><th className={TABLE_HEAD}>TV</th></tr></thead>
+                <tbody className="divide-y divide-line">
+                  {branches.data.items.map((branch) => (
+                    <tr key={branch.id} className="hover:bg-slate-50/70">
+                      <td className={TABLE_CELL}><p className="font-extrabold">{branch.name}</p><p className="mt-0.5 text-[11px] font-bold text-muted">{branch.code}</p></td>
+                      <td className={TABLE_CELL}><ActiveBadge active={branch.active} /></td>
+                      <td className={TABLE_CELL}><p className="text-xs font-bold">{RegionLabel(branch.gold_karat_region, GOLD_REGIONS)}</p><p className="mt-1 text-[11px] text-muted">Beli: {RegionLabel(branch.gold_buyback_region, BUYBACK_REGIONS)}</p></td>
+                      <td className={TABLE_CELL}>{branch.apico_id_configured ? <Badge tone={branch.apico_id_enabled ? "success" : "warning"}>{branch.apico_id_enabled ? "Aktif" : "Siap"}</Badge> : <Badge tone="neutral">Belum diatur</Badge>}</td>
+                      <td className={TABLE_CELL}><ButtonLink href={`/tv?branch=${encodeURIComponent(branch.code)}`} target="_blank" variant="outline" size="sm" icon="desktop">Buka</ButtonLink></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <EmptyState icon="building" title="Belum ada cabang" description="Tambahkan cabang pertama untuk mulai melayani pelanggan." />}
+        </Card>
+        <Card className="overflow-hidden bg-navy p-6 text-white">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 text-gold"><Icon name="shield" size="lg" /></span>
+          <p className="mt-6 text-[10px] font-extrabold uppercase tracking-[0.18em] text-gold">Isolasi data</p>
+          <h2 className="mt-2 text-2xl font-black leading-tight">Satu database.<br />Batas cabang yang ketat.</h2>
+          <p className="mt-3 text-sm leading-relaxed text-slate-300">Tiket, booking, loket, WhatsApp, job, dan laporan dibatasi oleh branch_id. Kanal realtime juga memakai kode cabang.</p>
+          <div className="mt-6 space-y-3 border-t border-white/10 pt-5 text-xs font-bold text-slate-300">
+            <p className="flex items-center gap-2"><Icon name="check" className="text-emerald-400" />Layanan standar dibuat otomatis</p>
+            <p className="flex items-center gap-2"><Icon name="check" className="text-emerald-400" />Rahasia WhatsApp tersimpan terenkripsi</p>
+            <p className="flex items-center gap-2"><Icon name="check" className="text-emerald-400" />Harga emas mengikuti wilayah cabang</p>
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function SuperadminGoldPricesSection() {
+  const branches = useRemoteData<BranchListResponse>(() => api.superadminBranches(), []);
+  const [branchCode, setBranchCode] = useState("");
+  const resource = useRemoteData<GoldPriceData>(() => api.prices(branchCode || undefined, !branchCode), [branchCode]);
+  const prices = resource.data;
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="Referensi nasional & cabang"
+        title="Harga Emas"
+        description="Pantau harga jual dan harga beli kembali dari API Harga REI."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              aria-label="Filter wilayah cabang"
+              value={branchCode}
+              onChange={(event) => setBranchCode(event.target.value)}
+              className="min-w-52"
+            >
+              <option value="">Semua Wilayah (Umum)</option>
+              {(branches.data?.items ?? []).map((branch) => (
+                <option key={branch.id} value={branch.code}>
+                  {branch.name} ({branch.code})
+                </option>
+              ))}
+            </Select>
+            <Button variant="outline" icon="refresh" loading={resource.refreshing} onClick={() => void resource.reload(true)}>
+              Segarkan
+            </Button>
+          </div>
+        }
+      />
+      {resource.error && !prices ? (
+        <Card className="p-6"><ErrorState error={resource.error} onRetry={() => void resource.reload()} /></Card>
+      ) : resource.loading ? (
+        <Card><LoadingState label="Memuat harga emas..." /></Card>
+      ) : prices ? (
+        <Card className="p-5 sm:p-6">
+          {resource.error ? <Alert tone="danger" className="mb-4">Data terakhir masih ditampilkan. {errorMessage(resource.error)}</Alert> : null}
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D5D7DC] bg-gradient-to-r from-[#ECEEF2] via-[#F5F6F8] to-[#E5E7EB] px-4 py-3.5">
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#D4AF37]/40 bg-white shadow-sm">
+                <Icon name="goldBar" className="h-6 w-6" />
+              </span>
+              <div>
+                <p className="font-black text-[#272A30]">
+                  {branchCode ? `Harga Emas Cabang ${branches.data?.items.find((b) => b.code === branchCode)?.name ?? branchCode}` : "Harga Emas Seluruh Wilayah"}
+                </p>
+                <p className="mt-0.5 text-xs font-semibold text-[#8A6914]">Sumber: {prices.sumber || "API Harga REI"}</p>
+              </div>
+            </div>
+            <Badge tone="gold">Diperbarui otomatis</Badge>
+          </div>
+          <GoldPrices data={prices} />
+        </Card>
+      ) : (
+        <Card><EmptyState icon="goldBar" title="Harga belum tersedia" description="Data harga emas belum dapat dimuat dari API REI." /></Card>
+      )}
+    </div>
+  );
+}
+
+function BranchesSection() {
+  const resource = useRemoteData<{ items: Branch[] }>(() => api.superadminBranches(), []);
+  const [search, setSearch] = useState("");
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<Branch | null>(null);
+  const [whatsappBranch, setWhatsappBranch] = useState<Branch | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const filtered = (resource.data?.items ?? []).filter((branch) => `${branch.name} ${branch.code}`.toLowerCase().includes(search.toLowerCase().trim()));
+
+  const openCreate = () => {
+    setEditing(null);
+    setFormOpen(true);
+  };
+  const openEdit = (branch: Branch) => {
+    setEditing(branch);
+    setFormOpen(true);
+  };
+
+  return (
+    <div>
+      <PageHeader eyebrow="Struktur operasional" title="Cabang" description="Pilih cabang dari direktori REI, tetapkan wilayah harga, dan buat akun admin tanpa mencampur data cabang." actions={<><Button variant="outline" icon="refresh" loading={resource.refreshing} onClick={() => void resource.reload(true)}>Segarkan</Button><Button icon="plus" onClick={openCreate}>Tambah cabang</Button></>} />
+      {notice ? <NoticeAlert notice={notice} onDismiss={() => setNotice(null)} /> : null}
+      {resource.error ? <ErrorState error={resource.error} onRetry={() => void resource.reload()} /> : null}
+      <Card className="overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative w-full sm:max-w-sm"><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari nama atau kode cabang" aria-label="Cari cabang" className="!pl-11" /><Icon name="search" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" /></div>
+          <p className="text-xs font-bold text-muted">{filtered.length} cabang</p>
+        </div>
+        {resource.loading ? <LoadingState label="Memuat daftar cabang..." /> : filtered.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[980px]">
+              <thead className="bg-slate-50"><tr><th className={TABLE_HEAD}>Cabang</th><th className={TABLE_HEAD}>Status</th><th className={TABLE_HEAD}>Harga karat</th><th className={TABLE_HEAD}>Harga beli kembali</th><th className={TABLE_HEAD}>WhatsApp</th><th className={TABLE_HEAD}>Aksi</th></tr></thead>
+              <tbody className="divide-y divide-line">
+                {filtered.map((branch) => (
+                  <tr key={branch.id} className="hover:bg-slate-50/70">
+                    <td className={TABLE_CELL}><div className="flex items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand"><Icon name="building" size="lg" /></span><div><p className="font-extrabold">{branch.name}</p><p className="mt-0.5 text-[11px] font-bold text-muted">{branch.code}</p></div></div></td>
+                    <td className={TABLE_CELL}><ActiveBadge active={branch.active} /></td>
+                    <td className={TABLE_CELL}><p className="text-xs font-bold">{RegionLabel(branch.gold_karat_region, GOLD_REGIONS)}</p></td>
+                    <td className={TABLE_CELL}><p className="text-xs font-bold">{RegionLabel(branch.gold_buyback_region, BUYBACK_REGIONS)}</p></td>
+                    <td className={TABLE_CELL}><div className="flex flex-col items-start gap-1.5">{branch.apico_id_configured ? <Badge tone={branch.apico_id_enabled ? "success" : "warning"}><Icon name="whatsapp" />{branch.apico_id_enabled ? "Aktif" : "Nonaktif"}</Badge> : <Badge>Belum diatur</Badge>}{branch.apico_id_wa_number ? <span className="text-[11px] font-semibold text-muted">{branch.apico_id_wa_number}</span> : null}</div></td>
+                    <td className={TABLE_CELL}><div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" icon="edit" onClick={() => openEdit(branch)}>Ubah</Button><Button variant="secondary" size="sm" icon="whatsapp" onClick={() => setWhatsappBranch(branch)}>WhatsApp</Button><ButtonLink href={`/tv?branch=${encodeURIComponent(branch.code)}`} target="_blank" variant="ghost" size="sm" icon="desktop" aria-label={`Buka TV ${branch.name}`}><span className="sr-only">Buka TV</span></ButtonLink></div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <EmptyState icon="building" title={search ? "Cabang tidak ditemukan" : "Belum ada cabang"} description={search ? "Coba kata kunci lain." : "Tambahkan cabang baru; empat layanan standar akan dibuat otomatis."} action={search ? undefined : <Button icon="plus" onClick={openCreate}>Tambah cabang</Button>} />}
+      </Card>
+      {formOpen ? <BranchFormModal branch={editing} branches={resource.data?.items ?? []} onClose={() => setFormOpen(false)} onSaved={async (message) => { setFormOpen(false); setNotice({ tone: "success", message }); await resource.reload(true); }} /> : null}
+      {whatsappBranch ? <BranchWhatsAppModal branch={whatsappBranch} onClose={() => setWhatsappBranch(null)} onSaved={async (branch) => { setWhatsappBranch(null); setNotice({ tone: "success", message: `Konfigurasi WhatsApp ${branch.name} berhasil disimpan.` }); await resource.reload(true); }} /> : null}
+    </div>
+  );
+}
+
+function BranchFormModal({ branch, branches, onClose, onSaved }: { branch: Branch | null; branches: Branch[]; onClose: () => void; onSaved: (message: string) => Promise<void> }) {
+  const [draft, setDraft] = useState<BranchInput>({
+    code: branch?.code ?? "",
+    name: branch?.name ?? "",
+    gold_karat_region: branch?.gold_karat_region ?? "jawa",
+    gold_buyback_region: branch?.gold_buyback_region ?? "jawa",
+    active: branch?.active ?? true,
+  });
+  const [source, setSource] = useState<"rei" | "manual">(branch ? "manual" : "rei");
+  const directory = useRemoteData<ReiBranchListResponse>(() => api.superadminReiBranches(), []);
+  const [selectedCode, setSelectedCode] = useState("");
+  const [branchSearch, setBranchSearch] = useState("");
+  const [createAdmin, setCreateAdmin] = useState(false);
+  const [admin, setAdmin] = useState<BranchAdminInput>({ name: "", email: "", password: "", active: true });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const remoteItems = directory.data?.items ?? [];
+  const filteredRemoteItems = remoteItems.filter((item) => `${item.name} ${item.code}`.toLowerCase().includes(branchSearch.trim().toLowerCase()));
+  const selectedRemote = remoteItems.find((item) => item.code === selectedCode) ?? null;
+  const remoteLocked = source === "rei" && Boolean(selectedRemote);
+  const existingLinked = Boolean(selectedRemote?.linked);
+
+  const selectRemote = (code: string) => {
+    setSelectedCode(code);
+    const remote = remoteItems.find((item) => item.code === code);
+    if (!remote) return;
+    const local = remote.local_branch_id ? branches.find((item) => String(item.id) === String(remote.local_branch_id)) ?? null : null;
+    setDraft({
+      code: local?.code ?? remote.code,
+      name: local?.name ?? remote.name,
+      gold_karat_region: local?.gold_karat_region ?? "jawa",
+      gold_buyback_region: local?.gold_buyback_region ?? "jawa",
+      active: local?.active ?? true,
+    });
+    if (remote.linked) setCreateAdmin(true);
+  };
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!branch && source === "rei" && !selectedRemote) {
+      setError("Pilih cabang dari direktori REI atau gunakan input manual.");
+      return;
+    }
+    if (!branch && !/^[A-Z0-9][A-Z0-9_-]+$/.test(draft.code.trim().toUpperCase())) {
+      setError("Kode cabang minimal 2 karakter, hanya huruf, angka, tanda hubung, atau garis bawah.");
+      return;
+    }
+    if (!branch && selectedRemote?.linked && !createAdmin) {
+      setError("Cabang sudah terdaftar. Aktifkan pembuatan akun admin untuk cabang ini.");
+      return;
+    }
+    if (!branch && createAdmin && (!admin.name.trim() || !admin.email.trim() || admin.password.length < 10)) {
+      setError("Lengkapi nama, email, dan kata sandi admin minimal 10 karakter.");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const branchPayload = { ...draft, code: draft.code.trim().toUpperCase(), name: draft.name.trim() };
+      if (branch) {
+        await api.updateBranch(branch.id, { name: branchPayload.name, gold_karat_region: draft.gold_karat_region, gold_buyback_region: draft.gold_buyback_region, active: draft.active });
+        await onSaved(`Cabang ${draft.name.trim()} berhasil diperbarui.`);
+      } else if (createAdmin) {
+        const result = await api.onboardBranchAdmin({
+          branch: branchPayload,
+          admin: { ...admin, name: admin.name.trim(), email: admin.email.trim().toLowerCase() },
+        });
+        await onSaved(
+          result.branch_created
+            ? `Cabang ${result.branch.name} dan akun admin ${result.user.name} berhasil dibuat.`
+            : `Akun admin ${result.user.name} berhasil ditambahkan ke cabang ${result.branch.name}.`,
+        );
+      } else {
+        await api.createBranch(branchPayload);
+        await onSaved(`Cabang ${draft.name.trim()} berhasil dibuat bersama empat layanan standar.`);
+      }
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitLabel = branch ? "Simpan perubahan" : existingLinked ? "Simpan admin cabang" : createAdmin ? "Buat cabang & admin" : "Buat cabang";
+
+  return (
+    <Modal open onClose={onClose} title={branch ? "Ubah cabang" : "Tambah cabang & admin"} description="Pilih cabang REI, tetapkan wilayah harga yang berlaku, lalu buat akses admin cabang." size="lg" footer={<><Button variant="outline" onClick={onClose} disabled={saving}>Batal</Button><Button type="submit" form="branch-form" icon="check" loading={saving} disabled={existingLinked && !createAdmin}>{submitLabel}</Button></>}>
+      <form id="branch-form" onSubmit={submit} className="space-y-5">
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+        {!branch ? (
+          <div className="space-y-3 rounded-2xl border border-line bg-slate-50/70 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div><p className="text-sm font-extrabold text-ink">Sumber cabang</p><p className="mt-0.5 text-xs text-muted">Kode cabang REI dicocokkan dengan data lokal.</p></div>
+              <div className="flex gap-2">
+                <Button type="button" size="sm" variant={source === "rei" ? "primary" : "outline"} icon="cloud" onClick={() => setSource("rei")}>Direktori REI</Button>
+                <Button type="button" size="sm" variant={source === "manual" ? "primary" : "outline"} icon="edit" onClick={() => { setSource("manual"); setSelectedCode(""); }}>Input manual</Button>
+              </div>
+            </div>
+            {source === "rei" ? (
+              directory.loading ? (
+                <p className="flex items-center gap-2 py-3 text-sm font-bold text-muted" role="status"><Icon name="spinner" spin className="text-brand" />Memuat direktori cabang REI...</p>
+              ) : directory.error ? (
+                <div className="space-y-3">
+                  <Alert tone="danger">{errorMessage(directory.error)}</Alert>
+                  <Button type="button" size="sm" variant="outline" onClick={() => void directory.reload(true)}>Coba lagi</Button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <Input value={branchSearch} onChange={(e) => setBranchSearch(e.target.value)} placeholder="Cari cabang REI..." aria-label="Cari cabang REI" />
+                  <Select value={selectedCode} onChange={(e) => selectRemote(e.target.value)} aria-label="Pilih cabang REI">
+                    <option value="">Pilih cabang REI</option>
+                    {filteredRemoteItems.map((item) => (
+                      <option key={item.code} value={item.code}>{item.name} ({item.code}){item.linked ? " · Sudah terdaftar" : ""}</option>
+                    ))}
+                  </Select>
+                </div>
+              )
+            ) : null}
+          </div>
+        ) : null}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Kode cabang" htmlFor="branch-code" required><Input id="branch-code" value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })} disabled={Boolean(branch) || remoteLocked} maxLength={24} required /></Field>
+          <Field label="Nama cabang" htmlFor="branch-name" required><Input id="branch-name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} disabled={remoteLocked} maxLength={120} required /></Field>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Wilayah harga karat" htmlFor="branch-karat"><Select id="branch-karat" value={draft.gold_karat_region} onChange={(e) => setDraft({ ...draft, gold_karat_region: e.target.value })} disabled={existingLinked}>{GOLD_REGIONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</Select></Field>
+          <Field label="Wilayah beli kembali" htmlFor="branch-buyback"><Select id="branch-buyback" value={draft.gold_buyback_region} onChange={(e) => setDraft({ ...draft, gold_buyback_region: e.target.value })} disabled={existingLinked}>{BUYBACK_REGIONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</Select></Field>
+        </div>
+        <label className="flex items-start gap-3 rounded-xl border border-line bg-slate-50/70 p-4"><input type="checkbox" checked={draft.active} onChange={(e) => setDraft({ ...draft, active: e.target.checked })} disabled={existingLinked} className="mt-0.5 h-4 w-4 rounded border-line text-brand focus:ring-brand" /><span><span className="text-sm font-extrabold text-ink">Cabang aktif</span><span className="mt-0.5 block text-xs text-muted">Cabang nonaktif tidak muncul di halaman publik.</span></span></label>
+        {!branch ? (
+          <div className="space-y-4 rounded-2xl border border-line p-4">
+            <label className="flex items-start gap-3">
+              <input type="checkbox" checked={createAdmin} onChange={(e) => setCreateAdmin(e.target.checked)} disabled={existingLinked} className="mt-0.5 h-4 w-4 rounded border-line text-brand focus:ring-brand" />
+              <span><span className="text-sm font-extrabold text-ink">Buat akun admin cabang sekaligus</span><span className="mt-0.5 block text-xs text-muted">Admin cabang dapat mengelola staf, loket, dan antrean cabang ini.</span></span>
+            </label>
+            {createAdmin ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Nama admin" htmlFor="branch-admin-name" required><Input id="branch-admin-name" value={admin.name} onChange={(e) => setAdmin({ ...admin, name: e.target.value })} required /></Field>
+                <Field label="Email admin" htmlFor="branch-admin-email" required><Input id="branch-admin-email" type="email" value={admin.email} onChange={(e) => setAdmin({ ...admin, email: e.target.value })} required /></Field>
+                <Field label="Kata sandi admin" htmlFor="branch-admin-password" required className="sm:col-span-2"><Input id="branch-admin-password" type="password" value={admin.password} onChange={(e) => setAdmin({ ...admin, password: e.target.value })} minLength={10} required /></Field>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        {!branch ? <Alert tone="info">Cabang baru otomatis mendapat layanan standar dan data staf cabang (berstatus Nonaktif).</Alert> : null}
+      </form>
+    </Modal>
+  );
+}
+
+function BranchWhatsAppModal({ branch, onClose, onSaved }: { branch: Branch; onClose: () => void; onSaved: (branch: Branch) => Promise<void> }) {
+  const [draft, setDraft] = useState<BranchWhatsAppInput>({
+    enabled: branch.apico_id_enabled,
+    api_base_url: "https://use.api.co.id/whatsapp/v1",
+    wa_number: branch.apico_id_wa_number ?? "",
+    phone_number_id: branch.apico_id_phone_number_id ?? "",
+    auth_token: "",
+    webhook_secret: "",
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await api.updateBranchWhatsApp(branch.id, draft);
+      await onSaved(updated);
+    } catch (saveError) {
+      setError(errorMessage(saveError));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} title={`WhatsApp ${branch.name}`} description="Konfigurasi integrasi API.co.id untuk cabang ini." footer={<><Button variant="outline" onClick={onClose} disabled={saving}>Batal</Button><Button type="submit" form="branch-wa-form" icon="check" loading={saving}>Simpan</Button></>}>
+      <form id="branch-wa-form" onSubmit={submit} className="space-y-4">
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+        <label className="flex items-start gap-3 rounded-xl border border-line bg-slate-50/70 p-4"><input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} className="mt-0.5 h-4 w-4 rounded border-line text-brand focus:ring-brand" /><span><span className="text-sm font-extrabold text-ink">Aktifkan WhatsApp cabang</span></span></label>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Nomor WhatsApp" htmlFor="wa-number" required><Input id="wa-number" value={draft.wa_number} onChange={(e) => setDraft({ ...draft, wa_number: e.target.value })} placeholder="628xxxxxxxxxx" maxLength={32} required /></Field>
+          <Field label="Phone Number ID" htmlFor="wa-phone-id" required><Input id="wa-phone-id" value={draft.phone_number_id} onChange={(e) => setDraft({ ...draft, phone_number_id: e.target.value })} placeholder="ID nomor API.co.id" maxLength={160} required /></Field>
+        </div>
+        <Field label="Auth token" htmlFor="wa-token"><Input id="wa-token" type="password" value={draft.auth_token} onChange={(e) => setDraft({ ...draft, auth_token: e.target.value })} placeholder={branch.apico_id_configured ? "Sudah tersimpan; isi jika ingin ganti" : "Token API.co.id"} /></Field>
+        <Field label="Webhook secret" htmlFor="wa-webhook-secret"><Input id="wa-webhook-secret" type="password" value={draft.webhook_secret} onChange={(e) => setDraft({ ...draft, webhook_secret: e.target.value })} placeholder={branch.apico_id_configured ? "Sudah tersimpan; isi jika ingin ganti" : "Minimal 16 karakter"} /></Field>
+      </form>
+    </Modal>
+  );
+}
+
+function UsersSection({ currentUserId }: { currentUserId: Id | null }) {
+  const [branchFilter, setBranchFilter] = useState("all");
+  const branches = useRemoteData<BranchListResponse>(() => api.superadminBranches(), []);
+  const users = useRemoteData<User[]>(() => api.superadminUsers(branchFilter === "all" ? undefined : { branch_id: branchFilter }), [branchFilter]);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<User | null>(null);
+  const [deleting, setDeleting] = useState<User | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+
+  const openCreate = () => {
+    setEditing(null);
+    setFormOpen(true);
+  };
+  const openEdit = (user: User) => {
+    setEditing(user);
+    setFormOpen(true);
+  };
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    setDeleteLoading(true);
+    try {
+      await api.deleteManagedUser(deleting.id);
+      setNotice({ tone: "success", message: `Pengguna ${deleting.name} berhasil dihapus.` });
+      setDeleting(null);
+      await users.reload(true);
+    } catch (deleteError) {
+      setNotice({ tone: "danger", message: errorMessage(deleteError) });
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader eyebrow="Akses pusat & cabang" title="Pengguna" description="Kelola akun SUPERADMIN, admin cabang, dan staf." actions={<><RefreshButton loading={users.refreshing} onClick={() => void users.reload(true)} /><Button icon="plus" onClick={openCreate}>Tambah pengguna</Button></>} />
+      {notice ? <NoticeAlert notice={notice} onDismiss={() => setNotice(null)} /> : null}
+      {users.error ? <ErrorState error={users.error} onRetry={() => void users.reload()} /> : null}
+      <Card className="overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="w-full sm:max-w-xs"><Field label="Filter cabang" htmlFor="user-branch-filter"><Select id="user-branch-filter" value={branchFilter} onChange={(event) => setBranchFilter(event.target.value)}><option value="all">Semua cabang & SUPERADMIN</option>{branches.data?.items.map((branch) => <option key={branch.id} value={String(branch.id)}>{branch.name}</option>)}</Select></Field></div>
+          <p className="text-xs font-bold text-muted">{users.data?.length ?? 0} pengguna</p>
+        </div>
+        {users.loading ? <LoadingState label="Memuat pengguna..." /> : users.data?.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[840px]">
+              <thead className="bg-slate-50"><tr><th className={TABLE_HEAD}>Pengguna</th><th className={TABLE_HEAD}>Peran</th><th className={TABLE_HEAD}>Cabang</th><th className={TABLE_HEAD}>Status</th><th className={TABLE_HEAD}>Aksi</th></tr></thead>
+              <tbody className="divide-y divide-line">
+                {users.data.map((user) => (
+                  <tr key={user.id} className="hover:bg-slate-50/70">
+                    <td className={TABLE_CELL}><div className="flex items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-navy"><Icon name={user.role === "superadmin" ? "userShield" : "user"} size="lg" /></span><div><p className="font-extrabold">{user.name}</p><p className="mt-0.5 text-[11px] text-muted">{user.email}</p></div></div></td>
+                    <td className={TABLE_CELL}><RoleBadge role={user.role} /></td>
+                    <td className={TABLE_CELL}>{user.branch ? <><p className="text-xs font-bold">{user.branch.name}</p><p className="mt-0.5 text-[11px] text-muted">{user.branch.code}</p></> : <span className="text-xs font-semibold text-muted">Akses seluruh cabang</span>}</td>
+                    <td className={TABLE_CELL}><ActiveBadge active={user.active} /></td>
+                    <td className={TABLE_CELL}><div className="flex gap-2"><Button variant="outline" size="sm" icon="edit" onClick={() => openEdit(user)}>Ubah</Button><Button variant="ghost" size="sm" icon="trash" onClick={() => setDeleting(user)} className="text-red-600 hover:bg-red-50">Hapus</Button></div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <EmptyState icon="users" title="Belum ada pengguna" description="Tambahkan admin untuk cabang atau SUPERADMIN baru." action={<Button icon="plus" onClick={openCreate}>Tambah pengguna</Button>} />}
+      </Card>
+      {formOpen ? <UserFormModal user={editing} branches={branches.data?.items ?? []} currentUserId={currentUserId} onClose={() => setFormOpen(false)} onSaved={async (message) => { setFormOpen(false); setNotice({ tone: "success", message }); await users.reload(true); }} /> : null}
+      <ConfirmDialog open={Boolean(deleting)} onClose={() => setDeleting(null)} onConfirm={() => void confirmDelete()} title="Hapus pengguna" description={deleting ? `Akun ${deleting.name} akan dihapus. Akun sendiri dan admin aktif terakhir tidak dapat dihapus.` : ""} loading={deleteLoading} />
+    </div>
+  );
+}
+
+function UserFormModal({ user, branches, currentUserId, onClose, onSaved }: { user: User | null; branches: Branch[]; currentUserId: Id | null; onClose: () => void; onSaved: (message: string) => Promise<void> }) {
+  const [draft, setDraft] = useState<ManagedUserInput>({
+    name: user?.name ?? "",
+    email: user?.email ?? "",
+    password: "",
+    role: (user?.role as ManagedUserInput["role"]) ?? "staff",
+    branch_id: user?.branch_id ?? (branchFilterDefault(branches)),
+    counter_id: user?.counter_id ?? null,
+    active: user?.active ?? true,
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const self = user ? String(user.id) === String(currentUserId) : false;
+
+  const updateRole = (role: ManagedUserInput["role"]) => {
+    setDraft((current) => ({ ...current, role, branch_id: role === "superadmin" ? null : current.branch_id, counter_id: null }));
+  };
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!user && (!draft.password || draft.password.length < 10)) {
+      setError("Kata sandi minimal 10 karakter.");
+      return;
+    }
+    if (draft.password && draft.password.length < 10) {
+      setError("Kata sandi minimal 10 karakter.");
+      return;
+    }
+    if (draft.role !== "superadmin" && !draft.branch_id) {
+      setError("Pilih cabang untuk admin atau staff.");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      if (user) {
+        await api.updateManagedUser(user.id, {
+          name: draft.name.trim(),
+          password: draft.password || undefined,
+          role: draft.role,
+          branch_id: draft.branch_id,
+          counter_id: draft.role === "staff" && String(draft.branch_id) === String(user.branch_id) ? user.counter_id : null,
+          active: draft.active,
+        });
+        await onSaved(`Akun ${draft.name.trim()} berhasil diperbarui.`);
+      } else {
+        await api.createManagedUser({ ...draft, name: draft.name.trim(), email: draft.email.trim().toLowerCase(), password: draft.password });
+        await onSaved(`Akun ${draft.name.trim()} berhasil dibuat.`);
+      }
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} title={user ? "Ubah pengguna" : "Tambah pengguna"} description="Atur peran dan cabang dengan cermat. Admin tidak dapat berpindah cabang sendiri." size="lg" footer={<><Button variant="outline" onClick={onClose} disabled={saving}>Batal</Button><Button type="submit" form="user-form" icon="check" loading={saving}>{user ? "Simpan perubahan" : "Buat pengguna"}</Button></>}>
+      <form id="user-form" onSubmit={submit} className="space-y-5">
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+        {self ? <Alert tone="info">Anda sedang mengubah akun sendiri. Sistem memastikan minimal satu SUPERADMIN aktif tetap tersedia.</Alert> : null}
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label="Nama lengkap" htmlFor="managed-user-name" required><Input id="managed-user-name" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="Nama pengguna" maxLength={120} required /></Field>
+          <Field label="Email" htmlFor="managed-user-email" required><Input id="managed-user-email" type="email" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} placeholder="nama@rajaemas.id" disabled={Boolean(user)} autoComplete="off" required /></Field>
+        </div>
+        <Field label={user ? "Kata sandi baru" : "Kata sandi"} htmlFor="managed-user-password" required={!user} hint={user ? "Kosongkan jika tidak ingin mengganti kata sandi." : "Minimal 10 karakter."}><Input id="managed-user-password" type="password" value={draft.password} onChange={(event) => setDraft({ ...draft, password: event.target.value })} placeholder={user ? "Biarkan kosong untuk mempertahankan" : "Minimal 10 karakter"} autoComplete="new-password" maxLength={200} required={!user} /></Field>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label="Peran" htmlFor="managed-user-role" required><Select id="managed-user-role" value={draft.role} onChange={(event) => updateRole(event.target.value as ManagedUserInput["role"])}><option value="superadmin">SUPERADMIN</option><option value="admin">Admin cabang</option><option value="staff">Staff</option></Select></Field>
+          {draft.role !== "superadmin" ? <Field label="Cabang" htmlFor="managed-user-branch" required><Select id="managed-user-branch" value={draft.branch_id ? String(draft.branch_id) : ""} onChange={(event) => setDraft({ ...draft, branch_id: event.target.value || null, counter_id: null })} required><option value="">Pilih cabang</option>{branches.map((branch) => <option key={branch.id} value={String(branch.id)}>{branch.name} ({branch.code})</option>)}</Select></Field> : <div className="flex items-end"><Alert tone="warning" className="w-full">SUPERADMIN memiliki akses pusat dan tidak terikat cabang.</Alert></div>}
+        </div>
+        {draft.role === "staff" ? <Alert tone="info">Penugasan loket dapat diatur oleh admin cabang setelah akun staff dibuat.</Alert> : null}
+        <label className="flex items-start gap-3 rounded-xl border border-line bg-slate-50/70 p-4"><input type="checkbox" checked={draft.active} onChange={(event) => setDraft({ ...draft, active: event.target.checked })} className="mt-0.5 h-4 w-4 rounded border-line text-brand focus:ring-brand" /><span><span className="text-sm font-extrabold text-ink">Akun aktif</span><span className="mt-0.5 block text-xs text-muted">Akun nonaktif tidak dapat masuk ke sistem.</span></span></label>
+      </form>
+    </Modal>
+  );
+}
+
+function branchFilterDefault(branches: Branch[]): Id | null {
+  return branches[0]?.id ?? null;
+}
+
+function SuperadminServicesSection() {
+  const branchesResource = useRemoteData<BranchListResponse>(() => api.superadminBranches(), []);
+  const branches = branchesResource.data?.items ?? [];
+  const [branchId, setBranchId] = useState<string>("");
+  const [editing, setEditing] = useState<Service | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState<Service | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+
+  useEffect(() => {
+    if (!branchId && branches.length) {
+      setBranchId(String(branches[0].id));
+    }
+  }, [branchId, branches]);
+
+  const servicesResource = useRemoteData<Service[]>(
+    () => (branchId ? api.superadminBranchServices(branchId) : Promise.resolve([])),
+    [branchId],
+  );
+  const services = servicesResource.data ?? [];
+
+  const handleDelete = async () => {
+    if (!deleting) return;
+    setDeleteLoading(true);
+    setNotice(null);
+    try {
+      await api.deleteSuperadminService(deleting.id);
+      setNotice({ tone: "success", message: `Layanan ${deleting.code} · ${deleting.name} berhasil dihapus.` });
+      setDeleting(null);
+      await servicesResource.reload(true);
+    } catch (failure) {
+      setNotice({ tone: "danger", message: errorMessage(failure) });
+      setDeleting(null);
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Manajemen layanan"
+        title="Layanan Cabang"
+        description="Tambah, ubah, aktif/nonaktifkan, dan hapus layanan antrean untuk setiap cabang."
+        actions={(
+          <div className="flex flex-wrap items-center gap-2">
+            <Select aria-label="Pilih cabang layanan" value={branchId} onChange={(e) => setBranchId(e.target.value)} className="w-56">
+              {branches.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.code})</option>)}
+            </Select>
+            <RefreshButton loading={servicesResource.refreshing} onClick={() => void servicesResource.reload(true)} />
+            <Button type="button" icon="plus" disabled={!branchId} onClick={() => setCreating(true)}>Tambah layanan</Button>
+          </div>
+        )}
+      />
+      {notice ? <NoticeAlert notice={notice} onDismiss={() => setNotice(null)} /> : null}
+      <Card className="overflow-hidden">
+        {branchesResource.loading || servicesResource.loading ? (
+          <LoadingState label="Memuat daftar layanan..." />
+        ) : servicesResource.error ? (
+          <div className="p-6">
+            <ErrorState error={servicesResource.error} onRetry={() => void servicesResource.reload()} />
+          </div>
+        ) : services.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[780px] border-collapse">
+              <caption className="sr-only">Daftar layanan cabang</caption>
+              <thead className="bg-slate-50">
+                <tr>
+                  {["Kode", "Nama layanan", "Estimasi", "Urutan", "Status", "Aksi"].map((label) => (
+                    <th key={label} scope="col" className="px-4 py-3 text-left text-[10px] font-black uppercase tracking-wider text-muted">{label}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {services.map((service) => (
+                  <tr key={service.id} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-3.5 text-sm font-black text-brand">{service.code}</td>
+                    <td className="px-4 py-3.5 text-sm font-bold text-ink">{service.name}</td>
+                    <td className="px-4 py-3.5 text-sm font-semibold text-muted">{service.avg_duration_minutes} menit</td>
+                    <td className="px-4 py-3.5 text-sm font-semibold text-muted">{service.sort_order}</td>
+                    <td className="px-4 py-3.5"><ActiveBadge active={service.active} /></td>
+                    <td className="px-4 py-3.5">
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="button" variant="outline" size="sm" icon="edit" onClick={() => setEditing(service)}>Edit</Button>
+                        <Button type="button" variant="danger" size="sm" icon="trash" onClick={() => setDeleting(service)}>Hapus</Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState
+            icon="route"
+            title="Belum ada layanan"
+            description="Tambahkan layanan pertama untuk cabang ini."
+            action={<Button type="button" icon="plus" disabled={!branchId} onClick={() => setCreating(true)}>Tambah layanan</Button>}
+          />
+        )}
+      </Card>
+      {creating && branchId ? (
+        <SuperadminServiceModal
+          branchId={branchId}
+          branches={branches}
+          service={null}
+          onClose={() => setCreating(false)}
+          onSaved={(message) => {
+            setCreating(false);
+            setNotice({ tone: "success", message });
+            void servicesResource.reload(true);
+          }}
+        />
+      ) : null}
+      {editing && branchId ? (
+        <SuperadminServiceModal
+          branchId={branchId}
+          branches={branches}
+          service={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(message) => {
+            setEditing(null);
+            setNotice({ tone: "success", message });
+            void servicesResource.reload(true);
+          }}
+        />
+      ) : null}
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        onClose={() => { if (!deleteLoading) setDeleting(null); }}
+        onConfirm={() => void handleDelete()}
+        title="Hapus layanan?"
+        description={`Layanan ${deleting ? `${deleting.code} · ${deleting.name}` : ""} akan dihapus permanen jika belum memiliki tiket atau loket terkait.`}
+        confirmLabel="Ya, hapus"
+        loading={deleteLoading}
+      />
+    </div>
+  );
+}
+
+function SuperadminServiceModal({
+  branchId,
+  branches,
+  service,
+  onClose,
+  onSaved,
+}: {
+  branchId: Id;
+  branches: Branch[];
+  service: Service | null;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
+  const [code, setCode] = useState(service?.code ?? "");
+  const [name, setName] = useState(service?.name ?? "");
+  const [avgDuration, setAvgDuration] = useState(String(service?.avg_duration_minutes ?? 10));
+  const [sortOrder, setSortOrder] = useState(String(service?.sort_order ?? 1));
+  const [active, setActive] = useState(service?.active ?? true);
+  const [applyAll, setApplyAll] = useState(false);
+  const [selectedBranchIds, setSelectedBranchIds] = useState<string[]>([String(branchId)]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const toggleBranch = (id: string) => {
+    setSelectedBranchIds((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    );
+  };
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const cleanCode = code.trim().toUpperCase();
+    const cleanName = name.trim();
+    const duration = Number(avgDuration);
+    const order = Number(sortOrder);
+    if (!/^[A-Z0-9]{1,8}$/.test(cleanCode)) {
+      setError("Kode layanan harus 1-8 huruf/angka tanpa spasi.");
+      return;
+    }
+    if (cleanName.length < 2) {
+      setError("Nama layanan minimal 2 karakter.");
+      return;
+    }
+    if (!Number.isFinite(duration) || duration < 1 || duration > 240) {
+      setError("Estimasi durasi harus 1-240 menit.");
+      return;
+    }
+    if (!service && !applyAll && selectedBranchIds.length === 0) {
+      setError("Pilih minimal satu cabang atau pilih Semua cabang.");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      if (service) {
+        await api.updateSuperadminService(service.id, {
+          code: cleanCode,
+          name: cleanName,
+          avg_duration_minutes: Math.round(duration),
+          sort_order: Number.isFinite(order) ? Math.round(order) : 0,
+          active,
+        });
+        onSaved(`Layanan ${cleanCode} · ${cleanName} berhasil diperbarui.`);
+      } else {
+        const result = await api.createSuperadminServiceBatch({
+          code: cleanCode,
+          name: cleanName,
+          avg_duration_minutes: Math.round(duration),
+          sort_order: Number.isFinite(order) ? Math.round(order) : 0,
+          active,
+          apply_all: applyAll,
+          branch_ids: applyAll ? [] : selectedBranchIds,
+        });
+        const skippedNote = result.skipped_branches.length
+          ? ` (dilewati di ${result.skipped_branches.join(", ")} karena kode sudah ada)`
+          : "";
+        onSaved(`Layanan ${cleanCode} · ${cleanName} ditambahkan ke ${result.created.length} cabang${skippedNote}.`);
+      }
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={service ? "Edit layanan" : "Tambah layanan"}
+      description="Atur kode, nama, estimasi durasi, dan cabang tujuan layanan."
+      footer={(
+        <>
+          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Batal</Button>
+          <Button type="submit" form="superadmin-service-form" loading={saving}>{service ? "Simpan perubahan" : "Tambah layanan"}</Button>
+        </>
+      )}
+    >
+      <form id="superadmin-service-form" onSubmit={submit} className="space-y-4">
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+        {!service ? (
+          <div className="space-y-2 rounded-xl border border-brand/15 bg-brand-soft/40 p-3.5">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-brand">Katalog standar pusat</p>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { code: "A", name: "JUAL", order: "1", duration: "10" },
+                { code: "B", name: "CEK BARANG", order: "2", duration: "8" },
+                { code: "C", name: "BELI", order: "3", duration: "12" },
+                { code: "D", name: "TANYA HARGA", order: "4", duration: "6" },
+              ].map((preset) => (
+                <button
+                  key={preset.code}
+                  type="button"
+                  onClick={() => {
+                    setCode(preset.code);
+                    setName(preset.name);
+                    setSortOrder(preset.order);
+                    setAvgDuration(preset.duration);
+                  }}
+                  className="rounded-lg border border-brand/20 bg-white px-2.5 py-1 text-xs font-extrabold text-brand hover:bg-brand-soft"
+                >
+                  {preset.code} · {preset.name}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] font-semibold text-muted">Gunakan kode & nama yang seragam antar cabang agar laporan analitik pusat tetap konsisten.</p>
+          </div>
+        ) : null}
+        {!service ? (
+          <div className="space-y-2.5 rounded-xl border border-line bg-slate-50/70 p-4">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-muted">Berlaku untuk cabang</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setApplyAll(true)}
+                className={cx(
+                  "rounded-xl border px-3 py-2 text-xs font-extrabold transition",
+                  applyAll ? "border-brand bg-brand text-white" : "border-line bg-white text-ink hover:bg-slate-50",
+                )}
+              >
+                Semua cabang (All)
+              </button>
+              <button
+                type="button"
+                onClick={() => setApplyAll(false)}
+                className={cx(
+                  "rounded-xl border px-3 py-2 text-xs font-extrabold transition",
+                  !applyAll ? "border-brand bg-brand text-white" : "border-line bg-white text-ink hover:bg-slate-50",
+                )}
+              >
+                Pilih beberapa cabang
+              </button>
+            </div>
+            {!applyAll ? (
+              <div className="mt-2 max-h-40 space-y-1.5 overflow-y-auto rounded-xl border border-line bg-white p-2.5">
+                {branches.map((branch) => {
+                  const id = String(branch.id);
+                  const checked = selectedBranchIds.includes(id);
+                  return (
+                    <label key={id} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm hover:bg-slate-50">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleBranch(id)}
+                        className="h-4 w-4 rounded border-line text-brand focus:ring-brand"
+                      />
+                      <span className="font-bold text-ink">{branch.name}</span>
+                      <span className="ml-auto text-xs font-bold text-muted">{branch.code}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-xs font-semibold text-muted">Layanan akan ditambahkan ke seluruh cabang ({branches.length} cabang).</p>
+            )}
+          </div>
+        ) : null}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Kode layanan" htmlFor="sa-service-code" required hint="Maksimal 8 huruf/angka, contoh: A, E, VIP.">
+            <Input id="sa-service-code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={8} required />
+          </Field>
+          <Field label="Urutan tampil" htmlFor="sa-service-order" required>
+            <Input id="sa-service-order" type="number" min={0} max={999} value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} required />
+          </Field>
+        </div>
+        <Field label="Nama layanan" htmlFor="sa-service-name" required>
+          <Input id="sa-service-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Contoh: JUAL, BELI, KONSULTASI" required />
+        </Field>
+        <Field label="Estimasi durasi (menit)" htmlFor="sa-service-duration" required>
+          <Input id="sa-service-duration" type="number" min={1} max={240} value={avgDuration} onChange={(e) => setAvgDuration(e.target.value)} required />
+        </Field>
+        <label className="flex items-start gap-3 rounded-xl border border-line bg-slate-50/70 p-4">
+          <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-line text-brand focus:ring-brand" />
+          <span>
+            <span className="text-sm font-extrabold text-ink">Layanan aktif</span>
+            <span className="mt-0.5 block text-xs text-muted">Layanan nonaktif tidak ditampilkan di kiosk maupun antrean baru.</span>
+          </span>
+        </label>
+      </form>
+    </Modal>
+  );
+}
+
+function CustomerApiSection() {
+  const [config, setConfig] = useState<CustomerApiConfig | null>(null);
+  const [customers, setCustomers] = useState<CustomerListResponse | null>(null);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [loadingCustomers, setLoadingCustomers] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [error, setError] = useState<unknown>(null);
+
+  const [enabled, setEnabled] = useState(false);
+  const [label, setLabel] = useState("Integrasi Eksternal");
+  const [notes, setNotes] = useState("");
+  const [rateLimitRpm, setRateLimitRpm] = useState("60");
+  const [dailyQuota, setDailyQuota] = useState("5000");
+  const [maxLimitRows, setMaxLimitRows] = useState("100");
+  const [maxResponseKb, setMaxResponseKb] = useState("512");
+  const [allowedIps, setAllowedIps] = useState("");
+  const [manualKey, setManualKey] = useState("");
+  const [revealedKey, setRevealedKey] = useState<string | null>(null);
+  const [copiedText, setCopiedText] = useState<string | null>(null);
+
+  const [dataTab, setDataTab] = useState<"customers" | "staff">("customers");
+  const [branchId, setBranchId] = useState("");
+  const [search, setSearch] = useState("");
+  const [outcome, setOutcome] = useState("");
+  const [offset, setOffset] = useState(0);
+
+  const [staffList, setStaffList] = useState<StaffDirectoryListResponse | null>(null);
+  const [loadingStaff, setLoadingStaff] = useState(false);
+  const [staffBranchFilter, setStaffBranchFilter] = useState("");
+  const [staffSearch, setStaffSearch] = useState("");
+  const [staffOffset, setStaffOffset] = useState(0);
+  const [syncBranchId, setSyncBranchId] = useState("");
+  const [syncingStaff, setSyncingStaff] = useState(false);
+  const [syncingDirectory, setSyncingDirectory] = useState(false);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [cfg, branchList, cust] = await Promise.all([
+        api.superadminCustomerApiConfig(),
+        api.superadminBranches(),
+        api.superadminCustomers({ limit: LIST_PAGE_SIZE, offset: 0 }),
+      ]);
+      setConfig(cfg);
+      setEnabled(cfg.enabled);
+      setLabel(cfg.api_key_label);
+      setNotes(cfg.notes);
+      setRateLimitRpm(String(cfg.rate_limit_per_minute ?? 60));
+      setDailyQuota(String(cfg.daily_quota ?? 5000));
+      setMaxLimitRows(String(cfg.max_limit_per_request ?? 100));
+      setMaxResponseKb(String(cfg.max_response_kb ?? 512));
+      setAllowedIps(cfg.allowed_ips ?? "");
+      setBranches(branchList.items);
+      if (branchList.items.length && !syncBranchId) setSyncBranchId(String(branchList.items[0].id));
+      setCustomers(cust);
+    } catch (loadError) {
+      setError(loadError);
+    } finally {
+      setLoading(false);
+    }
+  }, [syncBranchId]);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  const loadCustomers = useCallback(async (nextOffset = offset) => {
+    setLoadingCustomers(true);
+    try {
+      const cust = await api.superadminCustomers({
+        branch_id: branchId || undefined,
+        search: search.trim() || undefined,
+        transaction_outcome: outcome || undefined,
+        limit: LIST_PAGE_SIZE,
+        offset: nextOffset,
+      });
+      setCustomers(cust);
+    } catch (loadError) {
+      setNotice({ tone: "danger", message: errorMessage(loadError) });
+    } finally {
+      setLoadingCustomers(false);
+    }
+  }, [branchId, outcome, offset, search]);
+
+  const loadStaffDirectory = useCallback(async (nextOffset = staffOffset) => {
+    setLoadingStaff(true);
+    try {
+      const res = await api.superadminStaffDirectory({
+        branch: staffBranchFilter.trim() || undefined,
+        search: staffSearch.trim() || undefined,
+        limit: LIST_PAGE_SIZE,
+        offset: nextOffset,
+      });
+      setStaffList(res);
+    } catch (loadError) {
+      setNotice({ tone: "danger", message: errorMessage(loadError) });
+    } finally {
+      setLoadingStaff(false);
+    }
+  }, [staffBranchFilter, staffOffset, staffSearch]);
+
+  useEffect(() => {
+    if (dataTab === "staff" && staffList === null && !loadingStaff) {
+      void loadStaffDirectory(0);
+    }
+  }, [dataTab, loadStaffDirectory, loadingStaff, staffList]);
+
+  const syncBranchStaffNow = async () => {
+    if (!syncBranchId) return;
+    setSyncingStaff(true);
+    setNotice(null);
+    try {
+      const res = await api.superadminSyncBranchStaff(syncBranchId);
+      const matchedText = res.matched_branch_labels.length ? ` (${res.matched_branch_labels.join(", ")})` : "";
+      setNotice({
+        tone: "success",
+        message: `Sinkronisasi ${res.branch_name}${matchedText}: ${res.created_count} staf baru ditambahkan berstatus Nonaktif (${res.skipped_count} sudah ada). Password default: ${res.default_password}`,
+      });
+    } catch (syncError) {
+      setNotice({ tone: "danger", message: errorMessage(syncError) });
+    } finally {
+      setSyncingStaff(false);
+    }
+  };
+
+  const syncDirectoryNow = async () => {
+    setSyncingDirectory(true);
+    setNotice(null);
+    try {
+      const res = await api.superadminSyncStaffDirectory();
+      setNotice({
+        tone: "success",
+        message: `Sinkronisasi Data Staff ke PostgreSQL selesai: ${res.total} total (${res.created} baru, ${res.updated} diperbarui, ${res.deleted} dihapus).`,
+      });
+      await loadStaffDirectory(staffOffset);
+    } catch (syncError) {
+      setNotice({ tone: "danger", message: errorMessage(syncError) });
+    } finally {
+      setSyncingDirectory(false);
+    }
+  };
+
+  const copyText = async (value: string, tag: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedText(tag);
+      window.setTimeout(() => setCopiedText((prev) => (prev === tag ? null : prev)), 2000);
+    } catch {
+      setNotice({ tone: "danger", message: "Gagal menyalin ke clipboard." });
+    }
+  };
+
+  const saveConfig = async (opts: { generateNewKey?: boolean; clearKey?: boolean } = {}) => {
+    setSaving(true);
+    setNotice(null);
+    try {
+      const updated = await api.superadminUpdateCustomerApiConfig({
+        enabled: opts.clearKey ? false : enabled,
+        api_key_label: label.trim() || "Integrasi Eksternal",
+        notes: notes.trim(),
+        rate_limit_per_minute: Math.max(1, Math.min(10000, Number(rateLimitRpm) || 60)),
+        daily_quota: Math.max(0, Math.min(1000000, Number(dailyQuota) || 0)),
+        max_limit_per_request: Math.max(1, Math.min(500, Number(maxLimitRows) || 100)),
+        max_response_kb: Math.max(32, Math.min(10240, Number(maxResponseKb) || 512)),
+        allowed_ips: allowedIps.trim(),
+        api_key: !opts.generateNewKey && !opts.clearKey && manualKey.trim() ? manualKey.trim() : undefined,
+        generate_new_key: Boolean(opts.generateNewKey),
+        clear_key: Boolean(opts.clearKey),
+      });
+      setConfig(updated);
+      setEnabled(updated.enabled);
+      setLabel(updated.api_key_label);
+      setNotes(updated.notes);
+      setRateLimitRpm(String(updated.rate_limit_per_minute));
+      setDailyQuota(String(updated.daily_quota));
+      setMaxLimitRows(String(updated.max_limit_per_request));
+      setMaxResponseKb(String(updated.max_response_kb));
+      setAllowedIps(updated.allowed_ips);
+      setManualKey("");
+      setRevealedKey(updated.plain_api_key ?? null);
+      setNotice({
+        tone: "success",
+        message: opts.generateNewKey
+          ? "API Key baru berhasil dibuat dan disimpan. Segera salin key di bawah."
+          : opts.clearKey
+            ? "API Key dihapus dan akses eksternal dinonaktifkan."
+            : "Pengaturan API Data Customer berhasil disimpan.",
+      });
+    } catch (saveError) {
+      setNotice({ tone: "danger", message: errorMessage(saveError) });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const exportCsv = () => {
+    const items = customers?.items ?? [];
+    if (!items.length) return;
+    const headers = ["Cabang", "Kode Cabang", "Nama Customer", "No WA/HP", "Total Kunjungan", "Selesai", "Bertransaksi", "Tidak Transaksi", "Kunjungan Terakhir", "Tiket Terakhir", "Layanan Terakhir", "Hasil XRF", "Rating"];
+    const escape = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const rows = items.map((c) => [
+      c.branch_name,
+      c.branch_code,
+      c.customer_name ?? "",
+      c.phone ?? "",
+      c.total_visits,
+      c.completed_visits,
+      c.transacted_count,
+      c.no_transaction_count,
+      c.last_visit_at,
+      c.last_ticket_code ?? "",
+      c.last_service_name ?? "",
+      c.last_xrf_result ?? "",
+      c.last_rating ?? "",
+    ].map(escape).join(","));
+    const csv = [headers.map(escape).join(","), ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `data-customer-rei-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (loading) return <LoadingState label="Memuat pengaturan API & data customer..." />;
+  if (error) return <ErrorState error={error} onRetry={() => void loadAll()} />;
+
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const fullEndpoint = `${origin}${config?.endpoint_path ?? "/api/external/customers"}`;
+  const fullStaffEndpoint = `${origin}${config?.staff_endpoint_path ?? "/api/external/staff"}`;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Khusus Superadmin"
+        title="API"
+        description="Simpan dan kelola API Key khusus Superadmin untuk akses integrasi data lintas cabang."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Badge tone="gold"><Icon name="lock" />Akses Superadmin</Badge>
+            <Badge tone={config?.enabled ? "success" : "neutral"}>{config?.enabled ? "API Aktif" : "API Nonaktif"}</Badge>
+          </div>
+        }
+      />
+
+      {notice ? <Alert tone={notice.tone}>{notice.message}</Alert> : null}
+
+      <div className="grid gap-6 lg:grid-cols-12">
+        <Card className="p-6 lg:col-span-7">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-black text-ink">Simpan &amp; Kelola API Key</h2>
+              <p className="mt-1 text-xs text-muted">Key dienkripsi di database dan hanya dapat dilihat atau diubah oleh akun Superadmin.</p>
+            </div>
+            {config?.has_api_key ? <Badge tone="info">{config.api_key_masked}</Badge> : <Badge tone="neutral">Belum ada key</Badge>}
+          </div>
+
+          <form
+            className="mt-5 space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void saveConfig();
+            }}
+          >
+            <label className="flex items-start gap-3 rounded-xl border border-line bg-slate-50/70 p-4">
+              <input
+                type="checkbox"
+                checked={enabled}
+                onChange={(e) => setEnabled(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-line text-brand focus:ring-brand"
+              />
+              <span>
+                <span className="text-sm font-extrabold text-ink">Aktifkan API Eksternal</span>
+                <span className="mt-0.5 block text-xs text-muted">Jika nonaktif, seluruh request ke endpoint eksternal otomatis ditolak meskipun membawa key lama.</span>
+              </span>
+            </label>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Label integrasi" htmlFor="sa-api-label">
+                <Input id="sa-api-label" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} placeholder="Contoh: CRM / ERP Pusat" />
+              </Field>
+              <Field label="API Key baru (opsional)" htmlFor="sa-api-key" hint="Minimal 16 karakter jika isi manual, atau klik Generate Key Baru.">
+                <Input id="sa-api-key" type="password" value={manualKey} onChange={(e) => setManualKey(e.target.value)} maxLength={200} placeholder="Kosongkan jika tetap pakai key saat ini" />
+              </Field>
+            </div>
+
+            <Field label="Catatan sistem / penggunaan" htmlFor="sa-api-notes">
+              <Input id="sa-api-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} placeholder="Misal: Dipakai untuk sinkronisasi CRM harian" />
+            </Field>
+
+            <div className="rounded-2xl border border-line bg-slate-50/70 p-4 space-y-4">
+              <div>
+                <p className="text-xs font-black uppercase tracking-wider text-ink">Pembatasan API &amp; Bandwidth</p>
+                <p className="mt-0.5 text-xs text-muted">Batasi kecepatan request, kuota harian, ukuran payload/bandwidth, dan IP yang diizinkan agar server tetap ringan.</p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Rate limit (req/menit)" htmlFor="sa-api-rpm">
+                  <Input id="sa-api-rpm" type="number" min={1} max={10000} value={rateLimitRpm} onChange={(e) => setRateLimitRpm(e.target.value)} />
+                </Field>
+                <Field label="Kuota harian (req/hari)" htmlFor="sa-api-quota" hint="Isi 0 jika tanpa batas harian.">
+                  <Input id="sa-api-quota" type="number" min={0} max={1000000} value={dailyQuota} onChange={(e) => setDailyQuota(e.target.value)} />
+                </Field>
+                <Field label="Maks baris per request" htmlFor="sa-api-max-rows" hint="Maksimal 500 baris.">
+                  <Input id="sa-api-max-rows" type="number" min={1} max={500} value={maxLimitRows} onChange={(e) => setMaxLimitRows(e.target.value)} />
+                </Field>
+                <Field label="Batas bandwidth / response (KB)" htmlFor="sa-api-max-kb" hint="32 KB – 10240 KB per request.">
+                  <Input id="sa-api-max-kb" type="number" min={32} max={10240} value={maxResponseKb} onChange={(e) => setMaxResponseKb(e.target.value)} />
+                </Field>
+              </div>
+              <Field label="Whitelist IP (opsional)" htmlFor="sa-api-ips" hint="Pisahkan dengan koma, contoh: 103.10.20.30, 127.0.0.1. Kosongkan untuk izinkan semua IP dengan key valid.">
+                <Input id="sa-api-ips" value={allowedIps} onChange={(e) => setAllowedIps(e.target.value)} maxLength={500} placeholder="Semua IP (kosong)" />
+              </Field>
+            </div>
+
+            {revealedKey ? (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-900">API Key Baru (Simpan sekarang, hanya tampil 1x)</p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <code className="flex-1 break-all rounded-xl bg-white px-3 py-2 font-mono text-xs font-bold text-ink">{revealedKey}</code>
+                  <Button type="button" size="sm" variant="outline" onClick={() => void copyText(revealedKey, "key")}>
+                    {copiedText === "key" ? "Tersalin" : "Salin Key"}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap gap-2 pt-2">
+              <Button type="submit" loading={saving}>Simpan Pengaturan API</Button>
+              <Button type="button" variant="gold" loading={saving} onClick={() => void saveConfig({ generateNewKey: true })}>
+                Generate Key Baru
+              </Button>
+              {config?.has_api_key ? (
+                <Button type="button" variant="danger" loading={saving} onClick={() => void saveConfig({ clearKey: true })}>
+                  Hapus Key
+                </Button>
+              ) : null}
+            </div>
+          </form>
+        </Card>
+
+        <Card className="p-6 lg:col-span-5">
+          <h2 className="text-base font-black text-ink">Endpoint &amp; Dokumentasi Singkat</h2>
+          <p className="mt-1 text-xs text-muted">Gunakan endpoint berikut dari aplikasi eksternal dengan header <code className="font-mono font-bold">X-API-Key</code>.</p>
+
+          <div className="mt-4 space-y-3 text-xs">
+            <div className="rounded-xl border border-line bg-slate-50 p-3">
+              <p className="font-extrabold uppercase tracking-wider text-muted">Endpoint GET Customer</p>
+              <div className="mt-1.5 flex items-center gap-2">
+                <code className="flex-1 break-all font-mono font-bold text-brand">{fullEndpoint}</code>
+                <Button type="button" size="sm" variant="ghost" onClick={() => void copyText(fullEndpoint, "url")}>
+                  {copiedText === "url" ? "Tersalin" : "Salin"}
+                </Button>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-line bg-slate-50 p-3">
+              <p className="font-extrabold uppercase tracking-wider text-muted">Endpoint GET Staff</p>
+              <div className="mt-1.5 flex items-center gap-2">
+                <code className="flex-1 break-all font-mono font-bold text-brand">{fullStaffEndpoint}</code>
+                <Button type="button" size="sm" variant="ghost" onClick={() => void copyText(fullStaffEndpoint, "staff-url")}>
+                  {copiedText === "staff-url" ? "Tersalin" : "Salin"}
+                </Button>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-line bg-slate-50 p-3">
+              <p className="font-extrabold uppercase tracking-wider text-muted">Parameter Opsional</p>
+              <p className="mt-1 font-mono text-[11px] text-ink">?branch_id=&amp;search=&amp;date_from=YYYY-MM-DD&amp;date_to=YYYY-MM-DD&amp;transaction_outcome=transacted|no_transaction&amp;limit=50&amp;offset=0</p>
+            </div>
+
+            <div className="rounded-xl border border-line bg-navy p-3 text-slate-100">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-gold">Contoh cURL</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="text-white hover:bg-white/10"
+                  onClick={() => void copyText(`curl -H "X-API-Key: ${revealedKey ?? "<API_KEY_ANDA>"}" "${fullEndpoint}?limit=50"`, "curl")}
+                >
+                  {copiedText === "curl" ? "Tersalin" : "Salin"}
+                </Button>
+              </div>
+              <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-slate-200">{`curl -H "X-API-Key: ${revealedKey ?? "<API_KEY_ANDA>"}" \\\n  "${fullEndpoint}?limit=50"`}</pre>
+            </div>
+
+            <dl className="divide-y divide-line pt-1">
+              <Detail label="Request hari ini" value={`${config?.daily_requests_used ?? 0} / ${(config?.daily_quota ?? 0) > 0 ? config?.daily_quota : "Tanpa batas"}`} />
+              <Detail label="Bandwidth hari ini" value={`${((config?.daily_bytes_used ?? 0) / 1024).toFixed(1)} KB`} />
+              <Detail label="Batas saat ini" value={`${config?.rate_limit_per_minute ?? 60} req/mnt · ${config?.max_response_kb ?? 512} KB/req`} />
+              <Detail label="Terakhir diperbarui" value={config?.updated_at ? formatDateTime(config.updated_at) : "Belum pernah"} />
+              <Detail label="Terakhir dipakai API" value={config?.last_used_at ? formatDateTime(config.last_used_at) : "Belum pernah"} />
+            </dl>
+          </div>
+        </Card>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant={dataTab === "customers" ? "primary" : "outline"} size="sm" onClick={() => setDataTab("customers")}>
+          Data Customer
+        </Button>
+        <Button type="button" variant={dataTab === "staff" ? "primary" : "outline"} size="sm" onClick={() => setDataTab("staff")}>
+          Data Staff
+        </Button>
+      </div>
+
+      {dataTab === "customers" ? (
+      <Card className="overflow-hidden">
+        <div className="flex flex-col gap-4 border-b border-line p-6 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="text-base font-black text-ink">Data Customer Lintas Cabang</h2>
+            <p className="mt-1 text-xs text-muted">Data teragregasi per pelanggan dari seluruh cabang (hanya dapat diakses Superadmin).</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={exportCsv} disabled={!customers?.items.length}>
+              Export CSV
+            </Button>
+            <Button type="button" variant="outline" size="sm" icon="refresh" loading={loadingCustomers} onClick={() => void loadCustomers(offset)}>
+              Segarkan
+            </Button>
+          </div>
+        </div>
+
+        <div className="grid gap-3 border-b border-line bg-slate-50/70 p-4 sm:grid-cols-4">
+          <Select
+            aria-label="Filter cabang customer"
+            value={branchId}
+            onChange={(e) => {
+              setBranchId(e.target.value);
+              setOffset(0);
+            }}
+          >
+            <option value="">Semua cabang</option>
+            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </Select>
+          <Select
+            aria-label="Filter hasil transaksi"
+            value={outcome}
+            onChange={(e) => {
+              setOutcome(e.target.value);
+              setOffset(0);
+            }}
+          >
+            <option value="">Semua hasil transaksi</option>
+            <option value="transacted">Bertransaksi</option>
+            <option value="no_transaction">Tidak bertransaksi</option>
+          </Select>
+          <Input
+            aria-label="Cari nama atau no WA"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari nama atau no HP/WA..."
+          />
+          <Button
+            type="button"
+            onClick={() => {
+              setOffset(0);
+              void loadCustomers(0);
+            }}
+            loading={loadingCustomers}
+          >
+            Terapkan Filter
+          </Button>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[820px] border-collapse">
+            <thead>
+              <tr className="border-b border-line bg-slate-50/70">
+                <th className={TABLE_HEAD}>Customer</th>
+                <th className={TABLE_HEAD}>Cabang</th>
+                <th className={TABLE_HEAD}>Kunjungan</th>
+                <th className={TABLE_HEAD}>Transaksi</th>
+                <th className={TABLE_HEAD}>Terakhir</th>
+                <th className={TABLE_HEAD}>Hasil / Rating</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {customers?.items.length ? customers.items.map((item, idx) => (
+                <tr key={`${item.branch_id}-${item.phone ?? item.customer_name ?? idx}`} className="hover:bg-slate-50/60">
+                  <td className={TABLE_CELL}>
+                    <p className="font-extrabold text-ink">{item.customer_name || "Tanpa nama"}</p>
+                    <p className="font-mono text-xs text-muted">{item.phone || "-"}</p>
+                  </td>
+                  <td className={TABLE_CELL}>
+                    <p className="font-bold text-ink">{item.branch_name}</p>
+                    <p className="text-xs text-muted">{item.branch_code}</p>
+                  </td>
+                  <td className={TABLE_CELL}>
+                    <p className="font-extrabold text-ink">{item.total_visits}x</p>
+                    <p className="text-xs text-muted">{item.completed_visits} selesai</p>
+                  </td>
+                  <td className={TABLE_CELL}>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Badge tone="success">{item.transacted_count} transaksi</Badge>
+                      {item.no_transaction_count > 0 ? <Badge tone="neutral">{item.no_transaction_count} batal/tidak</Badge> : null}
+                    </div>
+                  </td>
+                  <td className={TABLE_CELL}>
+                    <p className="font-bold text-ink">{item.last_ticket_code || "-"} · {item.last_service_name || "-"}</p>
+                    <p className="text-xs text-muted">{formatDateTime(item.last_visit_at)}</p>
+                  </td>
+                  <td className={TABLE_CELL}>
+                    <p className="text-xs font-bold text-ink">{item.last_xrf_result ? `XRF: ${item.last_xrf_result}` : "-"}</p>
+                    <p className="text-xs text-muted">{item.last_rating ? `Rating: ${item.last_rating}/5` : "Belum ada rating"}</p>
+                  </td>
+                </tr>
+              )) : (
+                <tr>
+                  <td colSpan={6} className="px-4 py-10 text-center text-sm font-semibold text-muted">
+                    Belum ada data customer sesuai filter.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <ListPagination
+          offset={offset}
+          total={customers?.total ?? 0}
+          limit={LIST_PAGE_SIZE}
+          loading={loadingCustomers}
+          onOffsetChange={(next) => {
+            setOffset(next);
+            void loadCustomers(next);
+          }}
+          label="Paginasi data customer"
+          noun="customer"
+        />
+      </Card>
+      ) : (
+      <Card className="overflow-hidden">
+        <div className="flex flex-col gap-4 border-b border-line p-6 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-black text-ink">Data Staff &amp; Sinkronisasi Cabang</h2>
+              {staffList?.source === "postgres_fallback" ? (
+                <Badge tone="warning">Cadangan PostgreSQL</Badge>
+              ) : staffList?.synced_at ? (
+                <Badge tone="success">Tersinkron · {formatDateTime(staffList.synced_at)}</Badge>
+              ) : null}
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="primary" size="sm" icon="refresh" loading={syncingDirectory} onClick={() => void syncDirectoryNow()}>
+              Sinkronkan Sekarang
+            </Button>
+            <Button type="button" variant="outline" size="sm" icon="refresh" loading={loadingStaff} onClick={() => void loadStaffDirectory(staffOffset)}>
+              Muat Ulang
+            </Button>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-3 border-b border-line bg-amber-50/60 p-4 sm:flex-row sm:items-end">
+          <div className="flex-1">
+            <label htmlFor="sa-sync-branch" className="mb-1 block text-xs font-extrabold text-ink">Sinkronkan staf ke cabang (untuk cabang yang sudah ada)</label>
+            <Select id="sa-sync-branch" value={syncBranchId} onChange={(e) => setSyncBranchId(e.target.value)}>
+              {branches.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.code})</option>)}
+            </Select>
+          </div>
+          <Button type="button" variant="gold" loading={syncingStaff} disabled={!syncBranchId} onClick={() => void syncBranchStaffNow()}>
+            Sinkronkan Staf (Nonaktif)
+          </Button>
+        </div>
+
+        <div className="grid gap-3 border-b border-line bg-slate-50/70 p-4 sm:grid-cols-3">
+          <Input
+            aria-label="Filter cabang staff"
+            value={staffBranchFilter}
+            onChange={(e) => setStaffBranchFilter(e.target.value)}
+            placeholder="Filter cabang (mis. Petojo, Cikini)..."
+          />
+          <Input
+            aria-label="Cari nama, NIP, atau email"
+            value={staffSearch}
+            onChange={(e) => setStaffSearch(e.target.value)}
+            placeholder="Cari nama, NIP, posisi, email..."
+          />
+          <Button
+            type="button"
+            onClick={() => {
+              setStaffOffset(0);
+              void loadStaffDirectory(0);
+            }}
+            loading={loadingStaff}
+          >
+            Cari Data Staff
+          </Button>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[820px] border-collapse">
+            <thead>
+              <tr className="border-b border-line bg-slate-50/70">
+                <th className={TABLE_HEAD}>NIP &amp; Nama</th>
+                <th className={TABLE_HEAD}>Cabang / Divisi</th>
+                <th className={TABLE_HEAD}>Posisi</th>
+                <th className={TABLE_HEAD}>Email &amp; No HP</th>
+                <th className={TABLE_HEAD}>Perusahaan</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {staffList?.items.length ? staffList.items.map((item) => (
+                <tr key={`${item.nip}-${item.email}`} className="hover:bg-slate-50/60">
+                  <td className={TABLE_CELL}>
+                    <p className="font-extrabold text-ink">{item.name}</p>
+                    <p className="font-mono text-xs text-muted">{item.nip}</p>
+                  </td>
+                  <td className={TABLE_CELL}>
+                    <p className="font-bold text-ink">{item.branch_label || "-"}</p>
+                    <p className="text-xs text-muted">{item.sub_division || "-"}</p>
+                  </td>
+                  <td className={TABLE_CELL}>{item.position || "-"}</td>
+                  <td className={TABLE_CELL}>
+                    <p className="text-xs font-bold text-ink">{item.email}</p>
+                    <p className="font-mono text-xs text-muted">{item.phone || "-"}</p>
+                  </td>
+                  <td className={TABLE_CELL}><Badge tone="info">{item.company || "-"}</Badge></td>
+                </tr>
+              )) : (
+                <tr>
+                  <td colSpan={5} className="px-4 py-10 text-center text-sm font-semibold text-muted">
+                    {loadingStaff ? "Memuat data staff..." : "Tidak ada data staff sesuai filter."}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <ListPagination
+          offset={staffOffset}
+          total={staffList?.total ?? 0}
+          limit={LIST_PAGE_SIZE}
+          loading={loadingStaff}
+          onOffsetChange={(next) => {
+            setStaffOffset(next);
+            void loadStaffDirectory(next);
+          }}
+          label="Paginasi data staff"
+          noun="staf"
+        />
+      </Card>
+      )}
+    </div>
+  );
+}
+
+function SuperadminSettingsSection() {
+  const resource = useRemoteData<SuperadminWaOverview>(() => api.superadminWaOverview(), []);
+  const data = resource.data;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Integrasi & Monitoring"
+        title="Pengaturan & Pantauan WhatsApp"
+        description="Lihat nomor WhatsApp api.co.id yang terhubung pada sistem dan pantau penggunaan layanan WhatsApp di seluruh cabang."
+        actions={<RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} />}
+      />
+
+      {resource.loading && !data ? (
+        <Card><LoadingState label="Memuat status dan statistik WhatsApp..." /></Card>
+      ) : resource.error && !data ? (
+        <Card className="p-6"><ErrorState error={resource.error} onRetry={() => void resource.reload()} /></Card>
+      ) : data ? (
+        <>
+          <Card className="p-5 sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-4">
+              <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                  <Icon name="whatsapp" size="lg" />
+                </span>
+                <div>
+                  <h2 className="text-base font-black text-ink">Koneksi Gateway WhatsApp (api.co.id)</h2>
+                  <p className="mt-0.5 text-xs text-muted">Konfigurasi server utama &amp; fallback untuk semua cabang aktif.</p>
+                </div>
+              </div>
+              <Badge tone={data.server_enabled ? "success" : "danger"}>
+                {data.server_enabled ? "Gateway Aktif" : "Gateway Nonaktif"}
+              </Badge>
+            </div>
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              <div className="rounded-xl border border-line bg-slate-50/70 p-3.5">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">Nomor WA Terhubung</p>
+                <p className="mt-1 font-mono text-sm font-black text-ink">{data.server_wa_number || "-"}</p>
+              </div>
+              <div className="rounded-xl border border-line bg-slate-50/70 p-3.5">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">WABA / Phone Number ID</p>
+                <p className="mt-1 font-mono text-sm font-black text-ink">{data.server_phone_number_id || "-"}</p>
+              </div>
+              <div className="rounded-xl border border-line bg-slate-50/70 p-3.5">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">Endpoint API</p>
+                <p className="mt-1 truncate font-mono text-xs font-bold text-ink" title={data.server_api_base_url}>{data.server_api_base_url}</p>
+              </div>
+            </div>
+          </Card>
+
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard
+              label="Tiket via WhatsApp"
+              value={data.total_wa_tickets}
+              detail={`${data.total_wa_sessions} sesi QR tercatat`}
+              icon="whatsapp"
+              tone="brand"
+            />
+            <StatCard
+              label="Pesan Keluar Terkirim"
+              value={data.outbound_sent}
+              detail={`Dari total ${data.total_outbound} pesan keluar`}
+              icon="checkDouble"
+              tone="blue"
+            />
+            <StatCard
+              label="Pesan Pending / Antri"
+              value={data.outbound_pending}
+              detail="Menunggu proses worker"
+              icon="clock"
+              tone="gold"
+            />
+            <StatCard
+              label="Pesan Masuk / Gagal"
+              value={data.total_inbound}
+              detail={`${data.outbound_failed} pesan keluar gagal`}
+              icon="bell"
+              tone="navy"
+            />
+          </div>
+
+          {data.by_kind.length ? (
+            <Card className="p-5 sm:p-6">
+              <h2 className="font-black text-ink">Rincian Penggunaan per Jenis Pesan</h2>
+              <p className="mt-0.5 text-xs text-muted">Distribusi pesan keluar berdasarkan kategori notifikasi.</p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {data.by_kind.map((item) => (
+                  <div key={item.kind} className="flex items-center justify-between rounded-xl border border-line bg-slate-50/60 px-4 py-3">
+                    <div>
+                      <p className="font-mono text-xs font-black uppercase text-ink">{item.kind}</p>
+                      <p className="mt-0.5 text-[11px] font-semibold text-muted">
+                        Terkirim: {item.sent} · Gagal: {item.failed}
+                      </p>
+                    </div>
+                    <span className="rounded-lg bg-brand-soft px-2.5 py-1 text-sm font-black text-brand">{item.total}</span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          ) : null}
+
+          <Card className="overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">
+              <div>
+                <h2 className="font-black text-ink">Status &amp; Penggunaan WhatsApp per Cabang</h2>
+                <p className="mt-0.5 text-xs text-muted">Nomor aktif yang dipakai tiap cabang serta statistik tiket dan pesan WA.</p>
+              </div>
+              <Badge tone="info">{data.branches.length} cabang</Badge>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[880px] border-collapse text-left">
+                <thead className="bg-slate-50">
+                  <tr>
+                    {["Cabang", "Status Koneksi", "Nomor WA & WABA ID", "Tiket WA", "Sesi QR", "Terkirim", "Gagal", "Masuk"].map((col) => (
+                      <th key={col} scope="col" className="px-4 py-3 text-[10px] font-black uppercase tracking-wider text-muted">{col}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line text-sm">
+                  {data.branches.map((b) => (
+                    <tr key={b.branch_id} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-3.5">
+                        <p className="font-extrabold text-ink">{b.branch_name}</p>
+                        <p className="font-mono text-xs text-muted">{b.branch_code}</p>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        {b.direct_configured ? (
+                          <Badge tone="success">Terhubung Langsung</Badge>
+                        ) : b.using_central_fallback ? (
+                          <Badge tone="gold">Fallback Pusat</Badge>
+                        ) : (
+                          <Badge tone="danger">Belum Terhubung</Badge>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <p className="font-mono text-xs font-extrabold text-ink">{b.effective_wa_number || "-"}</p>
+                        <p className="font-mono text-[11px] text-muted">{b.effective_phone_number_id ? `ID: ${b.effective_phone_number_id}` : "-"}</p>
+                      </td>
+                      <td className="px-4 py-3.5 font-mono font-black text-brand">{b.wa_tickets}</td>
+                      <td className="px-4 py-3.5 font-mono font-bold text-ink">{b.wa_sessions}</td>
+                      <td className="px-4 py-3.5 font-mono font-bold text-emerald-700">{b.outbound_sent}</td>
+                      <td className="px-4 py-3.5 font-mono font-bold text-red-600">{b.outbound_failed}</td>
+                      <td className="px-4 py-3.5 font-mono font-bold text-ink">{b.inbound_total}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </>
+      ) : null}
+    </div>
+  );
+}

@@ -1,0 +1,38 @@
+import pytest
+from pydantic import ValidationError
+
+from app.config import Settings
+
+
+def settings_with(**overrides):
+    values = {
+        "secret_key": "configuration-test-secret-with-at-least-32-characters",
+        "environment": "development",
+        "_env_file": None,
+    }
+    values.update(overrides)
+    return Settings(**values)
+
+
+def test_apico_id_requires_complete_secure_configuration() -> None:
+    with pytest.raises(ValidationError, match="APICO_ID_WEBHOOK_SECRET"):
+        settings_with(apico_id_enabled=True)
+
+
+def test_admin_credentials_must_be_supplied_together() -> None:
+    with pytest.raises(ValidationError, match="diisi bersama"):
+        settings_with(admin_email="admin@example.test")
+
+
+def test_production_public_url_requires_https() -> None:
+    with pytest.raises(ValidationError, match="HTTPS"):
+        settings_with(
+            environment="production",
+            public_base_url="http://queue.example.test",
+            apico_id_webhook_secret="configuration-test-webhook-secret",
+        )
+
+
+def test_production_requires_webhook_secret() -> None:
+    with pytest.raises(ValidationError, match="APICO_ID_WEBHOOK_SECRET"):
+        settings_with(environment="production", public_base_url="https://queue.example.test")

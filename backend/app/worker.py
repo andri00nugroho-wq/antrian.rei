@@ -1,0 +1,856 @@
+import asyncio
+import logging
+import re
+import signal
+import socket
+import uuid
+from datetime import date, time, timedelta
+from typing import Any
+
+import redis.asyncio as redis
+from redis.exceptions import RedisError, ResponseError
+from sqlalchemy import and_, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from .database import SessionLocal
+from .models import (
+    Branch,
+    DeliveryStatus,
+    Job,
+    JobStatus,
+    MessageDirection,
+    QrToken,
+    Service,
+    SessionStatus,
+    Ticket,
+    TicketStatus,
+    WaMessage,
+    WaSession,
+)
+from .services.activity_service import record_activity, record_ticket_activity
+from .services.apico_id import ApiCoIdClient, ApiCoIdError
+from .services.branch_service import get_branch_by_id, resolve_branch_wa_config
+from .services.jobs import (
+    JOB_GROUP,
+    JOB_STREAM,
+    acknowledge_stream_messages,
+    claim_next_job,
+    claim_stream_job,
+    complete_job,
+    dispatch_pending_jobs,
+    enqueue_job,
+    enqueue_branch_counter_updates,
+    enqueue_realtime_event,
+    fail_job,
+)
+from .services.queue_service import (
+    business_now,
+    business_today,
+    create_ticket,
+    enqueue_message,
+    public_ticket_url,
+    queue_metrics,
+)
+from .services.realtime import hub
+from .services.settings_service import ensure_defaults, get_setting, get_settings_map, render_template
+from .services.staff_directory import DEFAULT_STAFF_SHEET_URL, ensure_staff_directory_synced, sync_all_active_branches_staff
+from .state_machine import ensure_aware, utcnow
+
+logger = logging.getLogger("antrian.worker")
+_stop = asyncio.Event()
+
+
+def request_stop(*_args) -> None:
+    _stop.set()
+
+
+async def send_menu(db, phone: str, session: WaSession, settings: dict[str, Any]) -> None:
+    result = await db.execute(
+        select(Service)
+        .where(Service.branch_id == session.branch_id, Service.active)
+        .order_by(Service.sort_order, Service.code)
+    )
+    services = result.scalars().all()
+    lines = [f"{index}. {service.code} - {service.name}" for index, service in enumerate(services, 1)]
+    template = settings["wa_templates"]["services"]
+    text = render_template(template, {"nama": phone, "daftar_layanan": "\n".join(lines)})
+    buttons = [{"id": f"service:{service.code}", "title": f"{service.code} - {service.name}"} for service in services[:3]]
+    await enqueue_message(
+        db,
+        branch_id=session.branch_id,
+        phone=phone,
+        text=text,
+        kind="services",
+        session_id=session.id,
+        unique_key=f"menu:{session.id}",
+        buttons=buttons,
+    )
+
+
+def parse_token(text: str) -> str | None:
+    match = re.search(r"[A-Za-z0-9_-]{20,}", text)
+    return match.group(0) if match else None
+
+
+async def resolve_service(db: AsyncSession, value: str, branch_id: uuid.UUID) -> Service | None:
+    result = await db.execute(
+        select(Service)
+        .where(Service.branch_id == branch_id, Service.active)
+        .order_by(Service.sort_order, Service.code)
+    )
+    services = result.scalars().all()
+    normalized = value.strip().casefold()
+    if normalized.startswith("service:"):
+        normalized = normalized.split(":", 1)[1]
+    for index, service in enumerate(services, 1):
+        if normalized in {service.code.casefold(), service.name.casefold(), str(index), f"{index}. {service.name.casefold()}"}:
+            return service
+    return None
+
+
+async def handle_inbound(db, data: dict[str, Any], branch_id: uuid.UUID) -> None:
+    branch = await get_branch_by_id(db, branch_id)
+    wa_config = await resolve_branch_wa_config(db, branch)
+    if not branch.active or not wa_config:
+        return
+    phone = data.get("phone", "")
+    text = data.get("text", "").strip()
+    if not phone:
+        return
+    db.add(
+        WaMessage(
+            branch_id=branch.id,
+            direction=MessageDirection.INBOUND,
+            kind="inbound",
+            delivery_status=DeliveryStatus.DELIVERED,
+            provider_message_id=data.get("provider_message_id"),
+            payload=data,
+        )
+    )
+    await db.flush()
+    settings = await get_settings_map(db, branch_id=branch.id)
+
+    token = parse_token(text)
+    if token:
+        result = await db.execute(
+            select(QrToken).where(QrToken.token == token, QrToken.branch_id == branch.id).with_for_update()
+        )
+        qr_token = result.scalar_one_or_none()
+        now = utcnow()
+        if not qr_token or qr_token.used_at or ensure_aware(qr_token.expires_at) <= now:
+            await enqueue_message(
+                db,
+                branch_id=branch.id,
+                phone=phone,
+                text="QR sudah tidak berlaku atau sudah digunakan. Silakan scan QR terbaru di kiosk.",
+                kind="expired",
+                unique_key=f"expired-qr:{phone}:{token}",
+            )
+            await db.commit()
+            return
+        qr_token.used_at = now
+        qr_token.phone = phone
+        ttl = int(settings.get("session_ttl_seconds", 600))
+        session = WaSession(
+            branch_id=branch.id,
+            phone=phone,
+            qr_token_id=qr_token.id,
+            status=SessionStatus.WAITING_SERVICE,
+            expires_at=now + timedelta(seconds=ttl),
+        )
+        db.add(session)
+        await db.flush()
+        await record_activity(
+            db,
+            actor=None,
+            actor_name="Pelanggan",
+            branch_id=branch.id,
+            action="wa.session.created",
+            entity_type="wa_session",
+            entity_id=session.id,
+            summary="Sesi WhatsApp dimulai dari QR kiosk",
+            metadata={"kiosk_id": qr_token.kiosk_id},
+        )
+        await send_menu(db, phone, session, settings)
+        await enqueue_realtime_event(
+            db,
+            f"kiosk.{branch.code}.{qr_token.kiosk_id}",
+            "qr.refresh",
+            {"used": True},
+            branch_id=branch.id,
+        )
+        await db.commit()
+        return
+
+    result = await db.execute(
+        select(WaSession)
+        .where(
+            WaSession.branch_id == branch.id,
+            WaSession.phone == phone,
+            WaSession.status == SessionStatus.WAITING_SERVICE,
+            WaSession.expires_at > utcnow(),
+        )
+        .order_by(WaSession.created_at.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    session = result.scalar_one_or_none()
+    if session:
+        service = await resolve_service(db, text, branch.id)
+        if not service:
+            await send_menu(db, phone, session, settings)
+            await db.commit()
+            return
+        result = await db.execute(
+            select(QrToken)
+            .where(QrToken.id == session.qr_token_id, QrToken.branch_id == branch.id)
+            .with_for_update()
+        )
+        qr_token = result.scalar_one()
+        ticket = await create_ticket(
+            db,
+            service.id,
+            phone=phone,
+            customer_name=phone,
+            source="whatsapp",
+            branch_id=branch.id,
+        )
+        session.status = SessionStatus.COMPLETED
+        session.selected_service_id = service.id
+        session.ticket_id = ticket.id
+        qr_token.ticket_id = ticket.id
+        position, estimate, _ = await queue_metrics(db, ticket)
+        link = public_ticket_url(ticket.token)
+        text_message = render_template(
+            settings["wa_templates"]["ticket"],
+            {
+                "kode": ticket.ticket_code,
+                "layanan": service.name,
+                "posisi": position,
+                "estimasi": estimate,
+                "link": link,
+                "nama": phone,
+            },
+        )
+        await enqueue_message(
+            db,
+            branch_id=branch.id,
+            phone=phone,
+            text=text_message,
+            kind="ticket",
+            ticket_id=ticket.id,
+            session_id=session.id,
+            unique_key=f"ticket:{ticket.id}",
+        )
+        await enqueue_realtime_event(
+            db,
+            f"queue.{branch.code}.{service.code}",
+            "queue.updated",
+            {"ticket_code": ticket.ticket_code, "waiting": position},
+            branch_id=branch.id,
+        )
+        await enqueue_realtime_event(
+            db,
+            f"ticket.{ticket.token}",
+            "ticket.status",
+            {"status": ticket.status.value, "position": position},
+            branch_id=branch.id,
+        )
+        await enqueue_realtime_event(
+            db,
+            f"display.{branch.code}",
+            "display.updated",
+            {"ticket_code": ticket.ticket_code, "status": ticket.status.value},
+            branch_id=branch.id,
+        )
+        await enqueue_branch_counter_updates(
+            db,
+            branch.id,
+            {"ticket_code": ticket.ticket_code, "status": ticket.status.value},
+        )
+        await db.commit()
+        return
+
+    if text in {"1", "2", "3", "4", "5"}:
+        result = await db.execute(
+            select(Ticket)
+            .where(
+                Ticket.branch_id == branch.id,
+                Ticket.phone == phone,
+                Ticket.status == TicketStatus.COMPLETED,
+                Ticket.satisfaction_rating.is_(None),
+                Ticket.completed_at >= utcnow() - timedelta(days=7),
+            )
+            .options(selectinload(Ticket.service), selectinload(Ticket.counter))
+            .order_by(Ticket.completed_at.desc())
+            .limit(1)
+            .with_for_update()
+        )
+        ticket = result.scalar_one_or_none()
+        if ticket:
+            ticket.satisfaction_rating = int(text)
+            await record_ticket_activity(
+                db,
+                ticket,
+                actor=None,
+                actor_name="Pelanggan",
+                action="ticket.surveyed",
+                summary=f"Penilaian untuk tiket {ticket.ticket_code} dikirim melalui WhatsApp",
+                metadata={"rating": ticket.satisfaction_rating, "source": "whatsapp"},
+            )
+            await db.commit()
+            await enqueue_message(
+                db,
+                branch_id=branch.id,
+                phone=phone,
+                text="Terima kasih atas penilaian Anda.",
+                kind="survey_thanks",
+                ticket_id=ticket.id,
+                unique_key=f"survey-thanks:{ticket.id}",
+            )
+            await db.commit()
+            return
+
+    await enqueue_message(
+        db,
+        branch_id=branch.id,
+        phone=phone,
+        text="Silakan scan QR di kiosk untuk mengambil nomor antrian.",
+        kind="instruction",
+        unique_key=f"instruction:{phone}:{uuid.uuid4()}",
+    )
+    await db.commit()
+
+
+async def handle_status(db, data: dict[str, Any], branch_id: uuid.UUID) -> None:
+    provider_id = data.get("provider_message_id")
+    status_value = str(data.get("status", "")).lower()
+    if not provider_id:
+        return
+    mapping = {
+        "sent": DeliveryStatus.SENT,
+        "accepted": DeliveryStatus.SENT,
+        "delivered": DeliveryStatus.DELIVERED,
+        "read": DeliveryStatus.READ,
+        "failed": DeliveryStatus.FAILED,
+        "error": DeliveryStatus.FAILED,
+    }
+    rank = {
+        DeliveryStatus.PENDING: 0,
+        DeliveryStatus.QUEUED: 1,
+        DeliveryStatus.SENT: 2,
+        DeliveryStatus.DELIVERED: 3,
+        DeliveryStatus.READ: 4,
+        DeliveryStatus.FAILED: 5,
+    }
+    delivery_status = mapping.get(status_value)
+    if not delivery_status:
+        return
+    result = await db.execute(
+        select(WaMessage)
+        .where(WaMessage.branch_id == branch_id, WaMessage.provider_message_id == provider_id)
+        .with_for_update()
+    )
+    message = result.scalar_one_or_none()
+    if message and rank[delivery_status] >= rank[message.delivery_status]:
+        message.delivery_status = delivery_status
+        if delivery_status == DeliveryStatus.FAILED:
+            message.error = str(data.get("error") or "Pengiriman gagal")[:1000]
+        elif delivery_status != DeliveryStatus.SENT:
+            message.error = None
+        await db.commit()
+
+
+async def process_wa_send(db, payload: dict[str, Any], branch_id: uuid.UUID) -> None:
+    result = await db.execute(
+        select(WaMessage)
+        .where(WaMessage.id == uuid.UUID(payload["message_id"]), WaMessage.branch_id == branch_id)
+        .with_for_update()
+    )
+    message = result.scalar_one_or_none()
+    if not message or message.delivery_status in {DeliveryStatus.SENT, DeliveryStatus.DELIVERED, DeliveryStatus.READ}:
+        return
+    branch = await get_branch_by_id(db, branch_id)
+    wa_config = await resolve_branch_wa_config(db, branch)
+    if not branch.active or not wa_config:
+        raise ApiCoIdError("WhatsApp cabang belum dikonfigurasi atau nonaktif", retryable=False)
+    client = ApiCoIdClient(
+        enabled=True,
+        api_base_url=wa_config.api_base_url,
+        auth_token=wa_config.auth_token,
+        phone_number_id=wa_config.phone_number_id,
+    )
+    provider_id = await client.send_text(
+        payload["phone"],
+        payload["text"],
+        payload.get("buttons"),
+    )
+    message.delivery_status = DeliveryStatus.SENT
+    message.provider_message_id = provider_id
+    message.sent_at = utcnow()
+    message.error = None
+    await db.commit()
+
+
+async def process_ticket_reminder(db, payload: dict[str, Any], branch_id: uuid.UUID) -> None:
+    ticket = await db.scalar(
+        select(Ticket).where(Ticket.id == uuid.UUID(payload["ticket_id"]), Ticket.branch_id == branch_id)
+    )
+    if not ticket or ticket.status != TicketStatus.WAITING or not ticket.phone:
+        return
+    position, _, _ = await queue_metrics(db, ticket)
+    if position > int(await get_setting(db, "reminder_threshold", 3, branch_id=branch_id)):
+        return
+    settings = await get_settings_map(db, branch_id=branch_id)
+    text = render_template(
+        settings["wa_templates"]["reminder"],
+        {"nama": ticket.customer_name or "Customer", "posisi": position, "kode": ticket.ticket_code},
+    )
+    await enqueue_message(
+        db,
+        branch_id=branch_id,
+        phone=ticket.phone,
+        text=text,
+        kind="reminder",
+        ticket_id=ticket.id,
+        unique_key=f"reminder:{ticket.ticket_date}:{ticket.id}",
+    )
+    await db.commit()
+
+
+async def process_survey(db, payload: dict[str, Any], branch_id: uuid.UUID) -> None:
+    ticket = await db.scalar(
+        select(Ticket).where(Ticket.id == uuid.UUID(payload["ticket_id"]), Ticket.branch_id == branch_id)
+    )
+    if not ticket or not ticket.phone or ticket.satisfaction_rating is not None:
+        return
+    result = await db.execute(
+        select(WaMessage.id)
+        .where(
+            WaMessage.branch_id == branch_id,
+            WaMessage.ticket_id == ticket.id,
+            WaMessage.kind == "survey",
+        )
+        .limit(1)
+    )
+    if result.scalar_one_or_none():
+        return
+    settings = await get_settings_map(db, branch_id=branch_id)
+    text = render_template(
+        settings["wa_templates"]["survey"],
+        {"kode": ticket.ticket_code, "link": public_ticket_url(ticket.token)},
+    )
+    await enqueue_message(
+        db,
+        branch_id=branch_id,
+        phone=ticket.phone,
+        text=text,
+        kind="survey",
+        ticket_id=ticket.id,
+        unique_key=f"survey:{ticket.id}",
+    )
+    await db.commit()
+
+
+async def process_session_reminder(db, payload: dict[str, Any], branch_id: uuid.UUID) -> None:
+    now = utcnow()
+    result = await db.execute(
+        select(WaSession)
+        .where(
+            WaSession.id == uuid.UUID(payload["session_id"]),
+            WaSession.branch_id == branch_id,
+            WaSession.status == SessionStatus.WAITING_SERVICE,
+            WaSession.reminded_at.is_(None),
+            WaSession.expires_at > now,
+        )
+        .with_for_update()
+    )
+    session = result.scalar_one_or_none()
+    if not session:
+        return
+    session.reminded_at = now
+    remaining_minutes = max(1, int((ensure_aware(session.expires_at) - now).total_seconds() + 59) // 60)
+    await record_activity(
+        db,
+        actor=None,
+        actor_name="Sistem",
+        branch_id=branch_id,
+        action="wa.session.reminded",
+        entity_type="wa_session",
+        entity_id=session.id,
+        summary="Pengingat sesi WhatsApp dikirim",
+        metadata={"remaining_minutes": remaining_minutes},
+    )
+    await enqueue_message(
+        db,
+        branch_id=branch_id,
+        phone=session.phone,
+        text=f"Pilihan layanan belum diterima. Mohon balas dalam {remaining_minutes} menit agar sesi tidak kedaluwarsa.",
+        kind="session_reminder",
+        session_id=session.id,
+        unique_key=f"session-reminder:{session.id}",
+    )
+    await db.commit()
+
+
+async def process_session_expire(db, payload: dict[str, Any], branch_id: uuid.UUID) -> None:
+    result = await db.execute(
+        select(WaSession)
+        .where(
+            WaSession.id == uuid.UUID(payload["session_id"]),
+            WaSession.branch_id == branch_id,
+            WaSession.status == SessionStatus.WAITING_SERVICE,
+            WaSession.expires_at <= utcnow(),
+        )
+        .with_for_update()
+    )
+    session = result.scalar_one_or_none()
+    if not session:
+        return
+    session.status = SessionStatus.EXPIRED
+    settings = await get_settings_map(db, branch_id=branch_id)
+    await record_activity(
+        db,
+        actor=None,
+        actor_name="Sistem",
+        branch_id=branch_id,
+        action="wa.session.expired",
+        entity_type="wa_session",
+        entity_id=session.id,
+        summary="Sesi WhatsApp kedaluwarsa",
+    )
+    await enqueue_message(
+        db,
+        branch_id=branch_id,
+        phone=session.phone,
+        text=settings["wa_templates"]["expired"],
+        kind="expired",
+        session_id=session.id,
+        unique_key=f"session-expired:{session.id}",
+    )
+    await db.commit()
+
+
+async def process_day_close(db, payload: dict[str, Any], branch_id: uuid.UUID) -> None:
+    branch = await get_branch_by_id(db, branch_id)
+    target_date = date.fromisoformat(payload["date"])
+    result = await db.execute(
+        select(Ticket)
+        .where(
+            Ticket.branch_id == branch.id,
+            Ticket.ticket_date == target_date,
+            Ticket.status.in_([TicketStatus.WAITING, TicketStatus.SKIPPED]),
+        )
+        .options(selectinload(Ticket.service), selectinload(Ticket.counter))
+        .with_for_update(skip_locked=True)
+    )
+    tickets = result.scalars().all()
+    now = utcnow()
+    for ticket in tickets:
+        ticket.status = TicketStatus.CANCELLED
+        ticket.cancelled_at = now
+        await record_ticket_activity(
+            db,
+            ticket,
+            actor=None,
+            actor_name="Sistem",
+            action="ticket.cancelled",
+            summary=f"Tiket {ticket.ticket_code} dibatalkan otomatis saat tutup cabang",
+            metadata={"reason": "day_close", "ticket_date": target_date.isoformat()},
+        )
+        await enqueue_realtime_event(
+            db,
+            f"ticket.{ticket.token}",
+            "ticket.status",
+            {"status": TicketStatus.CANCELLED.value},
+            branch_id=branch.id,
+        )
+    if tickets:
+        await enqueue_realtime_event(
+            db,
+            f"display.{branch.code}",
+            "display.updated",
+            {"cancelled_count": len(tickets), "date": target_date.isoformat()},
+            branch_id=branch.id,
+        )
+        await enqueue_branch_counter_updates(
+            db,
+            branch.id,
+            {"cancelled_count": len(tickets), "date": target_date.isoformat()},
+        )
+    await db.commit()
+
+
+async def process_job(db, job: Job) -> None:
+    if job.job_type == "realtime.publish":
+        await hub.publish(job.payload["channel"], job.payload["event"], job.payload["data"])
+    elif job.job_type == "wa.send":
+        await process_wa_send(db, job.payload, job.branch_id)
+    elif job.job_type == "wa.inbound":
+        await handle_inbound(db, job.payload, job.branch_id)
+    elif job.job_type == "wa.status":
+        await handle_status(db, job.payload, job.branch_id)
+    elif job.job_type == "ticket.remind":
+        await process_ticket_reminder(db, job.payload, job.branch_id)
+    elif job.job_type == "ticket.survey":
+        await process_survey(db, job.payload, job.branch_id)
+    elif job.job_type == "session.remind":
+        await process_session_reminder(db, job.payload, job.branch_id)
+    elif job.job_type == "session.expire":
+        await process_session_expire(db, job.payload, job.branch_id)
+    elif job.job_type == "day.close":
+        await process_day_close(db, job.payload, job.branch_id)
+    else:
+        raise ValueError(f"Jenis job tidak dikenal: {job.job_type}")
+
+
+async def recover_stuck_jobs() -> None:
+    async with SessionLocal() as db:
+        now = utcnow()
+        result = await db.execute(
+            select(Job).where(
+                or_(
+                    and_(Job.status == JobStatus.PROCESSING, Job.started_at < now - timedelta(minutes=10)),
+                    and_(Job.status == JobStatus.QUEUED, Job.started_at < now - timedelta(minutes=2)),
+                )
+            )
+            .with_for_update(skip_locked=True)
+        )
+        for job in result.scalars():
+            job.status = JobStatus.PENDING
+            job.started_at = None
+            job.available_at = now
+        await db.commit()
+
+
+async def ensure_stream_group(client: redis.Redis) -> None:
+    try:
+        await client.xgroup_create(JOB_STREAM, JOB_GROUP, id="0-0", mkstream=True)
+    except ResponseError as exc:
+        if "BUSYGROUP" not in str(exc):
+            raise
+
+
+async def process_claimed_job(db: AsyncSession, job: Job) -> None:
+    job_id = job.id
+    job_type = job.job_type
+    try:
+        await process_job(db, job)
+        await complete_job(db, job)
+    except Exception as exc:
+        logger.error("Job %s (%s) gagal: %s", job_id, job_type, type(exc).__name__)
+        await db.rollback()
+        async with SessionLocal() as failure_db:
+            failed_job = await failure_db.get(Job, job_id)
+            if failed_job:
+                non_retryable = isinstance(exc, ApiCoIdError) and not exc.retryable
+                if non_retryable:
+                    failed_job.max_attempts = failed_job.attempts
+                    message_id = failed_job.payload.get("message_id")
+                    if message_id:
+                        message = await failure_db.get(WaMessage, uuid.UUID(message_id))
+                        if message and message.delivery_status in {DeliveryStatus.PENDING, DeliveryStatus.QUEUED}:
+                            message.delivery_status = DeliveryStatus.FAILED
+                            message.error = str(exc)[:1000]
+                await fail_job(failure_db, failed_job, f"{type(exc).__name__}: {exc}")
+
+
+async def process_stream_messages(client: redis.Redis, consumer: str) -> int:
+    claimed = await client.xautoclaim(JOB_STREAM, JOB_GROUP, consumer, min_idle_time=60_000, start_id="0-0", count=10)
+    messages = list(claimed[1])
+    if not messages:
+        response = await client.xreadgroup(JOB_GROUP, consumer, {JOB_STREAM: ">"}, count=10, block=500)
+        messages = [message for _, entries in response for message in entries]
+    acknowledged: list[str] = []
+    for stream_id, fields in messages:
+        job_id = fields.get("job_id")
+        if job_id:
+            async with SessionLocal() as db:
+                job = await claim_stream_job(db, job_id)
+                if job:
+                    await process_claimed_job(db, job)
+        acknowledged.append(stream_id)
+    await acknowledge_stream_messages(client, acknowledged)
+    return len(messages)
+
+
+async def process_postgres_fallback() -> bool:
+    async with SessionLocal() as db:
+        job = await claim_next_job(db)
+        if not job:
+            return False
+        await process_claimed_job(db, job)
+        return True
+
+
+async def scheduler_tick() -> None:
+    async with SessionLocal() as db:
+        await ensure_defaults(db)
+        branches = (await db.execute(select(Branch).where(Branch.active).order_by(Branch.code))).scalars().all()
+        today = business_today()
+        now = business_now()
+        for branch in branches:
+            settings = await get_settings_map(db, branch_id=branch.id)
+            closing_time = time.fromisoformat(settings["closing_time"])
+            if now.time() >= closing_time:
+                await enqueue_job(
+                    db,
+                    "day.close",
+                    {"date": today.isoformat()},
+                    branch_id=branch.id,
+                    unique_key=f"close:{today}",
+                )
+            result = await db.execute(
+                select(Ticket.ticket_date)
+                .where(
+                    Ticket.branch_id == branch.id,
+                    Ticket.status.in_([TicketStatus.WAITING, TicketStatus.SKIPPED]),
+                    Ticket.ticket_date < today,
+                )
+                .distinct()
+            )
+            for (ticket_date,) in result.all():
+                await enqueue_job(
+                    db,
+                    "day.close",
+                    {"date": ticket_date.isoformat()},
+                    branch_id=branch.id,
+                    unique_key=f"close:{ticket_date}",
+                )
+
+            result = await db.execute(
+                select(WaSession).where(
+                    WaSession.branch_id == branch.id,
+                    WaSession.status == SessionStatus.WAITING_SERVICE,
+                    or_(
+                        and_(WaSession.reminded_at.is_(None), WaSession.expires_at <= utcnow() + timedelta(minutes=5)),
+                        WaSession.expires_at <= utcnow(),
+                    ),
+                )
+            )
+            for session in result.scalars():
+                if session.reminded_at is None:
+                    await enqueue_job(
+                        db,
+                        "session.remind",
+                        {"session_id": str(session.id)},
+                        branch_id=branch.id,
+                        unique_key=f"session-reminder-job:{session.id}",
+                        delay_seconds=1,
+                    )
+                await enqueue_job(
+                    db,
+                    "session.expire",
+                    {"session_id": str(session.id)},
+                    branch_id=branch.id,
+                    unique_key=f"session-expire-job:{session.id}",
+                    delay_seconds=max(1, int((ensure_aware(session.expires_at) - utcnow()).total_seconds())),
+                )
+
+            if settings.get("reminder_enabled", True):
+                threshold = int(settings.get("reminder_threshold", 3))
+                result = await db.execute(
+                    select(Ticket).where(
+                        Ticket.branch_id == branch.id,
+                        Ticket.ticket_date == today,
+                        Ticket.status == TicketStatus.WAITING,
+                        Ticket.phone.is_not(None),
+                    )
+                )
+                for ticket in result.scalars():
+                    position, _, _ = await queue_metrics(db, ticket)
+                    if position <= threshold:
+                        await enqueue_job(
+                            db,
+                            "ticket.remind",
+                            {"ticket_id": str(ticket.id)},
+                            branch_id=branch.id,
+                            unique_key=f"reminder-job:{ticket.ticket_date}:{ticket.id}",
+                            delay_seconds=2,
+                        )
+
+            result = await db.execute(
+                select(Ticket).where(
+                    Ticket.branch_id == branch.id,
+                    Ticket.status == TicketStatus.COMPLETED,
+                    Ticket.phone.is_not(None),
+                    Ticket.satisfaction_rating.is_(None),
+                    Ticket.completed_at <= utcnow() - timedelta(minutes=10),
+                    Ticket.completed_at >= utcnow() - timedelta(days=1),
+                )
+            )
+            for ticket in result.scalars():
+                await enqueue_job(
+                    db,
+                    "ticket.survey",
+                    {"ticket_id": str(ticket.id)},
+                    branch_id=branch.id,
+                    unique_key=f"survey-job:{ticket.id}",
+                    delay_seconds=2,
+                )
+        await db.commit()
+
+
+async def run() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    await hub.startup()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, request_stop)
+        except NotImplementedError:
+            pass
+    async with SessionLocal() as db:
+        await ensure_defaults(db)
+        await db.commit()
+    last_scheduler = 0.0
+    last_staff_sync = 0.0
+    consumer = f"{socket.gethostname()}:{uuid.uuid4().hex[:12]}"
+    try:
+        while not _stop.is_set():
+            await recover_stuck_jobs()
+            current = asyncio.get_running_loop().time()
+            if current - last_scheduler >= 30:
+                try:
+                    await scheduler_tick()
+                except Exception:
+                    logger.exception("Scheduler tick gagal")
+                last_scheduler = current
+            if current - last_staff_sync >= 1800:
+                try:
+                    async with SessionLocal() as db:
+                        from .models import Setting
+                        cfg_row = await db.get(Setting, "superadmin_customer_api")
+                        sheet_url = (
+                            cfg_row.value.get("staff_sheet_url")
+                            if cfg_row and isinstance(cfg_row.value, dict)
+                            else None
+                        ) or DEFAULT_STAFF_SHEET_URL
+                        await ensure_staff_directory_synced(db, sheet_url=sheet_url, max_age_minutes=30)
+                        await sync_all_active_branches_staff(db)
+                        await db.commit()
+                except Exception as exc:
+                    logger.warning("Sinkronisasi otomatis data staff gagal: %s", exc)
+                last_staff_sync = current
+            processed = False
+            if hub.redis:
+                try:
+                    await ensure_stream_group(hub.redis)
+                    async with SessionLocal() as db:
+                        await dispatch_pending_jobs(db, hub.redis)
+                    processed = bool(await process_stream_messages(hub.redis, consumer))
+                except RedisError:
+                    logger.warning("Redis Streams tidak tersedia, menggunakan antrian PostgreSQL")
+            if not processed:
+                try:
+                    await process_postgres_fallback()
+                except Exception:
+                    logger.exception("Pemrosesan antrian PostgreSQL gagal")
+            await asyncio.sleep(0.2 if processed else 0.5)
+    finally:
+        await hub.shutdown()
+
+
+if __name__ == "__main__":
+    asyncio.run(run())

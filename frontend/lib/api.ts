@@ -1,0 +1,318 @@
+import type {
+  AdminDashboard,
+  AdminJob,
+  AdminJobList,
+  AdminStaff,
+  AdminTicketList,
+  ActivityLogListResponse,
+  Booking,
+  BookingStatus,
+  Branch,
+  BranchIdentity,
+  BranchInput,
+  BranchListResponse,
+  BranchOnboardingInput,
+  BranchOnboardingResult,
+  BranchStaffSyncResult,
+  BranchWhatsAppInput,
+  BusyHoursReport,
+  Counter,
+  CounterDashboard,
+  CustomerApiConfig,
+  CustomerApiConfigUpdate,
+  CustomerListResponse,
+  SuperadminWaOverview,
+  DailyReport,
+  DisplayData,
+  GlobalTicketDetail,
+  GlobalTicketListResponse,
+  GoldPriceData,
+  Id,
+  JobStatus,
+  KioskQr,
+  KioskTicketReceipt,
+  LoginResponse,
+  ManagedUserInput,
+  MediaUploadRead,
+  ReiBranchListResponse,
+  Service,
+  Setting,
+  StaffDirectoryListResponse,
+  StaffDirectorySyncResult,
+  SuperadminActivityFilters,
+  SuperadminTicketFilters,
+  Ticket,
+  TicketActionResult,
+  TicketDetail,
+  TicketStatus,
+  SuperadminDashboard,
+  User,
+} from "./types";
+
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
+const TOKEN_KEY = "antrian_access_token";
+const USER_KEY = "antrian_user";
+
+export class ApiError extends Error {
+  status: number;
+  details?: unknown;
+
+  constructor(message: string, status: number, details?: unknown) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.details = details;
+  }
+}
+
+export function getAccessToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(TOKEN_KEY);
+}
+
+export function setAccessToken(token: string): void {
+  window.localStorage.setItem(TOKEN_KEY, token);
+}
+
+export function clearAccessToken(): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(TOKEN_KEY);
+  window.localStorage.removeItem(USER_KEY);
+}
+
+export function getStoredUser(): User | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const value = window.localStorage.getItem(USER_KEY);
+    return value ? (JSON.parse(value) as User) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredUser(user: User): void {
+  window.localStorage.setItem(USER_KEY, JSON.stringify(user));
+}
+
+type QueryValue = string | number | boolean | null | undefined;
+
+function queryString(query?: Record<string, QueryValue>): string {
+  if (!query) return "";
+  const params = new URLSearchParams();
+  Object.entries(query).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
+  });
+  const result = params.toString();
+  return result ? `?${result}` : "";
+}
+
+async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 20000): Promise<T> {
+  const token = getAccessToken();
+  const headers = new Headers(init.headers);
+  if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const abort = () => controller.abort();
+  if (init.signal) {
+    if (init.signal.aborted) controller.abort();
+    else init.signal.addEventListener("abort", abort, { once: true });
+  }
+  const fetchInit: RequestInit = {
+    cache: "no-store",
+    ...init,
+    headers,
+    signal: controller.signal,
+  };
+
+  try {
+    const response = await fetch(`${API_BASE}${path}`, fetchInit);
+    const text = await response.text();
+    let payload: unknown = null;
+    if (text) {
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        payload = text;
+      }
+    }
+
+    if (!response.ok) {
+      if (response.status === 401 && token && path !== "/api/auth/login") {
+        clearAccessToken();
+        window.dispatchEvent(new Event("antrian:auth-expired"));
+      }
+      const detail = payload as { detail?: unknown; message?: unknown } | null;
+      const message =
+        (typeof detail?.detail === "string" && detail.detail) ||
+        (typeof detail?.message === "string" && detail.message) ||
+        (typeof payload === "string" && payload) ||
+        `Permintaan gagal (${response.status})`;
+      throw new ApiError(message, response.status, payload);
+    }
+
+    return (response.status === 204 ? undefined : payload) as T;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new ApiError("Koneksi ke server terlalu lama. Periksa jaringan lalu coba lagi.", 408);
+    }
+    if (error instanceof TypeError) {
+      throw new ApiError("Tidak dapat terhubung ke server. Periksa koneksi atau coba lagi.", 0);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+    init.signal?.removeEventListener("abort", abort);
+  }
+}
+
+function post<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+}
+
+function patch<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>(path, { method: "PATCH", body: body === undefined ? undefined : JSON.stringify(body) });
+}
+
+function put<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>(path, { method: "PUT", body: body === undefined ? undefined : JSON.stringify(body) });
+}
+
+function remove<T>(path: string): Promise<T> {
+  return request<T>(path, { method: "DELETE" });
+}
+
+export function mediaUrl(value: string): string {
+  if (!value.startsWith("/api/media/")) return value;
+  return `${API_BASE}${value}`;
+}
+
+export const api = {
+  health: () => request<{ status: string }>("/api/health"),
+  publicBranches: () => request<BranchIdentity[]>("/api/public/branches"),
+  kioskQr: (kioskId = "kiosk-1", branch?: string) =>
+    request<KioskQr>(`/api/kiosk/qr${queryString({ kiosk_id: kioskId, branch })}`),
+  kioskCustomerLookup: (phone: string, branch?: string) =>
+    request<{ found: boolean; customer_name: string | null }>(`/api/kiosk/customer-lookup${queryString({ phone, branch })}`),
+  createKioskTicket: (serviceId: Id, branch?: string, customerName?: string, phone?: string) =>
+    post<KioskTicketReceipt>(`/api/kiosk/tickets${queryString({ branch })}`, { service_id: serviceId, customer_name: customerName, phone: phone }),
+  backupTicket: (serviceId: Id, customerName?: string, phone?: string) =>
+    post<Ticket>("/api/tickets/backup", {
+      service_id: serviceId,
+      customer_name: customerName || undefined,
+      phone: phone || undefined,
+    }),
+  ticket: (token: string) => request<TicketDetail>(`/api/tickets/${encodeURIComponent(token)}`),
+  cancelTicket: (token: string) => post<TicketActionResult>(`/api/tickets/${encodeURIComponent(token)}/cancel`),
+  surveyTicket: (token: string, rating: number, comment?: string) =>
+    post<Ticket>(`/api/tickets/${encodeURIComponent(token)}/survey`, { rating, comment: comment || undefined }),
+  display: (branch?: string) => request<DisplayData>(`/api/display${queryString({ branch })}`),
+  prices: (branch?: string, allRegions?: boolean) =>
+    request<GoldPriceData>(`/api/prices${queryString({ branch, all_regions: allRegions ? "true" : undefined })}`),
+  createBooking: (body: { service_id: Id; branch_code?: string; customer_name: string; phone: string; booking_date: string; booking_time: string }) =>
+    post<Booking>("/api/public/bookings", body),
+  login: (email: string, password: string) => post<LoginResponse>("/api/auth/login", { email, password }),
+  me: () => request<User>("/api/auth/me"),
+  realtimeTicket: (channel: string) =>
+    post<{ ticket: string; expires_in: number }>("/api/realtime/ticket", { channel }),
+  counterMine: (counterId?: Id, serviceId?: Id, allServices?: boolean) =>
+    request<CounterDashboard>(`/api/counters/mine${queryString({ counter_id: counterId, service_id: serviceId, all_services: allServices })}`),
+  counterBookings: (date?: string) => request<Booking[]>(`/api/counters/bookings${queryString({ date })}`),
+  convertCounterBooking: (id: Id) => post<Booking>(`/api/counters/bookings/${encodeURIComponent(String(id))}/convert`),
+  callNext: (counterId: Id, serviceId?: Id, allServices?: boolean) => post<TicketActionResult>(`/api/counters/${encodeURIComponent(String(counterId))}/call-next${queryString({ service_id: serviceId, all_services: allServices })}`),
+  ticketAction: (ticketId: Id, action: "recall" | "skip" | "start" | "finish", body?: Record<string, unknown>) =>
+    post<TicketActionResult>(`/api/tickets/${encodeURIComponent(String(ticketId))}/${action}`, body),
+  dailyReport: (date: string) => request<DailyReport>(`/api/reports/daily${queryString({ date })}`),
+  busyHours: (date: string) => request<BusyHoursReport>(`/api/reports/busy-hours${queryString({ date })}`),
+  uploadMedia: (file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return request<MediaUploadRead>("/api/admin/media", { method: "POST", body }, 120000);
+  },
+  adminDashboard: (date: string) => request<AdminDashboard>(`/api/admin/dashboard${queryString({ date })}`),
+  adminServices: () => request<Service[]>("/api/admin/services"),
+  createService: (body: Omit<Service, "id" | "branch_id">) => post<Service>("/api/admin/services", body),
+  updateService: (id: Id, body: Partial<Omit<Service, "id" | "branch_id">>) => patch<Service>(`/api/admin/services/${encodeURIComponent(String(id))}`, body),
+  deleteService: (id: Id) => remove<unknown>(`/api/admin/services/${encodeURIComponent(String(id))}`),
+  adminCounters: () => request<Counter[]>("/api/admin/counters"),
+  createCounter: (body: Omit<Counter, "id" | "branch_id" | "service">) => post<Counter>("/api/admin/counters", body),
+  updateCounter: (id: Id, body: Partial<Omit<Counter, "id" | "branch_id" | "service">>) =>
+    patch<Counter>(`/api/admin/counters/${encodeURIComponent(String(id))}`, body),
+  deleteCounter: (id: Id) => remove<unknown>(`/api/admin/counters/${encodeURIComponent(String(id))}`),
+  adminStaff: () => request<AdminStaff[]>("/api/admin/staff"),
+  createStaff: (body: { name: string; email: string; password: string; role: string; counter_id: Id | null; active: boolean }) =>
+    post<AdminStaff>("/api/admin/staff", body),
+  updateStaff: (id: Id, body: Partial<{ name: string; password: string; role: string; counter_id: Id | null; active: boolean }>) =>
+    patch<AdminStaff>(`/api/admin/staff/${encodeURIComponent(String(id))}`, body),
+  deleteStaff: (id: Id) => remove<unknown>(`/api/admin/staff/${encodeURIComponent(String(id))}`),
+  adminSettings: () => request<Setting[]>("/api/admin/settings"),
+  updateSettings: (settings: Record<string, unknown>) => put<Setting[]>("/api/admin/settings", { settings }),
+  adminTickets: (filters: { date?: string; status?: TicketStatus; service_id?: Id; search?: string; limit?: number }) =>
+    request<AdminTicketList>(`/api/admin/tickets${queryString({ ...filters, limit: filters.limit ?? 100 })}`),
+  updateXrf: (id: Id, xrfReference: string, xrfResult: string) =>
+    patch<Ticket>(`/api/admin/tickets/${encodeURIComponent(String(id))}/xrf`, {
+      xrf_reference: xrfReference,
+      xrf_result: xrfResult,
+    }),
+  adminBookings: (date: string) => request<Booking[]>(`/api/admin/bookings${queryString({ date })}`),
+  updateBookingStatus: (id: Id, status: BookingStatus) =>
+    patch<Booking>(`/api/admin/bookings/${encodeURIComponent(String(id))}/status`, { status }),
+  convertBooking: (id: Id) => post<Booking>(`/api/admin/bookings/${encodeURIComponent(String(id))}/convert`),
+  adminJobs: (status?: JobStatus, limit = 200) =>
+    request<AdminJobList>(`/api/admin/jobs${queryString({ status, limit })}`),
+  retryJob: (id: Id) => post<AdminJob>(`/api/admin/jobs/${encodeURIComponent(String(id))}/retry`),
+  superadminDashboard: () => request<SuperadminDashboard>("/api/superadmin/dashboard"),
+  superadminBranches: () => request<BranchListResponse>("/api/superadmin/branches"),
+  superadminTickets: (filters: SuperadminTicketFilters = {}) =>
+    request<GlobalTicketListResponse>(`/api/superadmin/tickets${queryString({ ...filters, limit: filters.limit ?? 50, offset: filters.offset ?? 0 })}`),
+  superadminTicket: (ticketId: Id) =>
+    request<GlobalTicketDetail>(`/api/superadmin/tickets/${encodeURIComponent(String(ticketId))}`),
+  superadminActivity: (filters: SuperadminActivityFilters = {}) =>
+    request<ActivityLogListResponse>(`/api/superadmin/activity${queryString({ ...filters, limit: filters.limit ?? 50, offset: filters.offset ?? 0 })}`),
+  superadminReiBranches: () => request<ReiBranchListResponse>("/api/superadmin/rei-branches"),
+  createBranch: (body: BranchInput) => post<Branch>("/api/superadmin/branches", body),
+  onboardBranchAdmin: (body: BranchOnboardingInput) =>
+    post<BranchOnboardingResult>("/api/superadmin/branch-onboarding", body),
+  updateBranch: (id: Id, body: Partial<Omit<BranchInput, "code">>) =>
+    patch<Branch>(`/api/superadmin/branches/${encodeURIComponent(String(id))}`, body),
+  updateBranchWhatsApp: (id: Id, body: BranchWhatsAppInput) =>
+    put<Branch>(`/api/superadmin/branches/${encodeURIComponent(String(id))}/whatsapp`, body),
+  superadminUsers: (filters: { branch_id?: Id; role?: User["role"] } = {}) =>
+    request<User[]>(`/api/superadmin/users${queryString(filters)}`),
+  createManagedUser: (body: ManagedUserInput) => post<User>("/api/superadmin/users", body),
+  updateManagedUser: (id: Id, body: Partial<ManagedUserInput>) =>
+    patch<User>(`/api/superadmin/users/${encodeURIComponent(String(id))}`, body),
+  superadminBranchServices: (branchId: Id) =>
+    request<Service[]>(`/api/superadmin/branches/${encodeURIComponent(String(branchId))}/services`),
+  createSuperadminService: (branchId: Id, body: { code: string; name: string; avg_duration_minutes: number; active: boolean; sort_order: number }) =>
+    post<Service>(`/api/superadmin/branches/${encodeURIComponent(String(branchId))}/services`, body),
+  createSuperadminServiceBatch: (body: {
+    code: string;
+    name: string;
+    avg_duration_minutes: number;
+    active: boolean;
+    sort_order: number;
+    apply_all: boolean;
+    branch_ids: Id[];
+  }) => post<{ created: Service[]; skipped_branches: string[] }>("/api/superadmin/services/batch", body),
+  updateSuperadminService: (id: Id, body: Partial<{ code: string; name: string; avg_duration_minutes: number; active: boolean; sort_order: number }>) =>
+    patch<Service>(`/api/superadmin/services/${encodeURIComponent(String(id))}`, body),
+  deleteSuperadminService: (id: Id) =>
+    remove<unknown>(`/api/superadmin/services/${encodeURIComponent(String(id))}`),
+  deleteManagedUser: (id: Id) => remove<void>(`/api/superadmin/users/${encodeURIComponent(String(id))}`),
+  superadminCustomerApiConfig: () => request<CustomerApiConfig>("/api/superadmin/customer-api-config"),
+  superadminUpdateCustomerApiConfig: (body: CustomerApiConfigUpdate) =>
+    put<CustomerApiConfig>("/api/superadmin/customer-api-config", body),
+  superadminCustomers: (filters: { branch_id?: Id; search?: string; date_from?: string; date_to?: string; transaction_outcome?: string; limit?: number; offset?: number } = {}) =>
+    request<CustomerListResponse>(`/api/superadmin/customers${queryString(filters)}`),
+  superadminStaffDirectory: (filters: { branch?: string; search?: string; limit?: number; offset?: number } = {}) =>
+    request<StaffDirectoryListResponse>(`/api/superadmin/staff-directory${queryString(filters)}`),
+  superadminSyncStaffDirectory: () =>
+    post<StaffDirectorySyncResult>("/api/superadmin/staff-directory/sync"),
+  superadminWaOverview: () => request<SuperadminWaOverview>("/api/superadmin/whatsapp-overview"),
+  superadminSyncBranchStaff: (branchId: Id) =>
+    post<BranchStaffSyncResult>(`/api/superadmin/branches/${encodeURIComponent(String(branchId))}/sync-staff`),
+};
