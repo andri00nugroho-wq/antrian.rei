@@ -1609,16 +1609,23 @@ async def _build_wa_templates_response(
         branch = await db.get(Branch, branch_id)
         if not branch:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cabang tidak ditemukan")
-        is_override = bool(await db.get(BranchSetting, (branch_id, "wa_templates")))
+        is_override = bool(
+            await db.get(BranchSetting, (branch_id, "wa_templates"))
+            or await db.get(BranchSetting, (branch_id, "wa_meta_templates"))
+        )
     settings_map = await get_settings_map(db, branch_id=branch_id)
     defaults = dict(DEFAULT_SETTINGS["wa_templates"])
     raw_templates = settings_map.get("wa_templates")
     templates = {**defaults, **(raw_templates if isinstance(raw_templates, dict) else {})}
+    meta_defaults = dict(DEFAULT_SETTINGS["wa_meta_templates"])
+    raw_meta = settings_map.get("wa_meta_templates")
+    meta_templates = {**meta_defaults, **(raw_meta if isinstance(raw_meta, dict) else {})}
     return SuperadminWaTemplatesRead(
         branch_id=branch_id,
         is_branch_override=is_override,
         templates=templates,
         defaults=defaults,
+        meta_templates=meta_templates,
     )
 
 
@@ -1646,13 +1653,15 @@ async def update_superadmin_wa_templates(
         branch_code = branch.code
 
     defaults = dict(DEFAULT_SETTINGS["wa_templates"])
+    meta_defaults = dict(DEFAULT_SETTINGS["wa_meta_templates"])
     if payload.reset_to_default:
         if branch_id is not None:
-            existing_override = await db.get(BranchSetting, (branch_id, "wa_templates"))
-            if existing_override:
-                await db.delete(existing_override)
+            for key in ("wa_templates", "wa_meta_templates"):
+                existing_override = await db.get(BranchSetting, (branch_id, key))
+                if existing_override:
+                    await db.delete(existing_override)
         else:
-            await set_settings(db, {"wa_templates": defaults})
+            await set_settings(db, {"wa_templates": defaults, "wa_meta_templates": meta_defaults})
     else:
         incoming = payload.templates
         if not isinstance(incoming, dict) or any(
@@ -1664,7 +1673,13 @@ async def update_superadmin_wa_templates(
                 detail="Semua template WhatsApp wajib diisi",
             )
         merged = {key: incoming[key].strip() for key in defaults}
-        await set_settings(db, {"wa_templates": merged}, branch_id=branch_id)
+        updates: dict[str, Any] = {"wa_templates": merged}
+        if isinstance(payload.meta_templates, dict):
+            updates["wa_meta_templates"] = {
+                key: str(payload.meta_templates.get(key) or "").strip()
+                for key in meta_defaults
+            }
+        await set_settings(db, updates, branch_id=branch_id)
 
     await record_activity(
         db,

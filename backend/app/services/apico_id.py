@@ -7,9 +7,16 @@ from ..config import get_settings
 
 
 class ApiCoIdError(RuntimeError):
-    def __init__(self, message: str, *, retryable: bool = True) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        retryable: bool = True,
+        customer_not_found: bool = False,
+    ) -> None:
         super().__init__(message)
         self.retryable = retryable
+        self.customer_not_found = customer_not_found
 
 
 def _message_data(payload: Any) -> dict[str, Any]:
@@ -160,25 +167,23 @@ class ApiCoIdClient:
             payload["content"] = text
         return payload
 
-    async def send_text(
-        self,
-        phone: str,
-        text: str,
-        buttons: list[dict[str, str]] | None = None,
-    ) -> str | None:
-        if not self.enabled:
-            raise ApiCoIdError("Integrasi API.co.id belum dikonfigurasi", retryable=False)
-        phone = normalize_phone(phone)
+    async def _post_message(self, payload: dict[str, Any]) -> str | None:
         url = f"{self._base_url().rstrip('/')}/messages/send"
         try:
             async with httpx.AsyncClient(timeout=20) as client:
-                response = await client.post(url, headers=self._headers(), json=self._payload(phone, text, buttons))
+                response = await client.post(url, headers=self._headers(), json=payload)
         except httpx.HTTPError as exc:
             retryable = isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout))
             message = f"Koneksi API.co.id gagal: {type(exc).__name__}"
             if not retryable:
                 message += "; status pengiriman belum diketahui, verifikasi sebelum mengulang"
             raise ApiCoIdError(message, retryable=retryable) from exc
+        if response.status_code == 404 and "customer not found" in response.text.lower():
+            raise ApiCoIdError(
+                "Nomor belum terdaftar di sesi 24 jam API.co.id (butuh template Meta APPROVED)",
+                retryable=False,
+                customer_not_found=True,
+            )
         if response.status_code >= 400:
             retryable = response.status_code == 429 or response.status_code >= 500
             raise ApiCoIdError(f"API.co.id mengembalikan HTTP {response.status_code}", retryable=retryable)
@@ -189,3 +194,47 @@ class ApiCoIdClient:
         if not isinstance(body, dict) or body.get("success") is False:
             raise ApiCoIdError("API.co.id menolak pengiriman pesan", retryable=False)
         return extract_provider_message_id(body)
+
+    async def send_text(
+        self,
+        phone: str,
+        text: str,
+        buttons: list[dict[str, str]] | None = None,
+    ) -> str | None:
+        if not self.enabled:
+            raise ApiCoIdError("Integrasi API.co.id belum dikonfigurasi", retryable=False)
+        phone = normalize_phone(phone)
+        return await self._post_message(self._payload(phone, text, buttons))
+
+    async def send_template(
+        self,
+        phone: str,
+        template_name: str,
+        parameters: list[str] | None = None,
+        language_code: str = "id",
+    ) -> str | None:
+        if not self.enabled:
+            raise ApiCoIdError("Integrasi API.co.id belum dikonfigurasi", retryable=False)
+        phone = normalize_phone(phone)
+        payload: dict[str, Any] = {
+            "phone_number": phone,
+            "channel": "whatsapp",
+            "message_type": "template",
+            "template": {
+                "name": template_name.strip(),
+                "language": {"code": language_code},
+                "components": (
+                    [{"type": "body", "parameters": [{"type": "text", "text": str(p)} for p in parameters]}]
+                    if parameters
+                    else []
+                ),
+            },
+        }
+        phone_number_id = (
+            self.settings.apico_id_phone_number_id
+            if self.phone_number_id_override is None
+            else self.phone_number_id_override
+        )
+        if phone_number_id:
+            payload["whatsapp_phone_number_id"] = phone_number_id
+        return await self._post_message(payload)

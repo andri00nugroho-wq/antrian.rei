@@ -697,11 +697,13 @@ class SuperadminWaTemplatesRead(BaseModel):
     is_branch_override: bool = False
     templates: dict[str, str]
     defaults: dict[str, str]
+    meta_templates: dict[str, str] = {}
 
 
 class SuperadminWaTemplatesUpdate(BaseModel):
     branch_id: uuid.UUID | None = None
     templates: dict[str, str] | None = None
+    meta_templates: dict[str, str] | None = None
     reset_to_default: bool = False
 
 

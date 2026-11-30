@@ -384,11 +384,46 @@ async def process_wa_send(db, payload: dict[str, Any], branch_id: uuid.UUID) -> 
         auth_token=wa_config.auth_token,
         phone_number_id=wa_config.phone_number_id,
     )
-    provider_id = await client.send_text(
-        payload["phone"],
-        payload["text"],
-        payload.get("buttons"),
-    )
+    try:
+        provider_id = await client.send_text(
+            payload["phone"],
+            payload["text"],
+            payload.get("buttons"),
+        )
+    except ApiCoIdError as exc:
+        if not exc.customer_not_found:
+            raise
+        meta_templates = await get_setting(db, "wa_meta_templates", {}, branch_id=branch_id)
+        template_name = str(meta_templates.get(message.kind) or "").strip() if isinstance(meta_templates, dict) else ""
+        if not template_name:
+            raise
+        params: list[str] = []
+        if message.ticket_id:
+            ticket = await db.scalar(
+                select(Ticket)
+                .options(selectinload(Ticket.service), selectinload(Ticket.counter))
+                .where(Ticket.id == message.ticket_id)
+            )
+            if ticket:
+                customer_label = ticket.customer_name or "Customer"
+                if message.kind == "ticket":
+                    params = [
+                        customer_label,
+                        ticket.ticket_code,
+                        ticket.service.name if ticket.service else "-",
+                        public_ticket_url(ticket.token),
+                    ]
+                elif message.kind == "called":
+                    params = [
+                        customer_label,
+                        ticket.ticket_code,
+                        ticket.counter.name if ticket.counter else "Loket",
+                    ]
+                elif message.kind == "reminder":
+                    params = [customer_label, ticket.ticket_code]
+                elif message.kind == "completed":
+                    params = [customer_label, ticket.ticket_code, public_ticket_url(ticket.token)]
+        provider_id = await client.send_template(payload["phone"], template_name, params)
     message.delivery_status = DeliveryStatus.SENT
     message.provider_message_id = provider_id
     message.sent_at = utcnow()

@@ -576,11 +576,13 @@ export interface SuperadminWaTemplates {
   is_branch_override: boolean;
   templates: Record<string, string>;
   defaults: Record<string, string>;
+  meta_templates?: Record<string, string>;
 }
 
 export interface SuperadminWaTemplatesUpdate {
   branch_id?: Id | null;
   templates?: Record<string, string>;
+  meta_templates?: Record<string, string>;
   reset_to_default?: boolean;
 }
 

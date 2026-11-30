@@ -2103,6 +2103,7 @@ function WaTemplatesEditorCard({ branches }: { branches: Array<{ branch_id: Id; 
   const [selectedBranchId, setSelectedBranchId] = useState<string>("global");
   const [templateState, setTemplateState] = useState<SuperadminWaTemplates | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [metaDraft, setMetaDraft] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -2116,6 +2117,7 @@ function WaTemplatesEditorCard({ branches }: { branches: Array<{ branch_id: Id; 
       const result = await api.superadminWaTemplates(target === "global" ? null : target);
       setTemplateState(result);
       setDraft({ ...result.defaults, ...result.templates });
+      setMetaDraft({ ticket: "", called: "", reminder: "", completed: "", ...(result.meta_templates ?? {}) });
     } catch (err) {
       setError(err);
     } finally {
@@ -2135,9 +2137,11 @@ function WaTemplatesEditorCard({ branches }: { branches: Array<{ branch_id: Id; 
       const updated = await api.updateSuperadminWaTemplates({
         branch_id: selectedBranchId === "global" ? null : selectedBranchId,
         templates: draft,
+        meta_templates: metaDraft,
       });
       setTemplateState(updated);
       setDraft({ ...updated.defaults, ...updated.templates });
+      setMetaDraft({ ticket: "", called: "", reminder: "", completed: "", ...(updated.meta_templates ?? {}) });
       setNotice({
         tone: "success",
         message:
@@ -2162,6 +2166,7 @@ function WaTemplatesEditorCard({ branches }: { branches: Array<{ branch_id: Id; 
       });
       setTemplateState(updated);
       setDraft({ ...updated.defaults, ...updated.templates });
+      setMetaDraft({ ticket: "", called: "", reminder: "", completed: "", ...(updated.meta_templates ?? {}) });
       setNotice({
         tone: "success",
         message:
@@ -2267,6 +2272,23 @@ function WaTemplatesEditorCard({ branches }: { branches: Array<{ branch_id: Id; 
                     <span className="text-[11px] font-semibold text-muted">Tanpa variabel</span>
                   )}
                 </div>
+                {field.key === "ticket" || field.key === "called" || field.key === "reminder" || field.key === "completed" ? (
+                  <div className="mt-3 border-t border-line/70 pt-3">
+                    <Field
+                      label="Nama Template Meta (api.co.id)"
+                      htmlFor={`superadmin-wa-meta-${field.key}`}
+                      hint="Opsional: isi nama template APPROVED di api.co.id untuk auto-create customer baru."
+                    >
+                      <Input
+                        id={`superadmin-wa-meta-${field.key}`}
+                        value={metaDraft[field.key] ?? ""}
+                        onChange={(event) => setMetaDraft((current) => ({ ...current, [field.key]: event.target.value }))}
+                        placeholder="Contoh: tiket_antrian_rei"
+                        maxLength={120}
+                      />
+                    </Field>
+                  </div>
+                ) : null}
               </div>
             ))}
           </div>

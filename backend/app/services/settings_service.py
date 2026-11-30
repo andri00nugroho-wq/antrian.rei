@@ -30,6 +30,12 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "survey": "Bagaimana pelayanan untuk nomor *{kode}*? Balas dengan angka 1 (sangat kurang) sampai 5 (sangat puas).",
         "booking": "Booking Anda untuk *{layanan}* pada {tanggal} pukul {jam} telah tercatat. Nomor: {kode}.",
     },
+    "wa_meta_templates": {
+        "ticket": "",
+        "called": "",
+        "reminder": "",
+        "completed": "",
+    },
 }
 
 
