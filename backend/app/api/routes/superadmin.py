@@ -1492,7 +1492,9 @@ async def get_whatsapp_overview(
 
     wa_tickets_rows = (
         await db.execute(
-            select(Ticket.branch_id, func.count()).where(Ticket.source == "whatsapp").group_by(Ticket.branch_id)
+            select(Ticket.branch_id, func.count())
+            .where(Ticket.phone.is_not(None), Ticket.phone != "")
+            .group_by(Ticket.branch_id)
         )
     ).all()
     wa_tickets_map = {row[0]: int(row[1]) for row in wa_tickets_rows}
