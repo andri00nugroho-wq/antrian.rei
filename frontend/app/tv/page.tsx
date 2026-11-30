@@ -406,7 +406,7 @@ export default function TvPage() {
           <>
             {error ? <div className="rounded-xl border border-amber-300/60 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800" role="status">Menampilkan data terakhir. {errorMessage(error)}</div> : null}
             {speechError ? <div className="rounded-xl border border-amber-300/60 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800" role="status">{speechError}</div> : null}
-            <div className="tv-overview tv-has-video grid shrink-0 gap-2.5 lg:grid-cols-[minmax(0,1.85fr)_minmax(18.5rem,0.75fr)]">
+            <div className="tv-overview tv-has-video grid gap-2.5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1.85fr)_minmax(18.5rem,0.75fr)]">
               <section className="tv-video-panel flex min-h-0 flex-col overflow-hidden rounded-[1.5rem] border border-gold/25 bg-[#090318] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.08)]" aria-label="Video cabang">
                 <div className="tv-video-stage">
                 {display && hasVideo ? (

@@ -266,7 +266,8 @@ select:disabled {
   }
 
   .tv-overview.tv-has-video {
-    height: clamp(350px, 52vh, 560px);
+    flex: 1 1 0%;
+    min-height: 260px;
     grid-template-columns: minmax(0, 1.85fr) minmax(18.5rem, 0.75fr);
   }
 

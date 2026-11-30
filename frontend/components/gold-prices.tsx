@@ -46,7 +46,7 @@ export function GoldPrices({ data, inverse = false, compact = false, showUpdated
                   </span>
                 </div>
                 {items.length ? (
-                  <div className="grid min-h-0 flex-1 grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4">
+                  <div className="grid min-h-0 flex-1 grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-7">
                     {items.map((row, idx) => (
                       <div
                         key={`${row.produk}-${idx}`}
