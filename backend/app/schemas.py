@@ -705,6 +705,22 @@ class SuperadminWaTemplatesUpdate(BaseModel):
     reset_to_default: bool = False
 
 
+class SuperadminTvVideoRead(BaseModel):
+    branch_id: uuid.UUID | None = None
+    is_branch_override: bool = False
+    enabled: bool = False
+    url: str = ""
+    title: str = "Informasi Raja Emas Indonesia"
+
+
+class SuperadminTvVideoUpdate(BaseModel):
+    branch_id: uuid.UUID | None = None
+    enabled: bool = False
+    url: str = ""
+    title: str = "Informasi Raja Emas Indonesia"
+    reset_to_default: bool = False
+
+
 class HealthRead(BaseModel):
     status: Literal["ok", "degraded"]
     app: str

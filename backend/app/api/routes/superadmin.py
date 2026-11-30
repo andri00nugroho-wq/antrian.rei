@@ -1,10 +1,11 @@
 import hmac
 import logging
+import re
 import secrets
 import uuid
 from datetime import date, datetime
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import func, or_, select
@@ -22,6 +23,7 @@ from ...models import (
     DeliveryStatus,
     Job,
     JobStatus,
+    MediaAsset,
     MessageDirection,
     Service,
     Setting,
@@ -61,6 +63,8 @@ from ...schemas import (
     SuperadminDashboardRead,
     SuperadminServiceBatchCreate,
     SuperadminServiceBatchResult,
+    SuperadminTvVideoRead,
+    SuperadminTvVideoUpdate,
     SuperadminWaBranchUsage,
     SuperadminWaKindCount,
     SuperadminWaOverviewResponse,
@@ -78,7 +82,7 @@ from ...services.branch_service import ensure_standard_counters, ensure_standard
 from ...services.gold_price_service import BUYBACK_REGIONS, KARAT_REGIONS
 from ...services.queue_service import business_today
 from ...services.rate_limit import client_ip, enforce_rate_limit
-from ...services.realtime import hub
+from ...services.realtime import enqueue_realtime_event, hub
 from ...services.rei_branches import ReiBranchError, fetch_rei_branches
 from ...services.secrets import decrypt_secret, encrypt_secret
 from ...services.settings_service import DEFAULT_SETTINGS, get_settings_map, set_settings
@@ -1673,6 +1677,149 @@ async def update_superadmin_wa_templates(
     )
     await db.commit()
     return await _build_wa_templates_response(db, branch_id)
+
+
+async def _validate_superadmin_video_url(value: str, db: AsyncSession) -> str:
+    url = value.strip()
+    if len(url) > 2048:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="URL video terlalu panjang")
+    if not url:
+        return ""
+    local_match = re.fullmatch(r"/api/media/([a-f0-9]{32}\.(?:mp4|webm))", url)
+    if local_match:
+        filename = local_match.group(1)
+        asset = await db.scalar(select(MediaAsset).where(MediaAsset.filename == filename))
+        if not asset:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Video upload tidak ditemukan")
+        return url
+    try:
+        parsed = urlsplit(url)
+        hostname = parsed.hostname
+        _ = parsed.port
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="URL video tidak valid") from exc
+    local_host = hostname in {"localhost", "127.0.0.1", "::1"}
+    if not hostname or parsed.username or parsed.password:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="URL video tidak valid")
+    if parsed.scheme != "https" and not (parsed.scheme == "http" and local_host):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="URL video harus menggunakan HTTPS, atau HTTP hanya untuk localhost",
+        )
+    return url
+
+
+async def _build_tv_video_response(
+    db: AsyncSession, branch_id: uuid.UUID | None
+) -> SuperadminTvVideoRead:
+    is_override = False
+    if branch_id is not None:
+        branch = await db.get(Branch, branch_id)
+        if not branch:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cabang tidak ditemukan")
+        for key in ("tv_video_enabled", "tv_video_url", "tv_video_title"):
+            if await db.get(BranchSetting, (branch_id, key)):
+                is_override = True
+                break
+    settings_map = await get_settings_map(db, branch_id=branch_id)
+    return SuperadminTvVideoRead(
+        branch_id=branch_id,
+        is_branch_override=is_override,
+        enabled=bool(settings_map.get("tv_video_enabled", False)),
+        url=str(settings_map.get("tv_video_url") or ""),
+        title=str(settings_map.get("tv_video_title") or DEFAULT_SETTINGS["tv_video_title"]),
+    )
+
+
+@router.get("/tv-video", response_model=SuperadminTvVideoRead)
+async def get_superadmin_tv_video(
+    branch_id: uuid.UUID | None = Query(default=None),
+    _user: User = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_db),
+):
+    return await _build_tv_video_response(db, branch_id)
+
+
+@router.put("/tv-video", response_model=SuperadminTvVideoRead)
+async def update_superadmin_tv_video(
+    payload: SuperadminTvVideoUpdate,
+    actor: User = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_db),
+):
+    branch_id = payload.branch_id
+    target_branches: list[Branch] = []
+    branch_code: str | None = None
+    if branch_id is not None:
+        branch = await db.get(Branch, branch_id)
+        if not branch:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cabang tidak ditemukan")
+        branch_code = branch.code
+        target_branches = [branch]
+    else:
+        target_branches = list((await db.execute(select(Branch).where(Branch.active.is_(True)))).scalars())
+
+    if payload.reset_to_default:
+        if branch_id is not None:
+            for key in ("tv_video_enabled", "tv_video_url", "tv_video_title"):
+                existing = await db.get(BranchSetting, (branch_id, key))
+                if existing:
+                    await db.delete(existing)
+        else:
+            await set_settings(
+                db,
+                {
+                    "tv_video_enabled": False,
+                    "tv_video_url": "",
+                    "tv_video_title": str(DEFAULT_SETTINGS["tv_video_title"]),
+                },
+            )
+    else:
+        clean_url = await _validate_superadmin_video_url(payload.url, db)
+        clean_title = payload.title.strip()
+        if len(clean_title) > 120:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Judul video maksimal 120 karakter",
+            )
+        if payload.enabled and not clean_url:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="URL video wajib diisi jika video aktif",
+            )
+        await set_settings(
+            db,
+            {
+                "tv_video_enabled": bool(payload.enabled),
+                "tv_video_url": clean_url,
+                "tv_video_title": clean_title or str(DEFAULT_SETTINGS["tv_video_title"]),
+            },
+            branch_id=branch_id,
+        )
+
+    await record_activity(
+        db,
+        actor=actor,
+        branch_id=branch_id,
+        action="tv_video.updated",
+        entity_type="settings",
+        entity_id=branch_id,
+        summary=(
+            f"Video TV cabang {branch_code} diperbarui"
+            if branch_code
+            else "Video TV global diperbarui"
+        ),
+        metadata={"branch_id": str(branch_id) if branch_id else None, "reset": payload.reset_to_default},
+    )
+    for target in target_branches:
+        await enqueue_realtime_event(
+            db,
+            f"display.{target.code}",
+            "display.updated",
+            {},
+            branch_id=target.id,
+        )
+    await db.commit()
+    return await _build_tv_video_response(db, branch_id)
 
 
 @external_router.get("/staff", response_model=StaffDirectoryListResponse)

@@ -583,3 +583,19 @@ export interface SuperadminWaTemplatesUpdate {
   templates?: Record<string, string>;
   reset_to_default?: boolean;
 }
+
+export interface SuperadminTvVideo {
+  branch_id: Id | null;
+  is_branch_override: boolean;
+  enabled: boolean;
+  url: string;
+  title: string;
+}
+
+export interface SuperadminTvVideoUpdate {
+  branch_id?: Id | null;
+  enabled?: boolean;
+  url?: string;
+  title?: string;
+  reset_to_default?: boolean;
+}

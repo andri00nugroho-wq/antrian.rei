@@ -11,9 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...config import get_settings
 from ...database import get_db
-from ...models import MediaAsset, UserRole
+from ...models import MediaAsset, User, UserRole
 from ...schemas import MediaUploadRead
-from ...security import BranchScope, get_branch_scope
+from ...security import BranchScope, get_branch_scope, require_superadmin
 from ...services.activity_service import record_activity
 
 router = APIRouter(tags=["Media"])
@@ -35,12 +35,12 @@ def valid_media_signature(extension: str, prefix: bytes) -> bool:
     return prefix.startswith(b"\x1aE\xdf\xa3")
 
 
-@router.post("/admin/media", response_model=MediaUploadRead, status_code=status.HTTP_201_CREATED)
-async def upload_media(
-    file: UploadFile = File(...),
-    scope: BranchScope = Depends(get_branch_scope),
-    db: AsyncSession = Depends(get_db),
-):
+async def _save_uploaded_media(
+    file: UploadFile,
+    actor: User,
+    branch_id: uuid.UUID | None,
+    db: AsyncSession,
+) -> MediaUploadRead:
     extension = Path(file.filename or "").suffix.lower()
     if extension not in _MEDIA_TYPES:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Hanya file MP4 atau WebM yang diizinkan")
@@ -73,8 +73,8 @@ async def upload_media(
         temporary_path = None
         asset = MediaAsset(
             filename=filename,
-            branch_id=None if scope.user.role == UserRole.SUPERADMIN else scope.branch.id,
-            uploaded_by=scope.user.id,
+            branch_id=branch_id,
+            uploaded_by=actor.id,
             content_type=_MEDIA_TYPES[extension],
             size_bytes=size,
         )
@@ -82,7 +82,7 @@ async def upload_media(
         await db.flush()
         await record_activity(
             db,
-            actor=scope.user,
+            actor=actor,
             branch_id=asset.branch_id,
             action="media.uploaded",
             entity_type="media",
@@ -104,6 +104,25 @@ async def upload_media(
         content_type=_MEDIA_TYPES[extension],
         size_bytes=size,
     )
+
+
+@router.post("/admin/media", response_model=MediaUploadRead, status_code=status.HTTP_201_CREATED)
+async def upload_media(
+    file: UploadFile = File(...),
+    scope: BranchScope = Depends(get_branch_scope),
+    db: AsyncSession = Depends(get_db),
+):
+    branch_id = None if scope.user.role == UserRole.SUPERADMIN else scope.branch.id
+    return await _save_uploaded_media(file, scope.user, branch_id, db)
+
+
+@router.post("/superadmin/media", response_model=MediaUploadRead, status_code=status.HTTP_201_CREATED)
+async def upload_superadmin_media(
+    file: UploadFile = File(...),
+    actor: User = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_db),
+):
+    return await _save_uploaded_media(file, actor, None, db)
 
 
 @router.get("/media/{filename}")

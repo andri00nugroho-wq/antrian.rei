@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { BrandLogo, BrandMark } from "@/components/public-shell";
 import { GoldPrices } from "@/components/gold-prices";
 import { Icon, type IconName } from "@/components/icon";
@@ -26,7 +26,7 @@ import {
   TicketBadge,
   cx,
 } from "@/components/ui";
-import { api, clearAccessToken, getAccessToken, mediaUrl, setAccessToken, setStoredUser } from "@/lib/api";
+import { api, clearAccessToken, getAccessToken, setAccessToken, setStoredUser } from "@/lib/api";
 import { errorMessage, formatBranchDisplayName, formatDate, formatTime } from "@/lib/format";
 import type {
   AdminDashboard,
@@ -71,70 +71,6 @@ const TICKET_STATUSES: Array<{ value: TicketStatus; label: string }> = [
 ];
 
 const BOOKING_STATUSES: BookingStatus[] = ["scheduled", "confirmed", "cancelled", "completed"];
-
-const WA_TEMPLATE_FIELDS = [
-  {
-    key: "services",
-    label: "Pilihan layanan",
-    description: "Dikirim saat pelanggan memilih layanan melalui WhatsApp.",
-    variables: ["nama", "daftar_layanan"],
-  },
-  {
-    key: "expired",
-    label: "Sesi kedaluwarsa",
-    description: "Dikirim ketika sesi pemilihan layanan telah berakhir.",
-    variables: [],
-  },
-  {
-    key: "ticket",
-    label: "Tiket diterbitkan",
-    description: "Berisi nomor antrian, posisi, estimasi, dan tautan pantauan.",
-    variables: ["kode", "layanan", "posisi", "estimasi", "link", "nama"],
-  },
-  {
-    key: "called",
-    label: "Nomor dipanggil",
-    description: "Menginformasikan nomor antrian dan loket tujuan.",
-    variables: ["kode", "loket"],
-  },
-  {
-    key: "reminder",
-    label: "Pengingat antrian",
-    description: "Dikirim sebelum nomor pelanggan dipanggil.",
-    variables: ["nama", "posisi", "kode"],
-  },
-  {
-    key: "completed",
-    label: "Layanan selesai",
-    description: "Mengirim ucapan terima kasih dan tautan penilaian.",
-    variables: ["kode", "link"],
-  },
-  {
-    key: "survey",
-    label: "Survei kepuasan",
-    description: "Meminta pelanggan memberi penilaian 1 sampai 5.",
-    variables: ["kode"],
-  },
-  {
-    key: "booking",
-    label: "Booking tercatat",
-    description: "Mengonfirmasi jadwal, layanan, dan nomor booking.",
-    variables: ["layanan", "tanggal", "jam", "kode"],
-  },
-] as const;
-
-type WaTemplateKey = (typeof WA_TEMPLATE_FIELDS)[number]["key"];
-
-const DEFAULT_WA_TEMPLATES: Record<WaTemplateKey, string> = {
-  services: "Halo {nama}! Silakan pilih layanan dengan membalas kode atau nomor:\n\n{daftar_layanan}",
-  expired: "Sesi pilihan layanan telah kedaluwarsa. Silakan scan QR terbaru di kiosk.",
-  ticket: "Nomor antrian Anda: *{kode}*\nLayanan: {layanan}\nPosisi: {posisi}\nEstimasi: {estimasi} menit\n\nPantau di: {link}",
-  called: "*{kode}*, giliran Anda!\nSilakan menuju {loket} sekarang.",
-  reminder: "Halo {nama}, tinggal {posisi} antrian lagi untuk nomor *{kode}*. Mohon bersiap.",
-  completed: "Terima kasih, nomor *{kode}* telah selesai. Beri penilaian di: {link}",
-  survey: "Bagaimana pelayanan untuk nomor *{kode}*? Balas dengan angka 1 (sangat kurang) sampai 5 (sangat puas).",
-  booking: "Booking Anda untuk *{layanan}* pada {tanggal} pukul {jam} telah tercatat. Nomor: {kode}.",
-};
 
 const TABLE_HEAD = "px-4 py-3 text-left text-[10px] font-extrabold uppercase tracking-[0.12em] text-muted";
 const TABLE_CELL = "px-4 py-4 align-middle text-sm text-ink";
@@ -1689,19 +1625,10 @@ type SettingsDraft = {
   opening_time: string;
   closing_time: string;
   reminder_threshold: string;
-  reminder_enabled: boolean;
   qr_ttl_seconds: string;
   session_ttl_seconds: string;
   booking_slot_capacity: string;
-  tv_video_enabled: boolean;
-  tv_video_url: string;
-  tv_video_title: string;
-  wa_templates: Record<WaTemplateKey, string>;
 };
-
-function asRecord(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-}
 
 function settingMap(settings: Setting[]): Record<string, unknown> {
   return Object.fromEntries(settings.map((setting) => [setting.key, setting.value]));
@@ -1716,85 +1643,36 @@ function numberSetting(values: Record<string, unknown>, key: string, fallback: n
   return typeof value === "number" || typeof value === "string" ? String(value) : String(fallback);
 }
 
-function booleanSetting(values: Record<string, unknown>, key: string, fallback: boolean): boolean {
-  return typeof values[key] === "boolean" ? values[key] as boolean : fallback;
-}
-
 function settingsDraft(settings: Setting[]): SettingsDraft {
   const values = settingMap(settings);
-  const templates = asRecord(values.wa_templates);
-  const waTemplates = Object.fromEntries(WA_TEMPLATE_FIELDS.map((field) => [field.key, typeof templates[field.key] === "string" ? templates[field.key] as string : DEFAULT_WA_TEMPLATES[field.key]])) as Record<WaTemplateKey, string>;
   return {
     business_name: stringSetting(values, "business_name", "Sistem Antrian Emas"),
     business_address: stringSetting(values, "business_address", ""),
     opening_time: stringSetting(values, "opening_time", "08:00").slice(0, 5),
     closing_time: stringSetting(values, "closing_time", "17:00").slice(0, 5),
     reminder_threshold: numberSetting(values, "reminder_threshold", 3),
-    reminder_enabled: booleanSetting(values, "reminder_enabled", true),
     qr_ttl_seconds: numberSetting(values, "qr_ttl_seconds", 300),
     session_ttl_seconds: numberSetting(values, "session_ttl_seconds", 600),
     booking_slot_capacity: numberSetting(values, "booking_slot_capacity", 10),
-    tv_video_enabled: booleanSetting(values, "tv_video_enabled", false),
-    tv_video_url: stringSetting(values, "tv_video_url", ""),
-    tv_video_title: stringSetting(values, "tv_video_title", "Informasi Raja Emas Indonesia"),
-    wa_templates: waTemplates,
   };
 }
 
 function SettingsSection({ branch }: { branch?: BranchIdentity | null }) {
   const resource = useRemoteData<Setting[]>(() => api.adminSettings(), []);
   const [draft, setDraft] = useState<SettingsDraft | null>(null);
-  const [templateBase, setTemplateBase] = useState<Record<string, unknown>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [uploadName, setUploadName] = useState<string | null>(null);
-  const uploadRef = useRef<HTMLInputElement>(null);
   const dirtyRef = useRef(false);
 
   useEffect(() => {
     if (!resource.data) return;
-    setTemplateBase(asRecord(settingMap(resource.data).wa_templates));
     if (!dirtyRef.current) setDraft(settingsDraft(resource.data));
   }, [resource.data]);
 
   const update = <K extends keyof SettingsDraft>(key: K, value: SettingsDraft[K]) => {
     dirtyRef.current = true;
     setDraft((current) => current ? { ...current, [key]: value } : current);
-  };
-
-  const updateTemplate = (key: WaTemplateKey, value: string) => {
-    dirtyRef.current = true;
-    setDraft((current) => current ? { ...current, wa_templates: { ...current.wa_templates, [key]: value } } : current);
-  };
-
-  const uploadVideo = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    if (!["video/mp4", "video/webm"].includes(file.type) || !/\.(mp4|webm)$/i.test(file.name)) {
-      setError("Pilih berkas video MP4 atau WebM.");
-      return;
-    }
-    if (file.size > 104857600) {
-      setError("Ukuran video maksimal 100 MB.");
-      return;
-    }
-    setUploading(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const result = await api.uploadMedia(file);
-      dirtyRef.current = true;
-      setUploadName(`${result.filename} · ${(result.size_bytes / 1024 / 1024).toFixed(1)} MB`);
-      setDraft((current) => current ? { ...current, tv_video_url: result.url } : current);
-      setNotice({ tone: "success", message: "Video berhasil diunggah. Simpan pengaturan untuk menampilkannya di TV." });
-    } catch (failure) {
-      setError(errorMessage(failure));
-    } finally {
-      setUploading(false);
-    }
   };
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
@@ -1821,24 +1699,6 @@ function SettingsSection({ branch }: { branch?: BranchIdentity | null }) {
       setError("Jam tutup harus setelah jam buka.");
       return;
     }
-    const videoUrl = draft.tv_video_url.trim();
-    if (draft.tv_video_enabled && !videoUrl) {
-      setError("Video wajib diisi jika video TV aktif.");
-      return;
-    }
-    const uploadedVideo = /^\/api\/media\/[a-f0-9]{32}\.(?:mp4|webm)$/.test(videoUrl);
-    if (videoUrl && !uploadedVideo) {
-      try {
-        const parsed = new URL(videoUrl);
-        const localHost = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
-        if (parsed.username || parsed.password || (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && localHost))) {
-          throw new Error("invalid");
-        }
-      } catch {
-        setError("URL video harus menggunakan HTTPS, atau HTTP hanya untuk localhost.");
-        return;
-      }
-    }
     setSaving(true);
     setError(null);
     setNotice(null);
@@ -1848,21 +1708,15 @@ function SettingsSection({ branch }: { branch?: BranchIdentity | null }) {
       opening_time: draft.opening_time,
       closing_time: draft.closing_time,
       reminder_threshold: Number(draft.reminder_threshold),
-      reminder_enabled: draft.reminder_enabled,
       qr_ttl_seconds: Number(draft.qr_ttl_seconds),
       session_ttl_seconds: Number(draft.session_ttl_seconds),
       booking_slot_capacity: Number(draft.booking_slot_capacity),
-      tv_video_enabled: draft.tv_video_enabled,
-      tv_video_url: videoUrl,
-      tv_video_title: draft.tv_video_title.trim(),
-      wa_templates: { ...templateBase, ...draft.wa_templates },
     };
     try {
       const result = await api.updateSettings(payload);
       dirtyRef.current = false;
-      setTemplateBase(asRecord(settingMap(result).wa_templates));
       setDraft(settingsDraft(result));
-      setNotice({ tone: "success", message: "Seluruh pengaturan berhasil disimpan dalam satu permintaan." });
+      setNotice({ tone: "success", message: "Pengaturan cabang berhasil disimpan." });
       await resource.reload(true);
     } catch (failure) {
       setError(errorMessage(failure));
@@ -1873,7 +1727,7 @@ function SettingsSection({ branch }: { branch?: BranchIdentity | null }) {
 
   return (
     <div>
-      <PageHeader eyebrow="Konfigurasi sistem" title="Pengaturan" description="Atur identitas usaha, jam operasional, batas teknis, dan seluruh template WhatsApp." actions={<RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} />} />
+      <PageHeader eyebrow="Konfigurasi sistem" title="Pengaturan" description="Atur identitas cabang, jam operasional, dan batas kapasitas antrian." actions={<RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} />} />
       {notice ? <NoticeAlert notice={notice} onDismiss={() => setNotice(null)} /> : null}
       {resource.loading ? <Card><LoadingState label="Memuat pengaturan..." /></Card> : resource.error && !draft ? <Card className="p-6"><ErrorState error={resource.error} onRetry={() => void resource.reload()} /></Card> : draft ? (
         <form onSubmit={save} className="space-y-5">
@@ -1889,53 +1743,16 @@ function SettingsSection({ branch }: { branch?: BranchIdentity | null }) {
             </div>
           </Card>
           <Card className="p-5 sm:p-6">
-            <div className="mb-5 flex items-start gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><Icon name="clock" size="lg" /></span><div><h2 className="font-black">Otomasi dan kapasitas</h2><p className="mt-1 text-xs text-muted">Sesuaikan pengingat, masa berlaku, dan kuota booking.</p></div></div>
+            <div className="mb-5 flex items-start gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><Icon name="clock" size="lg" /></span><div><h2 className="font-black">Otomasi dan kapasitas</h2><p className="mt-1 text-xs text-muted">Sesuaikan ambang pengingat, masa berlaku QR/sesi, dan kuota booking.</p></div></div>
             <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
               <Field label="Ambang pengingat" htmlFor="setting-reminder-threshold" required hint="1-20 antrian sebelum dipanggil."><Input id="setting-reminder-threshold" type="number" min={1} max={20} step={1} value={draft.reminder_threshold} onChange={(event) => update("reminder_threshold", event.target.value)} required /></Field>
               <Field label="Masa berlaku QR" htmlFor="setting-qr-ttl" required hint="30-3.600 detik."><Input id="setting-qr-ttl" type="number" min={30} max={3600} step={1} value={draft.qr_ttl_seconds} onChange={(event) => update("qr_ttl_seconds", event.target.value)} required /></Field>
               <Field label="Masa berlaku sesi" htmlFor="setting-session-ttl" required hint="60-3.600 detik."><Input id="setting-session-ttl" type="number" min={60} max={3600} step={1} value={draft.session_ttl_seconds} onChange={(event) => update("session_ttl_seconds", event.target.value)} required /></Field>
               <Field label="Kapasitas slot booking" htmlFor="setting-booking-capacity" required hint="1-100 booking per slot."><Input id="setting-booking-capacity" type="number" min={1} max={100} step={1} value={draft.booking_slot_capacity} onChange={(event) => update("booking_slot_capacity", event.target.value)} required /></Field>
             </div>
-            <div className="mt-5"><Checkbox id="setting-reminder-enabled" checked={draft.reminder_enabled} onChange={(value) => update("reminder_enabled", value)} label="Aktifkan pengingat WhatsApp" description="Kirim pengingat ketika posisi antrian mencapai ambang yang ditentukan." /></div>
-          </Card>
-          <Card className="overflow-hidden p-5 sm:p-6">
-            <div className="mb-5 flex items-start gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-purple-700"><Icon name="play" size="lg" /></span><div><h2 className="font-black">Video TV</h2><p className="mt-1 text-xs text-muted">Unggah MP4/WebM maksimal 100 MB atau gunakan URL video dan YouTube. Berkas unggahan tersimpan permanen di server.</p></div></div>
-            <Checkbox id="setting-tv-video-enabled" checked={draft.tv_video_enabled} onChange={(value) => update("tv_video_enabled", value)} label="Tampilkan video di TV" description="Video diputar berulang; tombol suara di TV juga mengatur audio video." />
-            <div className="mt-5 rounded-2xl border border-dashed border-brand/30 bg-brand-soft/30 p-4 sm:flex sm:items-center sm:justify-between sm:gap-4">
-              <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-brand shadow-sm"><Icon name="cloud" /></span>
-                <div><p className="text-sm font-extrabold text-ink">Unggah video dari perangkat</p><p className="mt-1 text-xs leading-relaxed text-muted">MP4 atau WebM, maksimal 100 MB. Unggahan langsung menjadi sumber video cabang ini.</p>{uploadName ? <p className="mt-2 break-all text-[11px] font-bold text-brand">{uploadName}</p> : null}</div>
-              </div>
-              <div className="mt-4 flex shrink-0 gap-2 sm:mt-0">
-                <input ref={uploadRef} type="file" accept="video/mp4,video/webm,.mp4,.webm" className="hidden" onChange={(event) => void uploadVideo(event)} />
-                <Button type="button" variant="outline" icon="cloud" loading={uploading} onClick={() => uploadRef.current?.click()}>{uploading ? "Mengunggah" : "Pilih video"}</Button>
-              </div>
-            </div>
-            <div className="mt-5 grid gap-5 lg:grid-cols-[1.6fr_0.7fr]">
-              <Field label="URL video atau hasil unggahan" htmlFor="setting-tv-video-url" required={draft.tv_video_enabled} hint="Gunakan URL MP4/WebM langsung atau tautan YouTube. HTTP hanya boleh localhost saat pengujian."><Input id="setting-tv-video-url" type="text" inputMode="url" value={draft.tv_video_url} onChange={(event) => update("tv_video_url", event.target.value)} placeholder="https://contoh.com/video.mp4 atau /api/media/..." maxLength={2048} required={draft.tv_video_enabled} /></Field>
-              <Field label="Judul video" htmlFor="setting-tv-video-title" required><Input id="setting-tv-video-title" value={draft.tv_video_title} onChange={(event) => update("tv_video_title", event.target.value)} placeholder="Informasi Raja Emas Indonesia" maxLength={120} required /></Field>
-            </div>
-            {/^\/api\/media\//.test(draft.tv_video_url) ? (
-              <div className="mt-5 overflow-hidden rounded-2xl border border-line bg-navy">
-                <video src={mediaUrl(draft.tv_video_url)} controls preload="metadata" className="aspect-video max-h-72 w-full bg-navy object-contain" aria-label="Pratinjau video TV" />
-              </div>
-            ) : null}
-          </Card>
-          <Card className="p-5 sm:p-6">
-            <div className="mb-5 flex items-start gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gold-soft text-gold-dark"><Icon name="whatsapp" size="lg" /></span><div><h2 className="font-black">Template WhatsApp</h2><p className="mt-1 text-xs leading-relaxed text-muted">Jangan hapus teks di dalam tanda {"{ }"} (seperti {"{nama}"} atau {"{kode}"}) karena akan otomatis terisi data antrian saat pesan dikirim.</p></div></div>
-            <div className="grid gap-5 xl:grid-cols-2">
-              {WA_TEMPLATE_FIELDS.map((field) => (
-                <div key={field.key} className="rounded-2xl border border-line bg-slate-50/50 p-4">
-                  <Field label={field.label} htmlFor={`setting-template-${field.key}`} required hint={field.description}>
-                    <Textarea id={`setting-template-${field.key}`} value={draft.wa_templates[field.key]} onChange={(event) => updateTemplate(field.key, event.target.value)} rows={5} required />
-                  </Field>
-                  <div className="mt-3 flex flex-wrap gap-1.5">{field.variables.length ? field.variables.map((variable) => <Badge key={variable}>{`{${variable}}`}</Badge>) : <span className="text-[11px] font-semibold text-muted">Tanpa variabel</span>}</div>
-                </div>
-              ))}
-            </div>
           </Card>
           <div className="sticky bottom-4 z-20 flex flex-col gap-3 rounded-2xl border border-line bg-white/95 p-4 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs font-semibold text-muted">Semua bidang dan template disimpan sekaligus.</p>
+            <p className="text-xs font-semibold text-muted">Simpan pengaturan operasional cabang.</p>
             <Button type="submit" icon="check" loading={saving} disabled={resource.loading} className="sm:min-w-44">Simpan pengaturan</Button>
           </div>
         </form>

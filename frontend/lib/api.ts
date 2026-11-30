@@ -22,6 +22,8 @@ import type {
   CustomerApiConfigUpdate,
   CustomerListResponse,
   SuperadminWaOverview,
+  SuperadminTvVideo,
+  SuperadminTvVideoUpdate,
   SuperadminWaTemplates,
   SuperadminWaTemplatesUpdate,
   DailyReport,
@@ -321,6 +323,17 @@ export const api = {
     ),
   updateSuperadminWaTemplates: (body: SuperadminWaTemplatesUpdate) =>
     put<SuperadminWaTemplates>("/api/superadmin/wa-templates", body),
+  superadminTvVideo: (branchId?: Id | null) =>
+    request<SuperadminTvVideo>(
+      `/api/superadmin/tv-video${branchId ? queryString({ branch_id: branchId }) : ""}`
+    ),
+  updateSuperadminTvVideo: (body: SuperadminTvVideoUpdate) =>
+    put<SuperadminTvVideo>("/api/superadmin/tv-video", body),
+  uploadSuperadminMedia: (file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return request<MediaUploadRead>("/api/superadmin/media", { method: "POST", body }, 120000);
+  },
   superadminSyncBranchStaff: (branchId: Id) =>
     post<BranchStaffSyncResult>(`/api/superadmin/branches/${encodeURIComponent(String(branchId))}/sync-staff`),
 };

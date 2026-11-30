@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { BrandMark } from "@/components/public-shell";
 import { GoldPrices } from "@/components/gold-prices";
 import { Icon, type IconName } from "@/components/icon";
@@ -25,7 +25,7 @@ import {
   TicketBadge,
   cx,
 } from "@/components/ui";
-import { api, clearAccessToken, getAccessToken, setStoredUser } from "@/lib/api";
+import { api, clearAccessToken, getAccessToken, mediaUrl, setStoredUser } from "@/lib/api";
 import { errorMessage, formatDate, formatDateTime, formatTime } from "@/lib/format";
 import type {
   ActivityLog,
@@ -44,6 +44,7 @@ import type {
   StaffDirectoryListResponse,
   StandardServiceCode,
   SuperadminDashboard,
+  SuperadminTvVideo,
   SuperadminWaOverview,
   SuperadminWaTemplates,
   TicketStatus,
@@ -2280,6 +2281,302 @@ function WaTemplatesEditorCard({ branches }: { branches: Array<{ branch_id: Id; 
   );
 }
 
+function TvVideoEditorCard({ branches }: { branches: Array<{ branch_id: Id; branch_code: string; branch_name: string }> }) {
+  const [selectedBranchId, setSelectedBranchId] = useState<string>("global");
+  const [videoState, setVideoState] = useState<SuperadminTvVideo | null>(null);
+  const [enabled, setEnabled] = useState(false);
+  const [url, setUrl] = useState("");
+  const [title, setTitle] = useState("Informasi Raja Emas Indonesia");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadName, setUploadName] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const uploadRef = useRef<HTMLInputElement>(null);
+
+  const loadVideo = useCallback(async (target: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await api.superadminTvVideo(target === "global" ? null : target);
+      setVideoState(result);
+      setEnabled(result.enabled);
+      setUrl(result.url);
+      setTitle(result.title || "Informasi Raja Emas Indonesia");
+      setUploadName(null);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadVideo(selectedBranchId);
+  }, [loadVideo, selectedBranchId]);
+
+  const uploadVideo = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!["video/mp4", "video/webm"].includes(file.type) || !/\.(mp4|webm)$/i.test(file.name)) {
+      setNotice({ tone: "danger", message: "Pilih berkas video MP4 atau WebM." });
+      return;
+    }
+    if (file.size > 104857600) {
+      setNotice({ tone: "danger", message: "Ukuran video maksimal 100 MB." });
+      return;
+    }
+    setUploading(true);
+    setNotice(null);
+    try {
+      const result = await api.uploadSuperadminMedia(file);
+      setUploadName(`${result.filename} · ${(result.size_bytes / 1024 / 1024).toFixed(1)} MB`);
+      setUrl(result.url);
+      setNotice({ tone: "success", message: "Video berhasil diunggah. Klik Simpan Video TV untuk menerapkannya." });
+    } catch (err) {
+      setNotice({ tone: "danger", message: errorMessage(err) });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleSave = async (event: FormEvent) => {
+    event.preventDefault();
+    const cleanUrl = url.trim();
+    if (enabled && !cleanUrl) {
+      setNotice({ tone: "danger", message: "URL atau unggahan video wajib diisi jika video TV aktif." });
+      return;
+    }
+    setSaving(true);
+    setNotice(null);
+    try {
+      const updated = await api.updateSuperadminTvVideo({
+        branch_id: selectedBranchId === "global" ? null : selectedBranchId,
+        enabled,
+        url: cleanUrl,
+        title: title.trim() || "Informasi Raja Emas Indonesia",
+      });
+      setVideoState(updated);
+      setEnabled(updated.enabled);
+      setUrl(updated.url);
+      setTitle(updated.title);
+      setNotice({
+        tone: "success",
+        message:
+          selectedBranchId === "global"
+            ? "Pengaturan video TV global berhasil disimpan."
+            : "Pengaturan video TV cabang berhasil disimpan.",
+      });
+    } catch (err) {
+      setNotice({ tone: "danger", message: errorMessage(err) });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReset = async () => {
+    setResetting(true);
+    setNotice(null);
+    try {
+      const updated = await api.updateSuperadminTvVideo({
+        branch_id: selectedBranchId === "global" ? null : selectedBranchId,
+        reset_to_default: true,
+      });
+      setVideoState(updated);
+      setEnabled(updated.enabled);
+      setUrl(updated.url);
+      setTitle(updated.title);
+      setUploadName(null);
+      setNotice({
+        tone: "success",
+        message:
+          selectedBranchId === "global"
+            ? "Video TV global dinonaktifkan dan dikembalikan ke default."
+            : "Video TV cabang dikembalikan mengikuti default global.",
+      });
+    } catch (err) {
+      setNotice({ tone: "danger", message: errorMessage(err) });
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  return (
+    <Card className="p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-4">
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-purple-700">
+            <Icon name="play" size="lg" />
+          </span>
+          <div>
+            <h2 className="text-base font-black text-ink">Pengaturan Video TV</h2>
+            <p className="mt-0.5 text-xs leading-relaxed text-muted">
+              Unggah MP4/WebM maksimal 100 MB atau masukkan URL video/YouTube untuk ditampilkan di layar TV cabang.
+            </p>
+          </div>
+        </div>
+        {videoState ? (
+          selectedBranchId === "global" ? (
+            <Badge tone="info">Default Global</Badge>
+          ) : videoState.is_branch_override ? (
+            <Badge tone="gold">Override Cabang</Badge>
+          ) : (
+            <Badge tone="success">Mengikuti Global</Badge>
+          )
+        ) : null}
+      </div>
+
+      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="w-full sm:max-w-sm">
+          <Field label="Target Pengaturan Video TV" htmlFor="superadmin-tv-video-scope">
+            <Select
+              id="superadmin-tv-video-scope"
+              value={selectedBranchId}
+              onChange={(event) => {
+                setNotice(null);
+                setSelectedBranchId(event.target.value);
+              }}
+            >
+              <option value="global">Global (Default Semua Cabang)</option>
+              {branches.map((branch) => (
+                <option key={branch.branch_id} value={String(branch.branch_id)}>
+                  {branch.branch_name} ({branch.branch_code})
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          loading={resetting}
+          disabled={loading || saving || uploading}
+          onClick={() => void handleReset()}
+        >
+          {selectedBranchId === "global" ? "Reset ke Default" : "Ikuti Default Global"}
+        </Button>
+      </div>
+
+      {notice ? (
+        <div className="mt-4">
+          <Alert tone={notice.tone}>{notice.message}</Alert>
+        </div>
+      ) : null}
+
+      {loading ? (
+        <div className="mt-5">
+          <LoadingState label="Memuat pengaturan video TV..." />
+        </div>
+      ) : error ? (
+        <div className="mt-5">
+          <ErrorState error={error} onRetry={() => void loadVideo(selectedBranchId)} />
+        </div>
+      ) : (
+        <form className="mt-5 space-y-5" onSubmit={handleSave}>
+          <label className="flex items-start gap-3 rounded-xl border border-line bg-slate-50/70 p-4">
+            <input
+              type="checkbox"
+              checked={enabled}
+              onChange={(event) => setEnabled(event.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-line text-brand focus:ring-brand"
+            />
+            <span>
+              <span className="block text-sm font-extrabold text-ink">Tampilkan video di TV</span>
+              <span className="mt-0.5 block text-xs text-muted">
+                Video diputar berulang; tombol suara di TV juga mengatur audio video.
+              </span>
+            </span>
+          </label>
+
+          <div className="rounded-2xl border border-dashed border-brand/30 bg-brand-soft/30 p-4 sm:flex sm:items-center sm:justify-between sm:gap-4">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-brand shadow-sm">
+                <Icon name="cloud" />
+              </span>
+              <div>
+                <p className="text-sm font-extrabold text-ink">Unggah video dari perangkat</p>
+                <p className="mt-1 text-xs leading-relaxed text-muted">
+                  MP4 atau WebM, maksimal 100 MB. Berkas tersimpan permanen di server.
+                </p>
+                {uploadName ? <p className="mt-2 break-all text-[11px] font-bold text-brand">{uploadName}</p> : null}
+              </div>
+            </div>
+            <div className="mt-4 flex shrink-0 gap-2 sm:mt-0">
+              <input
+                ref={uploadRef}
+                type="file"
+                accept="video/mp4,video/webm,.mp4,.webm"
+                className="hidden"
+                onChange={(event) => void uploadVideo(event)}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                icon="cloud"
+                loading={uploading}
+                onClick={() => uploadRef.current?.click()}
+              >
+                {uploading ? "Mengunggah" : "Pilih video"}
+              </Button>
+            </div>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-[1.6fr_0.8fr]">
+            <Field
+              label="URL video atau hasil unggahan"
+              htmlFor="superadmin-tv-video-url"
+              required={enabled}
+              hint="Gunakan URL MP4/WebM langsung atau tautan YouTube. HTTP hanya boleh localhost saat pengujian."
+            >
+              <Input
+                id="superadmin-tv-video-url"
+                type="text"
+                inputMode="url"
+                value={url}
+                onChange={(event) => setUrl(event.target.value)}
+                placeholder="https://contoh.com/video.mp4 atau /api/media/..."
+                maxLength={2048}
+                required={enabled}
+              />
+            </Field>
+            <Field label="Judul video" htmlFor="superadmin-tv-video-title" required>
+              <Input
+                id="superadmin-tv-video-title"
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder="Informasi Raja Emas Indonesia"
+                maxLength={120}
+                required
+              />
+            </Field>
+          </div>
+
+          {/^\/api\/media\//.test(url) ? (
+            <div className="overflow-hidden rounded-2xl border border-line bg-navy">
+              <video
+                src={mediaUrl(url)}
+                controls
+                preload="metadata"
+                className="aspect-video max-h-72 w-full bg-navy object-contain"
+                aria-label="Pratinjau video TV"
+              />
+            </div>
+          ) : null}
+
+          <div className="flex justify-end">
+            <Button type="submit" icon="check" loading={saving} disabled={resetting || uploading}>
+              Simpan Video TV
+            </Button>
+          </div>
+        </form>
+      )}
+    </Card>
+  );
+}
+
 function SuperadminSettingsSection() {
   const resource = useRemoteData<SuperadminWaOverview>(() => api.superadminWaOverview(), []);
   const data = resource.data;
@@ -2331,6 +2628,8 @@ function SuperadminSettingsSection() {
           </Card>
 
           <WaTemplatesEditorCard branches={data.branches} />
+
+          <TvVideoEditorCard branches={data.branches} />
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
