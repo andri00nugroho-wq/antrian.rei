@@ -89,6 +89,9 @@ async def send_menu(db, phone: str, session: WaSession, settings: dict[str, Any]
 
 
 def parse_token(text: str) -> str | None:
+    explicit = re.search(r"Kode(?:\s+Kiosk)?:\s*([A-Za-z0-9_-]{20,})", text, flags=re.IGNORECASE)
+    if explicit:
+        return explicit.group(1)
     match = re.search(r"[A-Za-z0-9_-]{20,}", text)
     return match.group(0) if match else None
 

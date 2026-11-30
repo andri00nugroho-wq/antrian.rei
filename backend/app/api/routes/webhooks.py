@@ -31,8 +31,11 @@ _STATUS_EVENTS = {
 def verify_signature(raw_body: bytes, signature: str, secret: str) -> bool:
     if not signature or not secret:
         return False
+    clean_sig = signature.strip()
+    if clean_sig.lower().startswith("sha256="):
+        clean_sig = clean_sig[7:].strip()
     expected = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, signature)
+    return hmac.compare_digest(expected, clean_sig)
 
 
 def collect_events(payload: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
@@ -89,10 +92,14 @@ async def _resolve_central_target_branch_id(
 
     if event_type == "wa.inbound":
         text = str(data.get("text") or "")
-        match = re.search(r"[A-Za-z0-9_-]{20,}", text)
-        if match:
+        match = re.search(r"Kode(?:\s+Kiosk)?:\s*([A-Za-z0-9_-]{20,})", text, flags=re.IGNORECASE)
+        matched_token = match.group(1) if match else None
+        if not matched_token:
+            fallback_match = re.search(r"[A-Za-z0-9_-]{20,}", text)
+            matched_token = fallback_match.group(0) if fallback_match else None
+        if matched_token:
             found_qr = await db.scalar(
-                select(QrToken.branch_id).where(QrToken.token == match.group(0)).limit(1)
+                select(QrToken.branch_id).where(QrToken.token == matched_token).limit(1)
             )
             if found_qr:
                 return found_qr

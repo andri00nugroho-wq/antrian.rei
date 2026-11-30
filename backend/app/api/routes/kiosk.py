@@ -62,7 +62,8 @@ async def get_qr(
         db.add(token)
         await db.commit()
         await db.refresh(token)
-    qr_payload = f"https://wa.me/{wa_config.wa_number}?text={quote(token.token)}"
+    prefill_text = f"Halo Raja Emas Indonesia ({branch_data.name}), saya ingin mengambil nomor antrian.\nKode Kiosk: {token.token}"
+    qr_payload = f"https://wa.me/{wa_config.wa_number}?text={quote(prefill_text)}"
     return QrRead(
         token=token.token,
         qr_payload=qr_payload,
