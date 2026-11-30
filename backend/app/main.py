@@ -1,4 +1,5 @@
 import asyncio
+import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -122,7 +123,7 @@ async def request_guards(request: Request, call_next):
             content_length = int(request.headers.get("content-length", "0"))
         except ValueError:
             content_length = 0
-        if request.url.path != "/api/admin/media" and content_length > 1_048_576:
+        if request.url.path not in {"/api/admin/media", "/api/superadmin/media"} and content_length > 1_048_576:
             return JSONResponse(status_code=413, content={"detail": "Ukuran request terlalu besar"})
     policy = policy_for(request.method, request.url.path)
     if policy:
@@ -137,7 +138,9 @@ async def request_guards(request: Request, call_next):
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    request_id = request.headers.get("X-Request-Id") or str(uuid.uuid4())
     response = await call_next(request)
+    response.headers["X-Request-Id"] = request_id
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
