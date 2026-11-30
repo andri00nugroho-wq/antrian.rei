@@ -13,7 +13,7 @@ from ...schemas import ActionResponse, BookingRead, CounterDashboard, FinishTick
 from ...security import get_counter_user
 from ...services.activity_service import record_activity, record_ticket_activity
 from ...services.jobs import enqueue_branch_counter_updates, enqueue_job, enqueue_realtime_event
-from ...services.queue_service import business_today, create_ticket, enqueue_message, public_ticket_url, queue_metrics, update_service_average
+from ...services.queue_service import business_today, create_ticket, enqueue_message, expire_ticket_if_needed, public_ticket_url, queue_metrics, update_service_average
 from ...services.settings_service import get_settings_map, render_template
 from ...state_machine import transition, utcnow
 
@@ -53,14 +53,16 @@ async def ensure_no_other_active(db: AsyncSession, ticket: Ticket) -> None:
     if not ticket.counter_id:
         return
     result = await db.execute(
-        select(Ticket.id).where(
+        select(Ticket).where(
             Ticket.branch_id == ticket.branch_id,
             Ticket.counter_id == ticket.counter_id,
             Ticket.status.in_([TicketStatus.CALLED, TicketStatus.SERVING]),
             Ticket.id != ticket.id,
         )
     )
-    if result.scalar_one_or_none():
+    for other in result.scalars():
+        if await expire_ticket_if_needed(db, other):
+            continue
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Loket masih memiliki tiket aktif")
 
 

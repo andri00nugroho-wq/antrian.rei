@@ -17,19 +17,9 @@ const portalMenus: Array<{
   {
     href: "/kiosk",
     title: "Kiosk Antrian Mandiri",
-    description: "Pindai QR atau cetak nomor tiket mandiri setibanya di gerai Raja Emas Indonesia tanpa antri manual.",
+    description: "Masukkan nomor HP & nama, pilih transaksi, lalu cetak nomor tiket dan dapatkan link live tracking via WhatsApp.",
     cta: "Buka Kiosk Cabang",
-    icon: "qrcode",
-    iconTone: "bg-purple-50 text-[#7C3AED] border border-purple-100 group-hover:bg-[#7C3AED] group-hover:text-white",
-    tag: "Untuk Pengunjung",
-    spanClass: "lg:col-span-2",
-  },
-  {
-    href: "/booking",
-    title: "Booking Jadwal Online",
-    description: "Reservasi hari & jam kunjungan dari rumah. Datang langsung tepat waktu dengan jalur prioritas terjadwal.",
-    cta: "Reservasi Kunjungan",
-    icon: "calendarCheck",
+    icon: "ticket",
     iconTone: "bg-purple-50 text-[#7C3AED] border border-purple-100 group-hover:bg-[#7C3AED] group-hover:text-white",
     tag: "Untuk Pengunjung",
     spanClass: "lg:col-span-2",
@@ -115,7 +105,7 @@ export default function HomePage() {
               </h1>
 
               <p className="max-w-2xl text-base font-normal leading-relaxed text-purple-100/80 sm:text-lg">
-                Ambil nomor antrian dari kiosk atau booking jadwal dari rumah. Pantau giliran langsung secara real-time di smartphone Anda dan segera menuju loket saat nomor dipanggil.
+                Masukkan nomor HP &amp; nama di kiosk cabang, pilih transaksi, dan cetak nomor tiket. Link live tracking antrian otomatis dikirim ke WhatsApp Anda.
               </p>
 
               <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -123,15 +113,8 @@ export default function HomePage() {
                   href="/kiosk"
                   className="inline-flex items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-[#E5A93C] via-amber-400 to-amber-500 px-7 py-4 text-sm font-bold text-[#190F2E] shadow-[0_10px_25px_-5px_rgba(229,169,60,0.35)] transition-all duration-200 hover:-translate-y-0.5 hover:from-amber-400 hover:to-[#E5A93C]"
                 >
-                  <Icon name="qrcode" />
+                  <Icon name="ticket" />
                   Ambil Antrian Sekarang
-                </Link>
-                <Link
-                  href="/booking"
-                  className="inline-flex items-center justify-center gap-2.5 rounded-xl border border-purple-500/40 bg-purple-950/70 px-6 py-4 text-sm font-semibold text-white transition-all duration-200 hover:border-purple-300 hover:bg-purple-900/80"
-                >
-                  <Icon name="calendarCheck" className="text-[#E5A93C]" />
-                  Booking Layanan
                 </Link>
               </div>
 

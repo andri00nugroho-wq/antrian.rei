@@ -9,8 +9,7 @@ import { cx } from "./ui";
 
 const navigation: Array<{ href: string; label: string; icon: IconName }> = [
   { href: "/", label: "Beranda", icon: "building" },
-  { href: "/kiosk", label: "Kiosk Cabang", icon: "qrcode" },
-  { href: "/booking", label: "Booking Online", icon: "calendarCheck" },
+  { href: "/kiosk", label: "Kiosk Cabang", icon: "ticket" },
   { href: "/loket", label: "Loket Layanan", icon: "desktop" },
   { href: "/tv", label: "Layar TV Display", icon: "chart" },
 ];
@@ -76,7 +75,7 @@ export function PublicFooter({ bookingMode = false }: { bookingMode?: boolean })
         {bookingMode ? null : (
           <div className="flex flex-wrap items-center gap-5">
             <span className="inline-flex items-center gap-1.5 font-extrabold text-emerald-700"><span className="h-2 w-2 rounded-full bg-emerald-500" />Sistem Antrian Berjalan Normal</span>
-            <Link href="/booking" className="hover:text-brand">Booking Online</Link>
+            <Link href="/kiosk" className="hover:text-brand">Kiosk Antrian</Link>
             <Link href="/admin" className="hover:text-brand">Portal Cabang</Link>
           </div>
         )}

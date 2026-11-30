@@ -1,6 +1,6 @@
 import secrets
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
@@ -22,7 +22,7 @@ from ..models import (
     User,
     WaMessage,
 )
-from ..state_machine import utcnow
+from ..state_machine import ensure_aware, transition, utcnow
 from .activity_service import record_ticket_activity
 from .gold_price_service import get_gold_prices
 from .jobs import enqueue_job
@@ -35,6 +35,36 @@ def business_now() -> datetime:
 
 def business_today() -> date:
     return business_now().date()
+
+
+TICKET_EXPIRE_MINUTES_AFTER_THIRD_CALL = 15
+
+
+def is_ticket_expired(ticket: Ticket, now: datetime | None = None) -> bool:
+    if ticket.transaction_outcome == "expired":
+        return True
+    if ticket.status == TicketStatus.CALLED and ticket.call_count >= 3 and ticket.called_at is not None:
+        current_now = now or utcnow()
+        return ensure_aware(ticket.called_at) + timedelta(minutes=TICKET_EXPIRE_MINUTES_AFTER_THIRD_CALL) <= current_now
+    return False
+
+
+async def expire_ticket_if_needed(db: AsyncSession, ticket: Ticket, now: datetime | None = None) -> bool:
+    current_now = now or utcnow()
+    if ticket.status == TicketStatus.CALLED and ticket.call_count >= 3 and ticket.called_at is not None:
+        if ensure_aware(ticket.called_at) + timedelta(minutes=TICKET_EXPIRE_MINUTES_AFTER_THIRD_CALL) <= current_now:
+            transition(ticket, TicketStatus.CANCELLED, at=current_now)
+            ticket.transaction_outcome = "expired"
+            await record_ticket_activity(
+                db,
+                ticket,
+                actor=None,
+                actor_name="Sistem",
+                action="ticket.expired",
+                summary=f"Tiket {ticket.ticket_code} kedaluwarsa (15 menit setelah panggilan ke-3)",
+            )
+            return True
+    return False
 
 
 async def get_active_service(db: AsyncSession, service_id: uuid.UUID, *, branch_id: uuid.UUID | None = None) -> Service:

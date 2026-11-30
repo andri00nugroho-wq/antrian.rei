@@ -6,13 +6,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...config import get_settings
 from ...database import get_db
 from ...models import QrToken, Ticket
 from ...schemas import KioskTicketCreate, KioskTicketReceipt, QrRead
+from ...services.apico_id import ApiCoIdError, normalize_phone
 from ...services.branch_service import get_branch, resolve_branch_wa_config
 from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event
-from ...services.queue_service import create_ticket
-from ...services.settings_service import get_setting
+from ...services.queue_service import create_ticket, enqueue_message, queue_metrics
+from ...services.settings_service import get_setting, get_settings_map, render_template
 from ...state_machine import utcnow
 
 router = APIRouter(prefix="/kiosk", tags=["Kiosk"])
@@ -105,7 +107,47 @@ async def create_kiosk_ticket(
     db: AsyncSession = Depends(get_db),
 ):
     branch_data = await get_branch(db, branch, active_only=True)
-    ticket = await create_ticket(db, payload.service_id, source="kiosk", branch_id=branch_data.id, customer_name=payload.customer_name, phone=payload.phone)
+    wa_phone: str | None = None
+    if payload.phone:
+        try:
+            wa_phone = normalize_phone(payload.phone)
+        except ApiCoIdError:
+            wa_phone = None
+
+    ticket = await create_ticket(
+        db,
+        payload.service_id,
+        source="kiosk",
+        branch_id=branch_data.id,
+        customer_name=payload.customer_name,
+        phone=wa_phone or payload.phone,
+    )
+    if wa_phone:
+        wa_config = await resolve_branch_wa_config(db, branch_data)
+        if wa_config:
+            settings = await get_settings_map(db, branch_id=branch_data.id)
+            position, estimate, _ = await queue_metrics(db, ticket)
+            tracking_link = f"{get_settings().public_base_url.rstrip('/')}/antrian/{ticket.token}"
+            wa_text = render_template(
+                settings["wa_templates"]["ticket"],
+                {
+                    "kode": ticket.ticket_code,
+                    "layanan": ticket.service.name,
+                    "posisi": position,
+                    "estimasi": estimate,
+                    "link": tracking_link,
+                    "nama": ticket.customer_name or wa_phone,
+                },
+            )
+            await enqueue_message(
+                db,
+                branch_id=branch_data.id,
+                phone=wa_phone,
+                text=wa_text,
+                kind="ticket",
+                ticket_id=ticket.id,
+                unique_key=f"kiosk-ticket:{ticket.id}",
+            )
     await enqueue_realtime_event(
         db,
         f"queue.{branch_data.code}.{ticket.service.code}",

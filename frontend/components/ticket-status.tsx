@@ -110,7 +110,20 @@ export default function TicketStatus({ token }: { token: string }) {
         <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
           <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center"><ButtonLink href="/" variant="ghost" size="sm" icon="arrowLeft">Kembali ke beranda</ButtonLink><div className="flex flex-wrap items-center gap-2"><ConnectionBadge status={socketStatus} /><Button variant="outline" size="sm" icon="print" onClick={() => window.print()}>Cetak tiket</Button><Button variant="outline" size="sm" icon={copied ? "check" : "link"} onClick={() => void copyLink()}>{copied ? "Tautan disalin" : "Salin tautan"}</Button></div></div>
 
-          {loading ? <Card><LoadingState label="Mencari tiket Anda..." /></Card> : error ? <Card className="p-6"><ErrorState error={error} onRetry={() => void loadTicket()} /></Card> : !ticket ? <Card><EmptyState icon="ticket" title="Tiket tidak ditemukan" description="Periksa kembali tautan yang Anda buka atau ambil tiket baru melalui kiosk." action={<ButtonLink href="/kiosk" icon="qrcode">Buka kiosk</ButtonLink>} /></Card> : (
+          {loading ? <Card><LoadingState label="Mencari tiket Anda..." /></Card> : error ? (
+            errorMessage(error).toLowerCase().includes("kedaluwarsa") ? (
+              <Card>
+                <EmptyState
+                  icon="clock"
+                  title="Tiket Sudah Kedaluwarsa"
+                  description={errorMessage(error)}
+                  action={<ButtonLink href="/kiosk" icon="ticket">Ambil Nomor Baru</ButtonLink>}
+                />
+              </Card>
+            ) : (
+              <Card className="p-6"><ErrorState error={error} onRetry={() => void loadTicket()} /></Card>
+            )
+          ) : !ticket ? <Card><EmptyState icon="ticket" title="Tiket tidak ditemukan" description="Periksa kembali tautan yang Anda buka atau ambil tiket baru melalui kiosk." action={<ButtonLink href="/kiosk" icon="ticket">Buka kiosk</ButtonLink>} /></Card> : (
             <>
               <div className="print-ticket hidden rounded-2xl border border-ink bg-white p-8 text-center text-ink">
                 <div className="flex items-center justify-center gap-3 border-b border-dashed border-line pb-5"><BrandMark className="h-11 w-11 rounded-xl" /><div className="text-left"><p className="text-xl font-black">Raja Emas Indonesia</p><p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-muted">Tiket antrian</p></div></div>

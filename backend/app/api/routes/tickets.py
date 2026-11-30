@@ -8,7 +8,7 @@ from ...schemas import ActionResponse, BackupTicketCreate, SurveyCreate, TicketD
 from ...security import get_counter_user
 from ...services.activity_service import record_ticket_activity
 from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event
-from ...services.queue_service import create_ticket, get_ticket_by_token, queue_metrics
+from ...services.queue_service import create_ticket, expire_ticket_if_needed, get_ticket_by_token, is_ticket_expired, queue_metrics
 from ...state_machine import transition, utcnow
 from .counters import finish, recall, skip, start
 
@@ -22,6 +22,13 @@ router.add_api_route("/{ticket_id}/finish", finish, methods=["POST"], response_m
 @router.get("/{token}", response_model=TicketDetail)
 async def ticket_status(token: str, db: AsyncSession = Depends(get_db)):
     ticket = await get_ticket_by_token(db, token)
+    if await expire_ticket_if_needed(db, ticket):
+        await db.commit()
+    if is_ticket_expired(ticket):
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail="Tiket Anda sudah kedaluwarsa (melebihi batas 15 menit setelah panggilan ke-3). Silakan ambil nomor antrian baru dari awal.",
+        )
     position, estimate, waiting = await queue_metrics(db, ticket)
     detail = TicketDetail.model_validate(ticket)
     detail.position = position
