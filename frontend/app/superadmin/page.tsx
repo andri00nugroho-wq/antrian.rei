@@ -26,7 +26,7 @@ import {
   cx,
 } from "@/components/ui";
 import { api, clearAccessToken, getAccessToken, mediaUrl, setStoredUser } from "@/lib/api";
-import { errorMessage, formatDate, formatDateTime, formatTime } from "@/lib/format";
+import { errorMessage, formatBranchDisplayName, formatDate, formatDateTime, formatTime } from "@/lib/format";
 import type {
   ActivityLog,
   Branch,
@@ -484,7 +484,7 @@ function GlobalTicketsSection() {
             <Field label="Cabang" htmlFor="global-ticket-branch">
               <Select id="global-ticket-branch" value={branchFilter} onChange={(event) => { setBranchFilter(event.target.value); setOffset(0); }} disabled={branches.loading} aria-busy={branches.loading}>
                 <option value="">Semua cabang</option>
-                {branches.data?.items.map((branch) => <option key={branch.id} value={String(branch.id)}>{branch.name} ({branch.code})</option>)}
+                {branches.data?.items.map((branch) => <option key={branch.id} value={String(branch.id)}>{formatBranchDisplayName(branch.name)} ({branch.code})</option>)}
               </Select>
             </Field>
             <Field label="Tanggal" htmlFor="global-ticket-date">
@@ -524,7 +524,7 @@ function GlobalTicketsSection() {
                 {tickets.data.items.map((ticket) => (
                   <tr key={ticket.id} onClick={() => setSelectedTicket(ticket)} className="cursor-pointer hover:bg-slate-50/70">
                     <td className={TABLE_CELL}><p className="font-mono font-black text-brand">{ticket.ticket_code}</p><p className="text-[11px] text-muted">{formatDate(ticket.ticket_date)}</p></td>
-                    <td className={TABLE_CELL}><p className="font-bold">{ticket.branch.name}</p><p className="text-[11px] text-muted">{ticket.branch.code}</p></td>
+                    <td className={TABLE_CELL}><p className="font-bold">{formatBranchDisplayName(ticket.branch.name)}</p><p className="text-[11px] text-muted">{ticket.branch.code}</p></td>
                     <td className={TABLE_CELL}>{ticket.service.name}</td>
                     <td className={TABLE_CELL}><p className="font-bold">{ticket.customer_name || "-"}</p><p className="font-mono text-[11px] text-muted">{ticket.phone || "-"}</p></td>
                     <td className={TABLE_CELL}><TicketBadge status={ticket.status} /></td>
@@ -592,7 +592,7 @@ function ActivitySection() {
             <Field label="Cabang" htmlFor="global-activity-branch">
               <Select id="global-activity-branch" value={branchFilter} onChange={(event) => { setBranchFilter(event.target.value); setOffset(0); }} disabled={branches.loading}>
                 <option value="">Semua cabang</option>
-                {branches.data?.items.map((branch) => <option key={branch.id} value={String(branch.id)}>{branch.name} ({branch.code})</option>)}
+                {branches.data?.items.map((branch) => <option key={branch.id} value={String(branch.id)}>{formatBranchDisplayName(branch.name)} ({branch.code})</option>)}
               </Select>
             </Field>
             <Field label="Tanggal" htmlFor="global-activity-date">
@@ -664,7 +664,7 @@ function OverviewSection({ onNavigate }: { onNavigate: (section: SuperadminSecti
                 <tbody className="divide-y divide-line">
                   {branches.data.items.map((branch) => (
                     <tr key={branch.id} className="hover:bg-slate-50/70">
-                      <td className={TABLE_CELL}><p className="font-extrabold">{branch.name}</p><p className="mt-0.5 text-[11px] font-bold text-muted">{branch.code}</p></td>
+                      <td className={TABLE_CELL}><p className="font-extrabold">{formatBranchDisplayName(branch.name)}</p><p className="mt-0.5 text-[11px] font-bold text-muted">{branch.code}</p></td>
                       <td className={TABLE_CELL}><ActiveBadge active={branch.active} /></td>
                       <td className={TABLE_CELL}><p className="text-xs font-bold">{RegionLabel(branch.gold_karat_region, GOLD_REGIONS)}</p><p className="mt-1 text-[11px] text-muted">Beli: {RegionLabel(branch.gold_buyback_region, BUYBACK_REGIONS)}</p></td>
                       <td className={TABLE_CELL}><ButtonLink href={`/tv?branch=${encodeURIComponent(branch.code)}`} target="_blank" variant="outline" size="sm" icon="desktop">Buka</ButtonLink></td>
@@ -714,7 +714,7 @@ function SuperadminGoldPricesSection() {
               <option value="">Semua Wilayah (Umum)</option>
               {(branches.data?.items ?? []).map((branch) => (
                 <option key={branch.id} value={branch.code}>
-                  {branch.name} ({branch.code})
+                  {formatBranchDisplayName(branch.name)} ({branch.code})
                 </option>
               ))}
             </Select>
@@ -788,7 +788,7 @@ function BranchesSection() {
               <tbody className="divide-y divide-line">
                 {filtered.map((branch) => (
                   <tr key={branch.id} className="hover:bg-slate-50/70">
-                    <td className={TABLE_CELL}><div className="flex items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand"><Icon name="building" size="lg" /></span><div><p className="font-extrabold">{branch.name}</p><p className="mt-0.5 text-[11px] font-bold text-muted">{branch.code}</p></div></div></td>
+                    <td className={TABLE_CELL}><div className="flex items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand"><Icon name="building" size="lg" /></span><div><p className="font-extrabold">{formatBranchDisplayName(branch.name)}</p><p className="mt-0.5 text-[11px] font-bold text-muted">{branch.code}</p></div></div></td>
                     <td className={TABLE_CELL}><ActiveBadge active={branch.active} /></td>
                     <td className={TABLE_CELL}><p className="text-xs font-bold">{RegionLabel(branch.gold_karat_region, GOLD_REGIONS)}</p></td>
                     <td className={TABLE_CELL}><p className="text-xs font-bold">{RegionLabel(branch.gold_buyback_region, BUYBACK_REGIONS)}</p></td>
@@ -995,7 +995,7 @@ function UsersSection({ currentUserId }: { currentUserId: Id | null }) {
       {users.error ? <ErrorState error={users.error} onRetry={() => void users.reload()} /> : null}
       <Card className="overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="w-full sm:max-w-xs"><Field label="Filter cabang" htmlFor="user-branch-filter"><Select id="user-branch-filter" value={branchFilter} onChange={(event) => setBranchFilter(event.target.value)}><option value="all">Semua cabang & SUPERADMIN</option>{branches.data?.items.map((branch) => <option key={branch.id} value={String(branch.id)}>{branch.name}</option>)}</Select></Field></div>
+          <div className="w-full sm:max-w-xs"><Field label="Filter cabang" htmlFor="user-branch-filter"><Select id="user-branch-filter" value={branchFilter} onChange={(event) => setBranchFilter(event.target.value)}><option value="all">Semua cabang & SUPERADMIN</option>{branches.data?.items.map((branch) => <option key={branch.id} value={String(branch.id)}>{formatBranchDisplayName(branch.name)}</option>)}</Select></Field></div>
           <p className="text-xs font-bold text-muted">{users.data?.length ?? 0} pengguna</p>
         </div>
         {users.loading ? <LoadingState label="Memuat pengguna..." /> : users.data?.length ? (
@@ -1007,7 +1007,7 @@ function UsersSection({ currentUserId }: { currentUserId: Id | null }) {
                   <tr key={user.id} className="hover:bg-slate-50/70">
                     <td className={TABLE_CELL}><div className="flex items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-navy"><Icon name={user.role === "superadmin" ? "userShield" : "user"} size="lg" /></span><div><p className="font-extrabold">{user.name}</p><p className="mt-0.5 text-[11px] text-muted">{user.email}</p></div></div></td>
                     <td className={TABLE_CELL}><RoleBadge role={user.role} /></td>
-                    <td className={TABLE_CELL}>{user.branch ? <><p className="text-xs font-bold">{user.branch.name}</p><p className="mt-0.5 text-[11px] text-muted">{user.branch.code}</p></> : <span className="text-xs font-semibold text-muted">Akses seluruh cabang</span>}</td>
+                    <td className={TABLE_CELL}>{user.branch ? <><p className="text-xs font-bold">{formatBranchDisplayName(user.branch.name)}</p><p className="mt-0.5 text-[11px] text-muted">{user.branch.code}</p></> : <span className="text-xs font-semibold text-muted">Akses seluruh cabang</span>}</td>
                     <td className={TABLE_CELL}><ActiveBadge active={user.active} /></td>
                     <td className={TABLE_CELL}><div className="flex gap-2"><Button variant="outline" size="sm" icon="edit" onClick={() => openEdit(user)}>Ubah</Button><Button variant="ghost" size="sm" icon="trash" onClick={() => setDeleting(user)} className="text-red-600 hover:bg-red-50">Hapus</Button></div></td>
                   </tr>
@@ -1091,7 +1091,7 @@ function UserFormModal({ user, branches, currentUserId, onClose, onSaved }: { us
         <Field label={user ? "Kata sandi baru" : "Kata sandi"} htmlFor="managed-user-password" required={!user} hint={user ? "Kosongkan jika tidak ingin mengganti kata sandi." : "Minimal 10 karakter."}><Input id="managed-user-password" type="password" value={draft.password} onChange={(event) => setDraft({ ...draft, password: event.target.value })} placeholder={user ? "Biarkan kosong untuk mempertahankan" : "Minimal 10 karakter"} autoComplete="new-password" maxLength={200} required={!user} /></Field>
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label="Peran" htmlFor="managed-user-role" required><Select id="managed-user-role" value={draft.role} onChange={(event) => updateRole(event.target.value as ManagedUserInput["role"])}><option value="superadmin">SUPERADMIN</option><option value="admin">Admin cabang</option><option value="staff">Staff</option></Select></Field>
-          {draft.role !== "superadmin" ? <Field label="Cabang" htmlFor="managed-user-branch" required><Select id="managed-user-branch" value={draft.branch_id ? String(draft.branch_id) : ""} onChange={(event) => setDraft({ ...draft, branch_id: event.target.value || null, counter_id: null })} required><option value="">Pilih cabang</option>{branches.map((branch) => <option key={branch.id} value={String(branch.id)}>{branch.name} ({branch.code})</option>)}</Select></Field> : <div className="flex items-end"><Alert tone="warning" className="w-full">SUPERADMIN memiliki akses pusat dan tidak terikat cabang.</Alert></div>}
+          {draft.role !== "superadmin" ? <Field label="Cabang" htmlFor="managed-user-branch" required><Select id="managed-user-branch" value={draft.branch_id ? String(draft.branch_id) : ""} onChange={(event) => setDraft({ ...draft, branch_id: event.target.value || null, counter_id: null })} required><option value="">Pilih cabang</option>{branches.map((branch) => <option key={branch.id} value={String(branch.id)}>{formatBranchDisplayName(branch.name)} ({branch.code})</option>)}</Select></Field> : <div className="flex items-end"><Alert tone="warning" className="w-full">SUPERADMIN memiliki akses pusat dan tidak terikat cabang.</Alert></div>}
         </div>
         {draft.role === "staff" ? <Alert tone="info">Penugasan loket dapat diatur oleh admin cabang setelah akun staff dibuat.</Alert> : null}
         <label className="flex items-start gap-3 rounded-xl border border-line bg-slate-50/70 p-4"><input type="checkbox" checked={draft.active} onChange={(event) => setDraft({ ...draft, active: event.target.checked })} className="mt-0.5 h-4 w-4 rounded border-line text-brand focus:ring-brand" /><span><span className="text-sm font-extrabold text-ink">Akun aktif</span><span className="mt-0.5 block text-xs text-muted">Akun nonaktif tidak dapat masuk ke sistem.</span></span></label>
@@ -1411,7 +1411,7 @@ function SuperadminServiceModal({
                         onChange={() => toggleBranch(id)}
                         className="h-4 w-4 rounded border-line text-brand focus:ring-brand"
                       />
-                      <span className="font-bold text-ink">{branch.name}</span>
+                      <span className="font-bold text-ink">{formatBranchDisplayName(branch.name)}</span>
                       <span className="ml-auto text-xs font-bold text-muted">{branch.code}</span>
                     </label>
                   );
@@ -1937,7 +1937,7 @@ function CustomerApiSection() {
                     <p className="font-mono text-xs text-muted">{item.phone || "-"}</p>
                   </td>
                   <td className={TABLE_CELL}>
-                    <p className="font-bold text-ink">{item.branch_name}</p>
+                    <p className="font-bold text-ink">{formatBranchDisplayName(item.branch_name)}</p>
                     <p className="text-xs text-muted">{item.branch_code}</p>
                   </td>
                   <td className={TABLE_CELL}>
@@ -2220,7 +2220,7 @@ function WaTemplatesEditorCard({ branches }: { branches: Array<{ branch_id: Id; 
               <option value="global">Global (Default Semua Cabang)</option>
               {branches.map((branch) => (
                 <option key={branch.branch_id} value={String(branch.branch_id)}>
-                  {branch.branch_name} ({branch.branch_code})
+                  {formatBranchDisplayName(branch.branch_name)} ({branch.branch_code})
                 </option>
               ))}
             </Select>
@@ -2465,7 +2465,7 @@ function TvVideoEditorCard({ branches }: { branches: Array<{ branch_id: Id; bran
               <option value="global">Global (Default Semua Cabang)</option>
               {branches.map((branch) => (
                 <option key={branch.branch_id} value={String(branch.branch_id)}>
-                  {branch.branch_name} ({branch.branch_code})
+                  {formatBranchDisplayName(branch.branch_name)} ({branch.branch_code})
                 </option>
               ))}
             </Select>
@@ -2745,7 +2745,7 @@ function QueueAutomationEditorCard({ branches }: { branches: Array<{ branch_id: 
               <option value="global">Global (Default Semua Cabang)</option>
               {branches.map((branch) => (
                 <option key={branch.branch_id} value={String(branch.branch_id)}>
-                  {branch.branch_name} ({branch.branch_code})
+                  {formatBranchDisplayName(branch.branch_name)} ({branch.branch_code})
                 </option>
               ))}
             </Select>
@@ -2971,7 +2971,7 @@ function SuperadminSettingsSection() {
                   {data.branches.map((b) => (
                     <tr key={b.branch_id} className="hover:bg-slate-50/70">
                       <td className="px-4 py-3.5">
-                        <p className="font-extrabold text-ink">{b.branch_name}</p>
+                        <p className="font-extrabold text-ink">{formatBranchDisplayName(b.branch_name)}</p>
                         <p className="font-mono text-xs text-muted">{b.branch_code}</p>
                       </td>
                       <td className="px-4 py-3.5 font-mono font-black text-brand">{b.wa_tickets}</td>
