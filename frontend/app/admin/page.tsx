@@ -8,7 +8,6 @@ import { Icon, type IconName } from "@/components/icon";
 import {
   Alert,
   Badge,
-  BookingBadge,
   Button,
   ButtonLink,
   Card,
@@ -32,8 +31,6 @@ import type {
   AdminDashboard,
   AdminStaff,
   AdminTicketList,
-  Booking,
-  BookingStatus,
   BranchIdentity,
   Counter,
   GoldPriceData,
@@ -45,7 +42,7 @@ import type {
   User,
 } from "@/lib/types";
 
-type AdminSection = "ringkasan" | "harga" | "tiket" | "pelanggan" | "booking" | "layanan" | "loket" | "staf" | "pengaturan";
+type AdminSection = "ringkasan" | "harga" | "tiket" | "pelanggan" | "layanan" | "loket" | "staf" | "pengaturan";
 type Notice = { tone: "success" | "danger"; message: string };
 type StaffRole = "admin" | "staff";
 
@@ -54,7 +51,6 @@ const NAVIGATION: Array<{ id: AdminSection; label: string; icon: IconName }> = [
   { id: "harga", label: "Harga Emas", icon: "goldBar" },
   { id: "tiket", label: "Tiket", icon: "ticket" },
   { id: "pelanggan", label: "Pelanggan", icon: "users" },
-  { id: "booking", label: "Booking", icon: "calendarCheck" },
   { id: "layanan", label: "Layanan", icon: "route" },
   { id: "loket", label: "Loket", icon: "desktop" },
   { id: "staf", label: "Staf", icon: "users" },
@@ -69,8 +65,6 @@ const TICKET_STATUSES: Array<{ value: TicketStatus; label: string }> = [
   { value: "skipped", label: "Dilewati" },
   { value: "cancelled", label: "Dibatalkan" },
 ];
-
-const BOOKING_STATUSES: BookingStatus[] = ["scheduled", "confirmed", "cancelled", "completed"];
 
 const TABLE_HEAD = "px-4 py-3 text-left text-[10px] font-extrabold uppercase tracking-[0.12em] text-muted";
 const TABLE_CELL = "px-4 py-4 align-middle text-sm text-ink";
@@ -476,7 +470,6 @@ function AdminShell({ session, onLogout }: { session: User; onLogout: () => void
           {section === "harga" ? <GoldPricesSection /> : null}
           {section === "tiket" ? <TicketsSection /> : null}
           {section === "pelanggan" ? <CustomersSection branch={session.branch} /> : null}
-          {section === "booking" ? <BookingsSection /> : null}
           {section === "layanan" ? <ServicesSection /> : null}
           {section === "loket" ? <CountersSection currentUser={session} /> : null}
           {section === "staf" ? <StaffSection currentUser={session} /> : null}
@@ -888,318 +881,6 @@ function XrfModal({ ticket, onClose, onSaved }: { ticket: Ticket; onClose: () =>
         </Field>
       </form>
     </Modal>
-  );
-}
-
-function bookingCanConvert(booking: Booking): boolean {
-  return !booking.ticket_id && (booking.status === "scheduled" || booking.status === "confirmed") && booking.booking_date === businessDateInputValue();
-}
-
-function bookingBlockReason(booking: Booking): string | null {
-  if (booking.status === "cancelled" || booking.status === "completed") return "Booking berstatus final tidak dapat dikonversi.";
-  if (booking.ticket_id) return "Booking sudah dikonversi menjadi tiket.";
-  if (booking.booking_date !== businessDateInputValue()) return "Booking hanya dapat dikonversi pada tanggal booking.";
-  return null;
-}
-
-function parseScannedBookingQuery(raw: string): { idOrPrefix: string; phone?: string } {
-  const trimmed = raw.trim();
-  if (trimmed.startsWith("REI-BOOKING|")) {
-    const parts = trimmed.split("|");
-    return { idOrPrefix: (parts[1] ?? "").trim(), phone: parts[4]?.trim() };
-  }
-  return { idOrPrefix: trimmed.replace(/^#/, "").trim() };
-}
-
-function BookingsSection() {
-  const [date, setDate] = useState("");
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"" | BookingStatus>("");
-  const [actionId, setActionId] = useState<Id | null>(null);
-  const [notice, setNotice] = useState<Notice | null>(null);
-  const [scanInput, setScanInput] = useState("");
-  const [scanLoading, setScanLoading] = useState(false);
-  const [scanResult, setScanResult] = useState<{ found: boolean; booking?: Booking; message: string } | null>(null);
-  const [cameraOpen, setCameraOpen] = useState(false);
-  const [cameraError, setCameraError] = useState<string | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const resource = useRemoteData<Booking[]>(() => api.adminBookings(date), [date]);
-  const bookings = resource.data;
-
-  const verifyScannedValue = useCallback(async (raw: string) => {
-    const trimmed = raw.trim();
-    if (!trimmed) return;
-    setScanLoading(true);
-    setScanResult(null);
-    try {
-      const { idOrPrefix, phone } = parseScannedBookingQuery(trimmed);
-      const needle = idOrPrefix.toLowerCase();
-      let pool = bookings ?? [];
-      let match = pool.find(
-        (b) =>
-          String(b.id).toLowerCase() === needle ||
-          String(b.id).toLowerCase().startsWith(needle) ||
-          (phone && b.phone === phone && String(b.id).toLowerCase().startsWith(needle)),
-      );
-      if (!match) {
-        pool = await api.adminBookings("");
-        match = pool.find(
-          (b) =>
-            String(b.id).toLowerCase() === needle ||
-            String(b.id).toLowerCase().startsWith(needle),
-        );
-      }
-      if (!match) {
-        setScanResult({ found: false, message: `Kode booking "${idOrPrefix}" tidak ditemukan di sistem.` });
-      } else if (match.ticket_id) {
-        setScanResult({ found: true, booking: match, message: "Booking ini sudah pernah digunakan dan dikonversi menjadi tiket." });
-      } else if (match.status === "cancelled" || match.status === "completed") {
-        setScanResult({ found: true, booking: match, message: `Booking berstatus "${match.status}" dan tidak dapat digunakan.` });
-      } else if (match.booking_date !== businessDateInputValue()) {
-        setScanResult({ found: true, booking: match, message: `Jadwal booking adalah ${formatDate(match.booking_date)}, bukan hari ini.` });
-      } else {
-        setScanResult({ found: true, booking: match, message: "Booking valid untuk hari ini dan siap dikonversi menjadi tiket." });
-      }
-    } catch (failure) {
-      setScanResult({ found: false, message: errorMessage(failure) });
-    } finally {
-      setScanLoading(false);
-    }
-  }, [bookings]);
-
-  useEffect(() => {
-    if (!cameraOpen) return;
-    let active = true;
-    let stream: MediaStream | null = null;
-    let rafId = 0;
-
-    const start = async () => {
-      setCameraError(null);
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setCameraError("Browser tidak mendukung akses kamera. Gunakan scanner USB atau ketik kode booking.");
-        return;
-      }
-      const Detector = (window as unknown as { BarcodeDetector?: new (opts: { formats: string[] }) => { detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>> } }).BarcodeDetector;
-      if (!Detector) {
-        setCameraError("Browser ini belum mendukung pembaca QR kamera otomatis. Gunakan scanner USB atau masukkan kode booking.");
-        return;
-      }
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-        if (!active || !videoRef.current) return;
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-        const detector = new Detector({ formats: ["qr_code"] });
-        const tick = async () => {
-          if (!active || !videoRef.current) return;
-          try {
-            const codes = await detector.detect(videoRef.current);
-            const value = codes.find((c) => c.rawValue)?.rawValue;
-            if (value) {
-              setScanInput(value);
-              setCameraOpen(false);
-              void verifyScannedValue(value);
-              return;
-            }
-          } catch {
-            // ignore transient frame errors
-          }
-          rafId = window.requestAnimationFrame(() => void tick());
-        };
-        rafId = window.requestAnimationFrame(() => void tick());
-      } catch {
-        setCameraError("Izin kamera ditolak atau kamera tidak tersedia.");
-      }
-    };
-
-    void start();
-    return () => {
-      active = false;
-      if (rafId) window.cancelAnimationFrame(rafId);
-      if (stream) stream.getTracks().forEach((t) => t.stop());
-    };
-  }, [cameraOpen, verifyScannedValue]);
-  const filteredBookings = (bookings ?? []).filter((booking) => {
-    const term = search.trim().toLocaleLowerCase("id-ID");
-    const matchesSearch = !term || booking.customer_name.toLocaleLowerCase("id-ID").includes(term) || booking.phone.includes(term) || booking.service.name.toLocaleLowerCase("id-ID").includes(term);
-    return matchesSearch && (!statusFilter || booking.status === statusFilter);
-  });
-  const scheduledCount = (bookings ?? []).filter((booking) => booking.status === "scheduled").length;
-  const confirmedCount = (bookings ?? []).filter((booking) => booking.status === "confirmed").length;
-  const ticketCount = (bookings ?? []).filter((booking) => Boolean(booking.ticket_id)).length;
-
-  const updateStatus = async (booking: Booking, status: BookingStatus) => {
-    if (status === booking.status || booking.status === "cancelled" || booking.status === "completed") return;
-    if (status === "completed" && !booking.ticket_id) {
-      setNotice({ tone: "danger", message: "Booking belum memiliki tiket sehingga tidak dapat diselesaikan." });
-      return;
-    }
-    setActionId(booking.id);
-    setNotice(null);
-    try {
-      await api.updateBookingStatus(booking.id, status);
-      setNotice({ tone: "success", message: `Status booking ${booking.customer_name} berhasil diperbarui.` });
-      await resource.reload(true);
-    } catch (failure) {
-      setNotice({ tone: "danger", message: errorMessage(failure) });
-    } finally {
-      setActionId(null);
-    }
-  };
-
-  const convert = async (booking: Booking) => {
-    if (!bookingCanConvert(booking)) {
-      setNotice({ tone: "danger", message: bookingBlockReason(booking) ?? "Booking tidak dapat dikonversi." });
-      return;
-    }
-    setActionId(booking.id);
-    setNotice(null);
-    try {
-      const updated = await api.convertBooking(booking.id);
-      setNotice({ tone: "success", message: `Booking ${updated.customer_name} berhasil dikonversi menjadi tiket.` });
-      setScanResult((prev) => (prev?.booking?.id === updated.id ? { found: true, booking: updated, message: "Booking berhasil dikonversi menjadi tiket antrian." } : prev));
-      await resource.reload(true);
-    } catch (failure) {
-      setNotice({ tone: "danger", message: errorMessage(failure) });
-    } finally {
-      setActionId(null);
-    }
-  };
-
-  return (
-    <div>
-      <PageHeader eyebrow="Jadwal pelanggan" title="Booking" description="Konfirmasi jadwal, ubah status, dan konversikan booking menjadi tiket pada hari pelayanan." actions={<RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} />} />
-      {notice ? <NoticeAlert notice={notice} onDismiss={() => setNotice(null)} /> : null}
-      <Card className="mb-5 border-purple-200/80 bg-gradient-to-r from-[#F5F3FF]/80 to-white p-4 sm:p-5">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
-          <div className="flex-1">
-            <Field label="Scan QR / Kode Booking" htmlFor="booking-qr-scan">
-              <Input
-                id="booking-qr-scan"
-                value={scanInput}
-                onChange={(event) => setScanInput(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    void verifyScannedValue(scanInput);
-                  }
-                }}
-                placeholder="Scan QR atau masukkan kode booking..."
-              />
-            </Field>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="primary" icon="check" loading={scanLoading} onClick={() => void verifyScannedValue(scanInput)}>
-              Validasi Kode
-            </Button>
-            <Button type="button" variant="outline" icon="qrcode" onClick={() => setCameraOpen((v) => !v)}>
-              {cameraOpen ? "Tutup Kamera" : "Scan Kamera"}
-            </Button>
-          </div>
-        </div>
-        {cameraOpen ? (
-          <div className="mt-4 overflow-hidden rounded-2xl border border-purple-200 bg-black p-2">
-            {cameraError ? (
-              <p className="p-4 text-center text-xs font-semibold text-amber-200">{cameraError}</p>
-            ) : (
-              <video ref={videoRef} playsInline muted className="mx-auto max-h-64 w-full rounded-xl object-cover" />
-            )}
-          </div>
-        ) : null}
-        {scanResult ? (
-          <div className={cx("mt-4 rounded-2xl border p-4 text-xs", scanResult.booking && bookingCanConvert(scanResult.booking) ? "border-emerald-200 bg-emerald-50/70" : "border-amber-200 bg-amber-50/70")}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="font-black text-ink">{scanResult.message}</p>
-                {scanResult.booking ? (
-                  <p className="mt-1 text-slate-600">
-                    <span className="font-extrabold">{scanResult.booking.customer_name}</span> ({scanResult.booking.phone}) · {scanResult.booking.service.name} · {formatDate(scanResult.booking.booking_date)} {formatTime(scanResult.booking.booking_time)}
-                  </p>
-                ) : null}
-              </div>
-              {scanResult.booking && bookingCanConvert(scanResult.booking) ? (
-                <Button type="button" size="sm" icon="forward" loading={actionId !== null && sameId(actionId, scanResult.booking.id)} onClick={() => void convert(scanResult.booking!)}>
-                  Konversi ke Tiket
-                </Button>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-      </Card>
-      <Card className="mb-5 p-4 sm:p-5">
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[1.3fr_0.8fr_0.8fr_auto] xl:items-end">
-          <Field label="Cari booking" htmlFor="booking-search" hint="Nama pelanggan, nomor WhatsApp, atau layanan."><Input id="booking-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Contoh: Siti atau 0812…" /></Field>
-          <Field label="Tanggal booking" htmlFor="booking-date"><Input id="booking-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} /></Field>
-          <Field label="Status" htmlFor="booking-status-filter"><Select id="booking-status-filter" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "" | BookingStatus)}><option value="">Semua status</option><option value="scheduled">Terjadwal</option><option value="confirmed">Dikonfirmasi</option><option value="cancelled">Dibatalkan</option><option value="completed">Selesai</option></Select></Field>
-          <Button type="button" variant="outline" icon="xmark" onClick={() => { setSearch(""); setStatusFilter(""); setDate(""); }}>Reset filter</Button>
-        </div>
-        <p className="mt-3 text-xs font-semibold text-muted">Tanpa tanggal, daftar menampilkan maksimal 500 booking sesuai urutan tanggal dan jam.</p>
-      </Card>
-      <Card className="overflow-hidden">
-        {resource.loading ? <LoadingState label="Memuat booking..." /> : resource.error && !bookings ? <div className="p-6"><ErrorState error={resource.error} onRetry={() => void resource.reload()} /></div> : bookings ? (
-          <>
-            {resource.error ? <Alert tone="danger" className="m-5">Data terakhir masih ditampilkan. {errorMessage(resource.error)}</Alert> : null}
-            <div className="flex flex-col gap-4 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="font-black">Daftar booking</h2><p className="mt-0.5 text-xs text-muted">Menampilkan {filteredBookings.length} dari {bookings.length} booking</p></div><div className="flex flex-wrap gap-2"><Badge tone="gold">{scheduledCount} terjadwal</Badge><Badge tone="info">{confirmedCount} dikonfirmasi</Badge><Badge tone="success">{ticketCount} jadi tiket</Badge></div></div>
-            {filteredBookings.length ? (
-              <>
-                <div className="hidden overflow-x-auto lg:block">
-                  <table className="w-full min-w-[980px] border-collapse">
-                    <caption className="sr-only">Daftar booking pelanggan</caption>
-                    <thead className="bg-slate-50"><tr>{["Pelanggan", "Layanan", "Jadwal", "Status", "Tiket", "Ubah status", "Konversi"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr></thead>
-                    <tbody className="divide-y divide-line">
-                      {filteredBookings.map((booking) => {
-                        const final = booking.status === "cancelled" || booking.status === "completed";
-                        const busy = actionId !== null && sameId(actionId, booking.id);
-                        const blockReason = bookingBlockReason(booking);
-                        return (
-                          <tr key={booking.id} className="hover:bg-slate-50/70">
-                            <td className={TABLE_CELL}><p className="font-extrabold">{booking.customer_name}</p><p className="text-xs text-muted">{booking.phone}</p></td>
-                            <td className={TABLE_CELL}><p className="font-bold">{booking.service.name}</p><p className="text-xs text-muted">{booking.service.code}</p></td>
-                            <td className={TABLE_CELL}><p className="font-bold">{formatDate(booking.booking_date)}</p><p className="text-xs text-muted">{formatTime(booking.booking_time)}</p></td>
-                            <td className={TABLE_CELL}><BookingBadge status={booking.status} /></td>
-                            <td className={TABLE_CELL}>{booking.ticket_id ? <Badge tone="success"><Icon name="check" />Sudah dibuat</Badge> : <span className="text-muted">Belum</span>}</td>
-                            <td className={TABLE_CELL}>
-                              <Select aria-label={`Ubah status booking ${booking.customer_name}`} value={booking.status} disabled={final || busy} onChange={(event) => void updateStatus(booking, event.target.value as BookingStatus)} className="min-w-40">
-                                {BOOKING_STATUSES.map((status) => <option key={status} value={status} disabled={status === "completed" && !booking.ticket_id}>{status === "scheduled" ? "Terjadwal" : status === "confirmed" ? "Dikonfirmasi" : status === "cancelled" ? "Dibatalkan" : "Selesai"}</option>)}
-                              </Select>
-                              {final ? <p className="mt-1 text-[11px] text-muted">Status final tidak dapat diubah.</p> : null}
-                            </td>
-                            <td className={TABLE_CELL}>
-                              <Button type="button" variant={bookingCanConvert(booking) ? "primary" : "outline"} size="sm" icon="forward" loading={busy} disabled={!bookingCanConvert(booking) || actionId !== null} onClick={() => void convert(booking)} title={blockReason ?? "Konversikan booking menjadi tiket"}>Konversi</Button>
-                              {blockReason ? <p className="mt-1 max-w-52 text-[11px] leading-relaxed text-muted">{blockReason}</p> : null}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="divide-y divide-line lg:hidden">
-                  {filteredBookings.map((booking) => {
-                    const final = booking.status === "cancelled" || booking.status === "completed";
-                    const busy = actionId !== null && sameId(actionId, booking.id);
-                    const blockReason = bookingBlockReason(booking);
-                    return (
-                      <article key={booking.id} className="space-y-4 p-5">
-                        <div className="flex items-start justify-between gap-3"><div><h3 className="font-black">{booking.customer_name}</h3><p className="text-xs text-muted">{booking.phone}</p></div><BookingBadge status={booking.status} /></div>
-                        <div className="rounded-xl bg-slate-50 p-3"><p className="text-sm font-bold">{booking.service.name}</p><p className="mt-1 text-xs text-muted">{formatDate(booking.booking_date)} · {formatTime(booking.booking_time)}</p></div>
-                        <Field label="Ubah status" htmlFor={`booking-status-${booking.id}`}>
-                          <Select id={`booking-status-${booking.id}`} value={booking.status} disabled={final || busy} onChange={(event) => void updateStatus(booking, event.target.value as BookingStatus)}>
-                            {BOOKING_STATUSES.map((status) => <option key={status} value={status} disabled={status === "completed" && !booking.ticket_id}>{status === "scheduled" ? "Terjadwal" : status === "confirmed" ? "Dikonfirmasi" : status === "cancelled" ? "Dibatalkan" : "Selesai"}</option>)}
-                          </Select>
-                        </Field>
-                        <Button type="button" variant={bookingCanConvert(booking) ? "primary" : "outline"} size="sm" icon="forward" loading={busy} disabled={!bookingCanConvert(booking) || actionId !== null} onClick={() => void convert(booking)} className="w-full">Konversi menjadi tiket</Button>
-                        {blockReason ? <p className="text-xs leading-relaxed text-muted">{blockReason}</p> : null}
-                      </article>
-                    );
-                  })}
-                </div>
-              </>
-            ) : <EmptyState icon="calendarDays" title="Booking tidak ditemukan" description={bookings.length ? "Coba ubah kata pencarian atau filter status." : "Belum ada booking untuk tanggal yang dipilih."} />}
-          </>
-        ) : <EmptyState icon="calendarDays" title="Belum ada booking" description="Booking pelanggan akan tampil di sini." />}
-      </Card>
-    </div>
   );
 }
 

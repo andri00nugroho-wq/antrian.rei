@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Brand, BrandMark } from "@/components/public-shell";
 import { Icon } from "@/components/icon";
-import { Alert, Badge, BookingBadge, Button, ButtonLink, Card, ConfirmDialog, ConnectionBadge, EmptyState, ErrorState, Field, Input, LoadingState, Modal, Select, TicketBadge, cx } from "@/components/ui";
+import { Alert, Badge, Button, ButtonLink, Card, ConfirmDialog, ConnectionBadge, EmptyState, ErrorState, Field, Input, LoadingState, Modal, Select, TicketBadge } from "@/components/ui";
 import { api, clearAccessToken, getAccessToken, setAccessToken, setStoredUser } from "@/lib/api";
 import { elapsedMinutes, errorMessage, formatDate, formatTime, toDateInputValue } from "@/lib/format";
-import type { Booking, Counter, CounterDashboard, Service, Ticket, TicketActionResult, User } from "@/lib/types";
+import type { Counter, CounterDashboard, Service, Ticket, TicketActionResult, User } from "@/lib/types";
 import { useQueueSocket } from "@/lib/ws";
 
 type PanelAction = "call-next" | "recall" | "skip" | "start" | "finish";
@@ -181,15 +181,6 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
   const [backupLoading, setBackupLoading] = useState(false);
   const [backupError, setBackupError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [bookingsLoading, setBookingsLoading] = useState(true);
-  const [bookingScanInput, setBookingScanInput] = useState("");
-  const [bookingScanLoading, setBookingScanLoading] = useState(false);
-  const [bookingScanResult, setBookingScanResult] = useState<{ found: boolean; booking?: Booking; message: string } | null>(null);
-  const [bookingConvertingId, setBookingConvertingId] = useState<string | null>(null);
-  const [bookingCameraOpen, setBookingCameraOpen] = useState(false);
-  const [bookingCameraError, setBookingCameraError] = useState<string | null>(null);
-  const bookingVideoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
     if (session.role !== "admin") return;
@@ -228,130 +219,6 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
       setRefreshing(false);
     }
   }, [session, counterId, serviceFilter]);
-
-  const loadBookings = useCallback(async () => {
-    try {
-      const items = await api.counterBookings(toDateInputValue());
-      setBookings(items);
-    } catch {
-      // Keep existing list on transient error
-    } finally {
-      setBookingsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadBookings();
-  }, [loadBookings]);
-
-  const verifyScannedBooking = useCallback(async (raw: string) => {
-    const trimmed = raw.trim();
-    if (!trimmed) return;
-    setBookingScanLoading(true);
-    setBookingScanResult(null);
-    try {
-      const parts = trimmed.startsWith("REI-BOOKING|") ? trimmed.split("|") : null;
-      const needle = (parts ? (parts[1] ?? "") : trimmed.replace(/^#/, "")).trim().toLowerCase();
-      let pool = bookings;
-      let match = pool.find(
-        (b) => String(b.id).toLowerCase() === needle || String(b.id).toLowerCase().startsWith(needle),
-      );
-      if (!match) {
-        pool = await api.counterBookings();
-        match = pool.find(
-          (b) => String(b.id).toLowerCase() === needle || String(b.id).toLowerCase().startsWith(needle),
-        );
-      }
-      if (!match) {
-        setBookingScanResult({ found: false, message: `Kode booking "${needle.toUpperCase()}" tidak ditemukan di cabang ini.` });
-      } else if (match.ticket_id) {
-        setBookingScanResult({ found: true, booking: match, message: "Booking ini sudah tervalidasi dan dikonversi menjadi tiket." });
-      } else if (match.status === "cancelled" || match.status === "completed") {
-        setBookingScanResult({ found: true, booking: match, message: `Booking berstatus "${match.status}" dan tidak dapat digunakan.` });
-      } else if (match.booking_date !== toDateInputValue()) {
-        setBookingScanResult({ found: true, booking: match, message: `Jadwal booking adalah ${formatDate(match.booking_date)}, bukan hari ini.` });
-      } else {
-        setBookingScanResult({ found: true, booking: match, message: "Booking valid untuk hari ini dan siap divalidasi menjadi tiket." });
-      }
-    } catch (failure) {
-      setBookingScanResult({ found: false, message: errorMessage(failure) });
-    } finally {
-      setBookingScanLoading(false);
-    }
-  }, [bookings]);
-
-  const convertBookingAtCounter = async (booking: Booking) => {
-    setBookingConvertingId(String(booking.id));
-    setActionError(null);
-    setActionMessage(null);
-    try {
-      const updated = await api.convertCounterBooking(booking.id);
-      setActionMessage(`Booking ${updated.customer_name} berhasil divalidasi dan masuk antrian.`);
-      setBookingScanResult((prev) =>
-        prev?.booking?.id === updated.id
-          ? { found: true, booking: updated, message: "Booking berhasil divalidasi dan dikonversi menjadi tiket." }
-          : prev,
-      );
-      await Promise.all([loadBookings(), loadDashboard(true)]);
-    } catch (failure) {
-      setActionError(errorMessage(failure));
-    } finally {
-      setBookingConvertingId(null);
-    }
-  };
-
-  useEffect(() => {
-    if (!bookingCameraOpen) return;
-    let active = true;
-    let stream: MediaStream | null = null;
-    let rafId = 0;
-
-    const start = async () => {
-      setBookingCameraError(null);
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setBookingCameraError("Browser tidak mendukung akses kamera. Gunakan scanner USB atau ketik kode booking.");
-        return;
-      }
-      const Detector = (window as unknown as { BarcodeDetector?: new (opts: { formats: string[] }) => { detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>> } }).BarcodeDetector;
-      if (!Detector) {
-        setBookingCameraError("Browser ini belum mendukung pembaca QR kamera otomatis. Gunakan scanner USB atau masukkan kode booking.");
-        return;
-      }
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-        if (!active || !bookingVideoRef.current) return;
-        bookingVideoRef.current.srcObject = stream;
-        await bookingVideoRef.current.play();
-        const detector = new Detector({ formats: ["qr_code"] });
-        const tick = async () => {
-          if (!active || !bookingVideoRef.current) return;
-          try {
-            const codes = await detector.detect(bookingVideoRef.current);
-            const value = codes.find((c) => c.rawValue)?.rawValue;
-            if (value) {
-              setBookingScanInput(value);
-              setBookingCameraOpen(false);
-              void verifyScannedBooking(value);
-              return;
-            }
-          } catch {
-            // ignore transient frame errors
-          }
-          rafId = window.requestAnimationFrame(() => void tick());
-        };
-        rafId = window.requestAnimationFrame(() => void tick());
-      } catch {
-        setBookingCameraError("Izin kamera ditolak atau kamera tidak tersedia.");
-      }
-    };
-
-    void start();
-    return () => {
-      active = false;
-      if (rafId) window.cancelAnimationFrame(rafId);
-      if (stream) stream.getTracks().forEach((t) => t.stop());
-    };
-  }, [bookingCameraOpen, verifyScannedBooking]);
 
   useEffect(() => {
     if (session.role !== "admin" || counterId) void loadDashboard();
@@ -438,138 +305,6 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
             <Card className="overflow-hidden text-ink"><div className="flex items-center justify-between border-b border-line px-5 py-4"><div><h2 className="font-black">Daftar tunggu</h2><p className="mt-0.5 text-xs text-muted">Diperbarui secara otomatis</p></div><span className="rounded-full bg-brand-soft px-3 py-1.5 text-xs font-black text-brand">{dashboard.waiting.length} tiket</span></div>{dashboard.waiting.length ? <ol className="max-h-[620px] divide-y divide-line overflow-y-auto">{dashboard.waiting.map((ticket, index) => <li key={ticket.id} className="flex items-center gap-3 px-5 py-4"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xs font-black text-muted">{index + 1}</span><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><p className="font-black text-ink">{ticket.ticket_code}</p>{ticket.call_count > 0 ? <Icon name="rotateLeft" className="text-amber-500" title="Telah dipanggil sebelumnya" /> : null}</div><p className="truncate text-xs font-semibold text-muted">{ticket.customer_name || "Pelanggan umum"} · {ticket.service.code}</p></div><div className="text-right"><p className="text-xs font-extrabold text-ink">{formatTime(ticket.queued_at)}</p><p className="mt-0.5 text-[10px] text-muted">{elapsedMinutes(ticket.queued_at)} menit lalu</p></div></li>)}</ol> : <EmptyState icon="users" title="Daftar tunggu kosong" description="Semua tiket telah dipanggil atau tidak ada antrian baru untuk layanan ini." />}</Card>
           </div>
         ) : null}
-
-        {/* Validasi Booking & Scan QR */}
-        <Card className="mt-6 overflow-hidden border-white/10 bg-white text-ink">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-slate-50 px-5 py-4">
-            <div>
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-muted">Reservasi hari ini</p>
-              <h2 className="mt-0.5 text-lg font-black">Validasi Booking &amp; Scan QR</h2>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="info">{bookings.length} booking</Badge>
-              <Badge tone="success">{bookings.filter((b) => Boolean(b.ticket_id)).length} tervalidasi</Badge>
-              <Button type="button" variant="outline" size="sm" icon="refresh" onClick={() => void loadBookings()}>
-                Segarkan
-              </Button>
-            </div>
-          </div>
-          <div className="border-b border-line bg-[#F5F3FF]/50 p-4 sm:p-5">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
-              <div className="flex-1">
-                <Field label="Scan QR / Kode Booking" htmlFor="loket-booking-scan">
-                  <Input
-                    id="loket-booking-scan"
-                    value={bookingScanInput}
-                    onChange={(event) => setBookingScanInput(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        void verifyScannedBooking(bookingScanInput);
-                      }
-                    }}
-                    placeholder="Scan QR atau ketik kode booking..."
-                  />
-                </Field>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="primary" icon="check" loading={bookingScanLoading} onClick={() => void verifyScannedBooking(bookingScanInput)}>
-                  Validasi Kode
-                </Button>
-                <Button type="button" variant="outline" icon="qrcode" onClick={() => setBookingCameraOpen((v) => !v)}>
-                  {bookingCameraOpen ? "Tutup Kamera" : "Scan Kamera"}
-                </Button>
-              </div>
-            </div>
-            {bookingCameraOpen ? (
-              <div className="mt-4 overflow-hidden rounded-2xl border border-purple-200 bg-black p-2">
-                {bookingCameraError ? (
-                  <p className="p-4 text-center text-xs font-semibold text-amber-200">{bookingCameraError}</p>
-                ) : (
-                  <video ref={bookingVideoRef} playsInline muted className="mx-auto max-h-64 w-full rounded-xl object-cover" />
-                )}
-              </div>
-            ) : null}
-            {bookingScanResult ? (
-              <div
-                className={cx(
-                  "mt-4 rounded-2xl border p-4 text-xs",
-                  bookingScanResult.booking && !bookingScanResult.booking.ticket_id && (bookingScanResult.booking.status === "scheduled" || bookingScanResult.booking.status === "confirmed") && bookingScanResult.booking.booking_date === toDateInputValue()
-                    ? "border-emerald-200 bg-emerald-50/80"
-                    : "border-amber-200 bg-amber-50/80",
-                )}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="font-black text-ink">{bookingScanResult.message}</p>
-                    {bookingScanResult.booking ? (
-                      <p className="mt-1 text-slate-600">
-                        <span className="font-extrabold">{bookingScanResult.booking.customer_name}</span> ({bookingScanResult.booking.phone}) · {bookingScanResult.booking.service.name} · {formatDate(bookingScanResult.booking.booking_date)} {formatTime(bookingScanResult.booking.booking_time)}
-                      </p>
-                    ) : null}
-                  </div>
-                  {bookingScanResult.booking && !bookingScanResult.booking.ticket_id && (bookingScanResult.booking.status === "scheduled" || bookingScanResult.booking.status === "confirmed") && bookingScanResult.booking.booking_date === toDateInputValue() ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      icon="forward"
-                      loading={bookingConvertingId === String(bookingScanResult.booking.id)}
-                      onClick={() => void convertBookingAtCounter(bookingScanResult.booking!)}
-                    >
-                      Validasi &amp; Jadi Tiket
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
-          </div>
-          {bookingsLoading ? (
-            <LoadingState label="Memuat daftar booking hari ini..." />
-          ) : bookings.length ? (
-            <div className="divide-y divide-line">
-              {bookings.map((booking) => {
-                const canConvert = !booking.ticket_id && (booking.status === "scheduled" || booking.status === "confirmed") && booking.booking_date === toDateInputValue();
-                const shortCode = String(booking.id).slice(0, 8).toUpperCase();
-                return (
-                  <div key={booking.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-sm hover:bg-slate-50/70">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-black text-ink">#{shortCode}</span>
-                        <p className="font-extrabold text-ink">{booking.customer_name}</p>
-                        <BookingBadge status={booking.status} />
-                      </div>
-                      <p className="mt-1 text-xs font-medium text-muted">
-                        {booking.phone} · {booking.service.name} · {formatDate(booking.booking_date)} · {formatTime(booking.booking_time)} WIB
-                      </p>
-                    </div>
-                    <div className="shrink-0">
-                      {booking.ticket_id ? (
-                        <Badge tone="success"><Icon name="check" />Tervalidasi</Badge>
-                      ) : canConvert ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          icon="forward"
-                          loading={bookingConvertingId === String(booking.id)}
-                          disabled={bookingConvertingId !== null}
-                          onClick={() => void convertBookingAtCounter(booking)}
-                        >
-                          Validasi &amp; Jadi Tiket
-                        </Button>
-                      ) : booking.booking_date !== toDateInputValue() ? (
-                        <Badge tone="gold">Jadwal {formatDate(booking.booking_date)}</Badge>
-                      ) : (
-                        <span className="text-xs font-semibold text-muted">Tidak dapat divalidasi</span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <EmptyState icon="calendarDays" title="Belum ada booking hari ini" description="Booking yang dijadwalkan untuk hari ini akan muncul di sini." />
-          )}
-        </Card>
 
         <p className="mt-6 text-center text-[11px] font-semibold text-slate-500">Daftar antrean diperbarui secara otomatis.</p>
       </div>
