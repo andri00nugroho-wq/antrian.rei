@@ -61,6 +61,8 @@ from ...schemas import (
     StaffDirectoryListResponse,
     StaffDirectorySyncResponse,
     SuperadminDashboardRead,
+    SuperadminQueueAutomationRead,
+    SuperadminQueueAutomationUpdate,
     SuperadminServiceBatchCreate,
     SuperadminServiceBatchResult,
     SuperadminTvVideoRead,
@@ -1821,6 +1823,108 @@ async def update_superadmin_tv_video(
         )
     await db.commit()
     return await _build_tv_video_response(db, branch_id)
+
+
+async def _build_queue_automation_response(
+    db: AsyncSession, branch_id: uuid.UUID | None
+) -> SuperadminQueueAutomationRead:
+    is_override = False
+    if branch_id is not None:
+        branch = await db.get(Branch, branch_id)
+        if not branch:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cabang tidak ditemukan")
+        for key in ("reminder_enabled", "reminder_threshold", "qr_ttl_seconds", "session_ttl_seconds"):
+            if await db.get(BranchSetting, (branch_id, key)):
+                is_override = True
+                break
+    settings_map = await get_settings_map(db, branch_id=branch_id)
+    return SuperadminQueueAutomationRead(
+        branch_id=branch_id,
+        is_branch_override=is_override,
+        reminder_enabled=bool(settings_map.get("reminder_enabled", DEFAULT_SETTINGS["reminder_enabled"])),
+        reminder_threshold=int(settings_map.get("reminder_threshold", DEFAULT_SETTINGS["reminder_threshold"])),
+        qr_ttl_seconds=int(settings_map.get("qr_ttl_seconds", DEFAULT_SETTINGS["qr_ttl_seconds"])),
+        session_ttl_seconds=int(settings_map.get("session_ttl_seconds", DEFAULT_SETTINGS["session_ttl_seconds"])),
+    )
+
+
+@router.get("/queue-automation", response_model=SuperadminQueueAutomationRead)
+async def get_superadmin_queue_automation(
+    branch_id: uuid.UUID | None = Query(default=None),
+    _user: User = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_db),
+):
+    return await _build_queue_automation_response(db, branch_id)
+
+
+@router.put("/queue-automation", response_model=SuperadminQueueAutomationRead)
+async def update_superadmin_queue_automation(
+    payload: SuperadminQueueAutomationUpdate,
+    actor: User = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_db),
+):
+    branch_id = payload.branch_id
+    branch_code: str | None = None
+    if branch_id is not None:
+        branch = await db.get(Branch, branch_id)
+        if not branch:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cabang tidak ditemukan")
+        branch_code = branch.code
+
+    if payload.reset_to_default:
+        if branch_id is not None:
+            for key in ("reminder_enabled", "reminder_threshold", "qr_ttl_seconds", "session_ttl_seconds"):
+                existing = await db.get(BranchSetting, (branch_id, key))
+                if existing:
+                    await db.delete(existing)
+        else:
+            await set_settings(
+                db,
+                {
+                    "reminder_enabled": bool(DEFAULT_SETTINGS["reminder_enabled"]),
+                    "reminder_threshold": int(DEFAULT_SETTINGS["reminder_threshold"]),
+                    "qr_ttl_seconds": int(DEFAULT_SETTINGS["qr_ttl_seconds"]),
+                    "session_ttl_seconds": int(DEFAULT_SETTINGS["session_ttl_seconds"]),
+                },
+            )
+    else:
+        for label, value, minimum, maximum in (
+            ("Ambang pengingat", payload.reminder_threshold, 1, 20),
+            ("Masa berlaku QR", payload.qr_ttl_seconds, 30, 3600),
+            ("Masa berlaku sesi", payload.session_ttl_seconds, 60, 3600),
+        ):
+            if not minimum <= value <= maximum:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=f"{label} harus antara {minimum} dan {maximum}",
+                )
+        await set_settings(
+            db,
+            {
+                "reminder_enabled": bool(payload.reminder_enabled),
+                "reminder_threshold": payload.reminder_threshold,
+                "qr_ttl_seconds": payload.qr_ttl_seconds,
+                "session_ttl_seconds": payload.session_ttl_seconds,
+            },
+            branch_id=branch_id,
+        )
+
+    await record_activity(
+        db,
+        actor=actor,
+        branch_id=branch_id,
+        action="queue_automation.updated",
+        entity_type="settings",
+        entity_id=branch_id,
+        summary=(
+            f"Otomasi QR & pengingat cabang {branch_code} diperbarui"
+            if branch_code
+            else "Otomasi QR & pengingat global diperbarui"
+        ),
+        metadata={"branch_id": str(branch_id) if branch_id else None, "reset": payload.reset_to_default},
+    )
+    await db.commit()
+    return await _build_queue_automation_response(db, branch_id)
 
 
 @external_router.get("/staff", response_model=StaffDirectoryListResponse)

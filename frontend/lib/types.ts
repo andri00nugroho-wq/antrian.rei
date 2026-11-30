@@ -599,3 +599,21 @@ export interface SuperadminTvVideoUpdate {
   title?: string;
   reset_to_default?: boolean;
 }
+
+export interface SuperadminQueueAutomation {
+  branch_id: Id | null;
+  is_branch_override: boolean;
+  reminder_enabled: boolean;
+  reminder_threshold: number;
+  qr_ttl_seconds: number;
+  session_ttl_seconds: number;
+}
+
+export interface SuperadminQueueAutomationUpdate {
+  branch_id?: Id | null;
+  reminder_enabled?: boolean;
+  reminder_threshold?: number;
+  qr_ttl_seconds?: number;
+  session_ttl_seconds?: number;
+  reset_to_default?: boolean;
+}

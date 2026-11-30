@@ -721,6 +721,24 @@ class SuperadminTvVideoUpdate(BaseModel):
     reset_to_default: bool = False
 
 
+class SuperadminQueueAutomationRead(BaseModel):
+    branch_id: uuid.UUID | None = None
+    is_branch_override: bool = False
+    reminder_enabled: bool = True
+    reminder_threshold: int = 3
+    qr_ttl_seconds: int = 300
+    session_ttl_seconds: int = 600
+
+
+class SuperadminQueueAutomationUpdate(BaseModel):
+    branch_id: uuid.UUID | None = None
+    reminder_enabled: bool = True
+    reminder_threshold: int = 3
+    qr_ttl_seconds: int = 300
+    session_ttl_seconds: int = 600
+    reset_to_default: bool = False
+
+
 class HealthRead(BaseModel):
     status: Literal["ok", "degraded"]
     app: str

@@ -1624,9 +1624,6 @@ type SettingsDraft = {
   business_address: string;
   opening_time: string;
   closing_time: string;
-  reminder_threshold: string;
-  qr_ttl_seconds: string;
-  session_ttl_seconds: string;
   booking_slot_capacity: string;
 };
 
@@ -1650,9 +1647,6 @@ function settingsDraft(settings: Setting[]): SettingsDraft {
     business_address: stringSetting(values, "business_address", ""),
     opening_time: stringSetting(values, "opening_time", "08:00").slice(0, 5),
     closing_time: stringSetting(values, "closing_time", "17:00").slice(0, 5),
-    reminder_threshold: numberSetting(values, "reminder_threshold", 3),
-    qr_ttl_seconds: numberSetting(values, "qr_ttl_seconds", 300),
-    session_ttl_seconds: numberSetting(values, "session_ttl_seconds", 600),
     booking_slot_capacity: numberSetting(values, "booking_slot_capacity", 10),
   };
 }
@@ -1678,18 +1672,10 @@ function SettingsSection({ branch }: { branch?: BranchIdentity | null }) {
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!draft) return;
-    const limits = [
-      { key: "reminder_threshold" as const, label: "Ambang pengingat", min: 1, max: 20 },
-      { key: "qr_ttl_seconds" as const, label: "Masa berlaku QR", min: 30, max: 3600 },
-      { key: "session_ttl_seconds" as const, label: "Masa berlaku sesi", min: 60, max: 3600 },
-      { key: "booking_slot_capacity" as const, label: "Kapasitas slot booking", min: 1, max: 100 },
-    ];
-    for (const limit of limits) {
-      const value = Number(draft[limit.key]);
-      if (!Number.isInteger(value) || value < limit.min || value > limit.max) {
-        setError(`${limit.label} harus berupa angka bulat ${limit.min}-${limit.max}.`);
-        return;
-      }
+    const capacity = Number(draft.booking_slot_capacity);
+    if (!Number.isInteger(capacity) || capacity < 1 || capacity > 100) {
+      setError("Kapasitas slot booking harus berupa angka bulat 1-100.");
+      return;
     }
     if (!/^\d{2}:\d{2}$/.test(draft.opening_time) || !/^\d{2}:\d{2}$/.test(draft.closing_time)) {
       setError("Jam buka dan jam tutup harus menggunakan format HH:MM.");
@@ -1707,10 +1693,7 @@ function SettingsSection({ branch }: { branch?: BranchIdentity | null }) {
       business_address: draft.business_address.trim(),
       opening_time: draft.opening_time,
       closing_time: draft.closing_time,
-      reminder_threshold: Number(draft.reminder_threshold),
-      qr_ttl_seconds: Number(draft.qr_ttl_seconds),
-      session_ttl_seconds: Number(draft.session_ttl_seconds),
-      booking_slot_capacity: Number(draft.booking_slot_capacity),
+      booking_slot_capacity: capacity,
     };
     try {
       const result = await api.updateSettings(payload);
@@ -1743,11 +1726,8 @@ function SettingsSection({ branch }: { branch?: BranchIdentity | null }) {
             </div>
           </Card>
           <Card className="p-5 sm:p-6">
-            <div className="mb-5 flex items-start gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><Icon name="clock" size="lg" /></span><div><h2 className="font-black">Otomasi dan kapasitas</h2><p className="mt-1 text-xs text-muted">Sesuaikan ambang pengingat, masa berlaku QR/sesi, dan kuota booking.</p></div></div>
-            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-              <Field label="Ambang pengingat" htmlFor="setting-reminder-threshold" required hint="1-20 antrian sebelum dipanggil."><Input id="setting-reminder-threshold" type="number" min={1} max={20} step={1} value={draft.reminder_threshold} onChange={(event) => update("reminder_threshold", event.target.value)} required /></Field>
-              <Field label="Masa berlaku QR" htmlFor="setting-qr-ttl" required hint="30-3.600 detik."><Input id="setting-qr-ttl" type="number" min={30} max={3600} step={1} value={draft.qr_ttl_seconds} onChange={(event) => update("qr_ttl_seconds", event.target.value)} required /></Field>
-              <Field label="Masa berlaku sesi" htmlFor="setting-session-ttl" required hint="60-3.600 detik."><Input id="setting-session-ttl" type="number" min={60} max={3600} step={1} value={draft.session_ttl_seconds} onChange={(event) => update("session_ttl_seconds", event.target.value)} required /></Field>
+            <div className="mb-5 flex items-start gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><Icon name="clock" size="lg" /></span><div><h2 className="font-black">Kapasitas booking</h2><p className="mt-1 text-xs text-muted">Sesuaikan kuota booking per slot waktu untuk cabang ini.</p></div></div>
+            <div className="max-w-xs">
               <Field label="Kapasitas slot booking" htmlFor="setting-booking-capacity" required hint="1-100 booking per slot."><Input id="setting-booking-capacity" type="number" min={1} max={100} step={1} value={draft.booking_slot_capacity} onChange={(event) => update("booking_slot_capacity", event.target.value)} required /></Field>
             </div>
           </Card>

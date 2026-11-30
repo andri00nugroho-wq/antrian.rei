@@ -24,6 +24,8 @@ import type {
   SuperadminWaOverview,
   SuperadminTvVideo,
   SuperadminTvVideoUpdate,
+  SuperadminQueueAutomation,
+  SuperadminQueueAutomationUpdate,
   SuperadminWaTemplates,
   SuperadminWaTemplatesUpdate,
   DailyReport,
@@ -329,6 +331,12 @@ export const api = {
     ),
   updateSuperadminTvVideo: (body: SuperadminTvVideoUpdate) =>
     put<SuperadminTvVideo>("/api/superadmin/tv-video", body),
+  superadminQueueAutomation: (branchId?: Id | null) =>
+    request<SuperadminQueueAutomation>(
+      `/api/superadmin/queue-automation${branchId ? queryString({ branch_id: branchId }) : ""}`
+    ),
+  updateSuperadminQueueAutomation: (body: SuperadminQueueAutomationUpdate) =>
+    put<SuperadminQueueAutomation>("/api/superadmin/queue-automation", body),
   uploadSuperadminMedia: (file: File) => {
     const body = new FormData();
     body.append("file", file);
