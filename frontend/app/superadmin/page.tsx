@@ -675,7 +675,7 @@ function OverviewSection({ onNavigate }: { onNavigate: (section: SuperadminSecti
             </div>
           ) : <EmptyState icon="building" title="Belum ada cabang" description="Tambahkan cabang pertama untuk mulai melayani pelanggan." />}
         </Card>
-        <Card className="overflow-hidden bg-navy p-6 text-white">
+        <Card className="overflow-hidden !border-white/10 !bg-navy p-6 text-white">
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 text-gold"><Icon name="shield" size="lg" /></span>
           <p className="mt-6 text-[10px] font-extrabold uppercase tracking-[0.18em] text-gold">Isolasi data</p>
           <h2 className="mt-2 text-2xl font-black leading-tight">Satu database.<br />Batas cabang yang ketat.</h2>
