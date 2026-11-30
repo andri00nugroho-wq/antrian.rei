@@ -21,6 +21,7 @@ import {
   PageHeader,
   Select,
   StatCard,
+  Textarea,
   TicketBadge,
   cx,
 } from "@/components/ui";
@@ -45,6 +46,7 @@ import type {
   StandardServiceCode,
   SuperadminDashboard,
   SuperadminWaOverview,
+  SuperadminWaTemplates,
   TicketStatus,
   User,
 } from "@/lib/types";
@@ -63,6 +65,57 @@ const NAVIGATION: Array<{ id: SuperadminSection; label: string; icon: IconName }
   { id: "api_customer", label: "API", icon: "lock" },
   { id: "pengaturan", label: "Pengaturan", icon: "whatsapp" },
 ];
+
+const WA_TEMPLATE_FIELDS = [
+  {
+    key: "services",
+    label: "Pilihan layanan",
+    description: "Dikirim saat pelanggan memilih layanan melalui WhatsApp.",
+    variables: ["nama", "daftar_layanan"],
+  },
+  {
+    key: "expired",
+    label: "Sesi kedaluwarsa",
+    description: "Dikirim ketika sesi pemilihan layanan telah berakhir.",
+    variables: [],
+  },
+  {
+    key: "ticket",
+    label: "Tiket diterbitkan",
+    description: "Berisi nomor antrian, posisi, estimasi, dan tautan pantauan.",
+    variables: ["kode", "layanan", "posisi", "estimasi", "link", "nama"],
+  },
+  {
+    key: "called",
+    label: "Nomor dipanggil",
+    description: "Menginformasikan nomor antrian dan loket tujuan.",
+    variables: ["kode", "loket"],
+  },
+  {
+    key: "reminder",
+    label: "Pengingat antrian",
+    description: "Dikirim sebelum nomor pelanggan dipanggil.",
+    variables: ["nama", "posisi", "kode"],
+  },
+  {
+    key: "completed",
+    label: "Layanan selesai",
+    description: "Mengirim ucapan terima kasih dan tautan penilaian.",
+    variables: ["kode", "link"],
+  },
+  {
+    key: "survey",
+    label: "Survei kepuasan",
+    description: "Meminta pelanggan memberi penilaian 1 sampai 5.",
+    variables: ["kode"],
+  },
+  {
+    key: "booking",
+    label: "Booking tercatat",
+    description: "Mengonfirmasi jadwal, layanan, dan nomor booking.",
+    variables: ["layanan", "tanggal", "jam", "kode"],
+  },
+] as const;
 
 const GOLD_REGIONS = [
   { value: "jawa", label: "Jawa" },
@@ -2091,6 +2144,188 @@ function CustomerApiSection() {
   );
 }
 
+function WaTemplatesEditorCard({ branches }: { branches: Array<{ branch_id: Id; branch_code: string; branch_name: string }> }) {
+  const [selectedBranchId, setSelectedBranchId] = useState<string>("global");
+  const [templateState, setTemplateState] = useState<SuperadminWaTemplates | null>(null);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+
+  const loadTemplates = useCallback(async (target: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await api.superadminWaTemplates(target === "global" ? null : target);
+      setTemplateState(result);
+      setDraft({ ...result.defaults, ...result.templates });
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadTemplates(selectedBranchId);
+  }, [loadTemplates, selectedBranchId]);
+
+  const handleSave = async (event: FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    setNotice(null);
+    try {
+      const updated = await api.updateSuperadminWaTemplates({
+        branch_id: selectedBranchId === "global" ? null : selectedBranchId,
+        templates: draft,
+      });
+      setTemplateState(updated);
+      setDraft({ ...updated.defaults, ...updated.templates });
+      setNotice({
+        tone: "success",
+        message:
+          selectedBranchId === "global"
+            ? "Template pesan WhatsApp global berhasil disimpan."
+            : "Template pesan WhatsApp cabang berhasil disimpan.",
+      });
+    } catch (err) {
+      setNotice({ tone: "danger", message: errorMessage(err) });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReset = async () => {
+    setResetting(true);
+    setNotice(null);
+    try {
+      const updated = await api.updateSuperadminWaTemplates({
+        branch_id: selectedBranchId === "global" ? null : selectedBranchId,
+        reset_to_default: true,
+      });
+      setTemplateState(updated);
+      setDraft({ ...updated.defaults, ...updated.templates });
+      setNotice({
+        tone: "success",
+        message:
+          selectedBranchId === "global"
+            ? "Template WhatsApp global dikembalikan ke bawaan sistem."
+            : "Template cabang dikembalikan mengikuti default global.",
+      });
+    } catch (err) {
+      setNotice({ tone: "danger", message: errorMessage(err) });
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  return (
+    <Card className="p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-4">
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gold-soft text-gold-dark">
+            <Icon name="whatsapp" size="lg" />
+          </span>
+          <div>
+            <h2 className="text-base font-black text-ink">Pengaturan Template Pesan WhatsApp</h2>
+            <p className="mt-0.5 text-xs leading-relaxed text-muted">
+              Atur format pesan WhatsApp untuk default seluruh cabang atau khusus cabang tertentu. Jangan hapus teks di dalam tanda {"{ }"}.
+            </p>
+          </div>
+        </div>
+        {templateState ? (
+          selectedBranchId === "global" ? (
+            <Badge tone="info">Default Global</Badge>
+          ) : templateState.is_branch_override ? (
+            <Badge tone="gold">Override Cabang</Badge>
+          ) : (
+            <Badge tone="success">Mengikuti Global</Badge>
+          )
+        ) : null}
+      </div>
+
+      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="w-full sm:max-w-sm">
+          <Field label="Target Pengaturan Template" htmlFor="superadmin-wa-template-scope">
+            <Select
+              id="superadmin-wa-template-scope"
+              value={selectedBranchId}
+              onChange={(event) => {
+                setNotice(null);
+                setSelectedBranchId(event.target.value);
+              }}
+            >
+              <option value="global">Global (Default Semua Cabang)</option>
+              {branches.map((branch) => (
+                <option key={branch.branch_id} value={String(branch.branch_id)}>
+                  {branch.branch_name} ({branch.branch_code})
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          loading={resetting}
+          disabled={loading || saving}
+          onClick={() => void handleReset()}
+        >
+          {selectedBranchId === "global" ? "Reset ke Default Sistem" : "Ikuti Default Global"}
+        </Button>
+      </div>
+
+      {notice ? (
+        <div className="mt-4">
+          <Alert tone={notice.tone}>{notice.message}</Alert>
+        </div>
+      ) : null}
+
+      {loading ? (
+        <div className="mt-5">
+          <LoadingState label="Memuat template pesan WhatsApp..." />
+        </div>
+      ) : error ? (
+        <div className="mt-5">
+          <ErrorState error={error} onRetry={() => void loadTemplates(selectedBranchId)} />
+        </div>
+      ) : (
+        <form className="mt-5 space-y-5" onSubmit={handleSave}>
+          <div className="grid gap-4 xl:grid-cols-2">
+            {WA_TEMPLATE_FIELDS.map((field) => (
+              <div key={field.key} className="rounded-2xl border border-line bg-slate-50/50 p-4">
+                <Field label={field.label} htmlFor={`superadmin-wa-tpl-${field.key}`} required hint={field.description}>
+                  <Textarea
+                    id={`superadmin-wa-tpl-${field.key}`}
+                    value={draft[field.key] ?? ""}
+                    onChange={(event) => setDraft((current) => ({ ...current, [field.key]: event.target.value }))}
+                    rows={4}
+                    required
+                  />
+                </Field>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {field.variables.length ? (
+                    field.variables.map((variable) => <Badge key={variable}>{`{${variable}}`}</Badge>)
+                  ) : (
+                    <span className="text-[11px] font-semibold text-muted">Tanpa variabel</span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="flex justify-end">
+            <Button type="submit" icon="check" loading={saving} disabled={resetting}>
+              Simpan Template Pesan
+            </Button>
+          </div>
+        </form>
+      )}
+    </Card>
+  );
+}
+
 function SuperadminSettingsSection() {
   const resource = useRemoteData<SuperadminWaOverview>(() => api.superadminWaOverview(), []);
   const data = resource.data;
@@ -2140,6 +2375,8 @@ function SuperadminSettingsSection() {
               </div>
             </div>
           </Card>
+
+          <WaTemplatesEditorCard branches={data.branches} />
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard

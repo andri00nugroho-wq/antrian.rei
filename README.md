@@ -23,10 +23,10 @@ Aplikasi sistem antrian multi-cabang untuk **Raja Emas Indonesia (REI)** dengan 
 | `/kiosk` | Kiosk pengambilan nomor antrian (QR WhatsApp & cetak/tiket langsung) |
 | `/booking` | Booking antrian online (validasi OTP/WhatsApp & jadwal cabang) |
 | `/antrian/[token]` | Halaman status tiket antrian realtime untuk pelanggan |
-| `/tv` | Layar TV ruang tunggu (antrian aktif, audio TTS, media promo, harga emas) |
+| `/tv` | Layar TV ruang tunggu (antrian aktif, audio TTS, video informasi cabang, harga emas) |
 | `/loket` | Dashboard petugas loket (panggil, panggil ulang, mulai layanan, selesai/skip, pilih hasil transaksi) |
-| `/admin` | Panel admin cabang (pengaturan cabang, loket, staf, jam operasional, media TV, laporan) |
-| `/superadmin` | Panel superadmin (multi-cabang, manajemen user & buka blokir akun, konfigurasi & pemantauan WhatsApp, log aktivitas) |
+| `/admin` | Panel admin cabang (pengaturan cabang, loket, staf, jam operasional, video TV, laporan) |
+| `/superadmin` | Panel superadmin (multi-cabang, manajemen user & buka blokir akun, konfigurasi/pantauan/template pesan WhatsApp, log aktivitas) |
 
 ---
 
@@ -39,15 +39,15 @@ Aplikasi sistem antrian multi-cabang untuk **Raja Emas Indonesia (REI)** dengan 
 
 2. **TV Display Realtime & Audio**
    - Pembaruan panggilan antrian instan melalui WebSocket.
-   - Pengumuman suara otomatis (`gTTS`) dan tampilan media promosi serta harga emas terkini.
+   - Pengumuman suara otomatis (`gTTS`) serta tampilan video informasi cabang (opsional) dan harga emas terkini.
 
 3. **Dashboard Loket & Admin Cabang**
    - Manajemen loket, status pelayanan (`waiting`, `called`, `serving`, `done`, `skipped`), serta pencatatan hasil transaksi (`deal` / `no_deal`).
-   - Pengaturan jam operasional, kuota harian, media TV, dan laporan ekspor CSV.
+   - Pengaturan jam operasional, kuota harian, video informasi TV, template pesan WhatsApp cabang, dan laporan ekspor CSV.
 
 4. **Superadmin & Pemantauan WhatsApp**
    - Isolasi data per cabang + sinkronisasi data cabang & staf.
-   - Pemantauan status koneksi WhatsApp (`apico.id`) dan statistik penggunaan WhatsApp per cabang.
+   - Pemantauan status koneksi WhatsApp (`apico.id`), statistik penggunaan WhatsApp per cabang, dan pengaturan template pesan WhatsApp (global maupun per cabang).
    - Audit trail / log aktivitas seluruh aksi penting.
 
 5. **Keamanan & Proteksi Brute-Force**

@@ -22,6 +22,8 @@ import type {
   CustomerApiConfigUpdate,
   CustomerListResponse,
   SuperadminWaOverview,
+  SuperadminWaTemplates,
+  SuperadminWaTemplatesUpdate,
   DailyReport,
   DisplayData,
   GlobalTicketDetail,
@@ -313,6 +315,12 @@ export const api = {
   superadminSyncStaffDirectory: () =>
     post<StaffDirectorySyncResult>("/api/superadmin/staff-directory/sync"),
   superadminWaOverview: () => request<SuperadminWaOverview>("/api/superadmin/whatsapp-overview"),
+  superadminWaTemplates: (branchId?: Id | null) =>
+    request<SuperadminWaTemplates>(
+      `/api/superadmin/wa-templates${branchId ? queryString({ branch_id: branchId }) : ""}`
+    ),
+  updateSuperadminWaTemplates: (body: SuperadminWaTemplatesUpdate) =>
+    put<SuperadminWaTemplates>("/api/superadmin/wa-templates", body),
   superadminSyncBranchStaff: (branchId: Id) =>
     post<BranchStaffSyncResult>(`/api/superadmin/branches/${encodeURIComponent(String(branchId))}/sync-staff`),
 };

@@ -692,6 +692,19 @@ class SuperadminWaOverviewResponse(BaseModel):
     branches: list[SuperadminWaBranchUsage]
 
 
+class SuperadminWaTemplatesRead(BaseModel):
+    branch_id: uuid.UUID | None = None
+    is_branch_override: bool = False
+    templates: dict[str, str]
+    defaults: dict[str, str]
+
+
+class SuperadminWaTemplatesUpdate(BaseModel):
+    branch_id: uuid.UUID | None = None
+    templates: dict[str, str] | None = None
+    reset_to_default: bool = False
+
+
 class HealthRead(BaseModel):
     status: Literal["ok", "degraded"]
     app: str

@@ -17,6 +17,7 @@ from ...database import get_db
 from ...models import (
     ActivityLog,
     Branch,
+    BranchSetting,
     Counter,
     DeliveryStatus,
     Job,
@@ -63,6 +64,8 @@ from ...schemas import (
     SuperadminWaBranchUsage,
     SuperadminWaKindCount,
     SuperadminWaOverviewResponse,
+    SuperadminWaTemplatesRead,
+    SuperadminWaTemplatesUpdate,
     UserCreate,
     UserRead,
     UserUpdate,
@@ -78,6 +81,7 @@ from ...services.rate_limit import client_ip, enforce_rate_limit
 from ...services.realtime import hub
 from ...services.rei_branches import ReiBranchError, fetch_rei_branches
 from ...services.secrets import decrypt_secret, encrypt_secret
+from ...services.settings_service import DEFAULT_SETTINGS, get_settings_map, set_settings
 from ...services.staff_directory import (
     DEFAULT_STAFF_SHEET_URL,
     StaffDirectoryError,
@@ -1586,6 +1590,89 @@ async def get_whatsapp_overview(
         by_kind=by_kind,
         branches=branch_items,
     )
+
+
+async def _build_wa_templates_response(
+    db: AsyncSession, branch_id: uuid.UUID | None
+) -> SuperadminWaTemplatesRead:
+    is_override = False
+    if branch_id is not None:
+        branch = await db.get(Branch, branch_id)
+        if not branch:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cabang tidak ditemukan")
+        is_override = bool(await db.get(BranchSetting, (branch_id, "wa_templates")))
+    settings_map = await get_settings_map(db, branch_id=branch_id)
+    defaults = dict(DEFAULT_SETTINGS["wa_templates"])
+    raw_templates = settings_map.get("wa_templates")
+    templates = {**defaults, **(raw_templates if isinstance(raw_templates, dict) else {})}
+    return SuperadminWaTemplatesRead(
+        branch_id=branch_id,
+        is_branch_override=is_override,
+        templates=templates,
+        defaults=defaults,
+    )
+
+
+@router.get("/wa-templates", response_model=SuperadminWaTemplatesRead)
+async def get_superadmin_wa_templates(
+    branch_id: uuid.UUID | None = Query(default=None),
+    _user: User = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_db),
+):
+    return await _build_wa_templates_response(db, branch_id)
+
+
+@router.put("/wa-templates", response_model=SuperadminWaTemplatesRead)
+async def update_superadmin_wa_templates(
+    payload: SuperadminWaTemplatesUpdate,
+    actor: User = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_db),
+):
+    branch_id = payload.branch_id
+    branch_code: str | None = None
+    if branch_id is not None:
+        branch = await db.get(Branch, branch_id)
+        if not branch:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cabang tidak ditemukan")
+        branch_code = branch.code
+
+    defaults = dict(DEFAULT_SETTINGS["wa_templates"])
+    if payload.reset_to_default:
+        if branch_id is not None:
+            existing_override = await db.get(BranchSetting, (branch_id, "wa_templates"))
+            if existing_override:
+                await db.delete(existing_override)
+        else:
+            await set_settings(db, {"wa_templates": defaults})
+    else:
+        incoming = payload.templates
+        if not isinstance(incoming, dict) or any(
+            not isinstance(incoming.get(key), str) or not incoming[key].strip()
+            for key in defaults
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Semua template WhatsApp wajib diisi",
+            )
+        merged = {key: incoming[key].strip() for key in defaults}
+        await set_settings(db, {"wa_templates": merged}, branch_id=branch_id)
+
+    await record_activity(
+        db,
+        actor=actor,
+        branch_id=branch_id,
+        action="wa_templates.updated",
+        entity_type="settings",
+        entity_id=branch_id,
+        summary=(
+            f"Template WhatsApp cabang {branch_code} diperbarui"
+            if branch_code
+            else "Template WhatsApp global diperbarui"
+        ),
+        metadata={"branch_id": str(branch_id) if branch_id else None, "reset": payload.reset_to_default},
+    )
+    await db.commit()
+    return await _build_wa_templates_response(db, branch_id)
 
 
 @external_router.get("/staff", response_model=StaffDirectoryListResponse)
