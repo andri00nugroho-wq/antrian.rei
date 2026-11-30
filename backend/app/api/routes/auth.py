@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,18 +20,22 @@ MAX_LOGIN_FAILURES = 10
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login(payload: LoginRequest, request: Request, db: AsyncSession = Depends(get_db)):
+async def login(payload: LoginRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     email = payload.email.lower()
-    await enforce_rate_limit("login-ip", client_ip(request), 15, 300)
-    await enforce_rate_limit("login", request_identity(request, email), 10, 300)
+    ip_headers = await enforce_rate_limit("login-ip", client_ip(request), 15, 300)
+    rl_headers = await enforce_rate_limit("login", request_identity(request, email), 10, 300)
+    merged_headers = {**ip_headers, **rl_headers}
+    for header_key, header_val in merged_headers.items():
+        response.headers[header_key] = header_val
     result = await db.execute(select(User).where(User.email == email))
     user = result.scalar_one_or_none()
     if not user:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Email atau password salah")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Email atau password salah", headers=merged_headers)
     if not user.active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Akun Anda tidak aktif atau diblokir. Hubungi administrator.",
+            headers=merged_headers,
         )
     if not verify_password(user.password_hash, payload.password):
         failures = await record_failed_login(str(user.id))
@@ -51,8 +55,9 @@ async def login(payload: LoginRequest, request: Request, db: AsyncSession = Depe
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Akun diblokir karena 10 kali percobaan login gagal. Hubungi administrator untuk mengaktifkan kembali.",
+                headers=merged_headers,
             )
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Email atau password salah")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Email atau password salah", headers=merged_headers)
 
     await clear_failed_login(str(user.id))
     await record_activity(

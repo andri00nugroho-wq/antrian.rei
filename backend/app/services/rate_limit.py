@@ -63,13 +63,14 @@ def policy_for(method: str, path: str) -> RatePolicy | None:
     return None
 
 
-async def check_rate_limit(category: str, identifier: str, limit: int, window_seconds: int) -> tuple[bool, int]:
+async def check_rate_limit_info(category: str, identifier: str, limit: int, window_seconds: int) -> tuple[bool, int, int]:
     key = f"antrian:rate:{category}:{identifier}"
     redis_client = hub.redis
     if redis_client is not None and callable(getattr(redis_client, "eval", None)):
         try:
             count = int(await redis_client.eval(_RATE_SCRIPT, 1, key, window_seconds))
-            return count <= limit, max(1, window_seconds)
+            remaining = max(0, limit - count)
+            return count <= limit, remaining, max(1, window_seconds)
         except (RedisError, TypeError, ValueError):
             pass
     now = time.monotonic()
@@ -78,19 +79,31 @@ async def check_rate_limit(category: str, identifier: str, limit: int, window_se
         hits.popleft()
     if len(hits) >= limit:
         retry_after = max(1, math.ceil(hits[0] + window_seconds - now))
-        return False, retry_after
+        return False, 0, retry_after
     hits.append(now)
-    return True, 0
+    remaining = max(0, limit - len(hits))
+    return True, remaining, max(1, window_seconds)
 
 
-async def enforce_rate_limit(category: str, identifier: str, limit: int, window_seconds: int) -> None:
-    allowed, retry_after = await check_rate_limit(category, identifier, limit, window_seconds)
+async def check_rate_limit(category: str, identifier: str, limit: int, window_seconds: int) -> tuple[bool, int]:
+    allowed, _remaining, retry_after = await check_rate_limit_info(category, identifier, limit, window_seconds)
+    return allowed, (0 if allowed else retry_after)
+
+
+async def enforce_rate_limit(category: str, identifier: str, limit: int, window_seconds: int) -> dict[str, str]:
+    allowed, remaining, reset_seconds = await check_rate_limit_info(category, identifier, limit, window_seconds)
+    headers = {
+        "X-RateLimit-Limit": str(limit),
+        "X-RateLimit-Remaining": str(remaining),
+        "X-RateLimit-Reset": str(reset_seconds),
+    }
     if not allowed:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Terlalu banyak permintaan. Silakan coba lagi nanti.",
-            headers={"Retry-After": str(retry_after)},
+            headers={**headers, "Retry-After": str(reset_seconds)},
         )
+    return headers
 
 
 def request_identity(request: Request | WebSocket, suffix: str = "") -> str:

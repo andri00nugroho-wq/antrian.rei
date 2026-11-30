@@ -64,8 +64,8 @@ services:
     build:
       context: ./backend
     restart: unless-stopped
-    mem_limit: 512m
-    cpus: "1.0"
+    mem_limit: 768m
+    cpus: "2.0"
     environment: *backend-environment
     volumes:
       - media_data:/data/media
@@ -105,8 +105,8 @@ services:
       context: ./frontend
       args:
         BACKEND_API_URL: http://backend:8000
-    mem_limit: 256m
-    cpus: "0.5"
+    mem_limit: 512m
+    cpus: "2.0"
     environment:
       NEXT_PUBLIC_API_URL: ""
       NEXT_PUBLIC_WS_URL: ""
@@ -119,8 +119,8 @@ services:
   proxy:
     image: caddy:2-alpine
     restart: unless-stopped
-    mem_limit: 128m
-    cpus: "0.5"
+    mem_limit: 256m
+    cpus: "1.0"
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
     ports:

@@ -1,7 +1,7 @@
 {$SITE_ADDRESS:localhost} {
 	encode zstd gzip
 
-	@media_upload path /api/admin/media
+	@media_upload path /api/admin/media /api/superadmin/media
 	handle @media_upload {
 		request_body {
 			max_size 105MB
@@ -17,6 +17,9 @@
 		reverse_proxy backend:8000
 	}
 
+	@immutable_assets path /_next/static/* /logo-rei.png /logo-rei-2.png /emas-rei.jpg
+	header @immutable_assets Cache-Control "public, max-age=31536000, immutable"
+
 	handle {
 		request_body {
 			max_size 1MB
@@ -31,6 +34,7 @@
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		Permissions-Policy "camera=(self), microphone=(), geolocation=(self)"
 		Cross-Origin-Opener-Policy "same-origin"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ws: wss: https:; media-src 'self' blob: https:; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 		-Server
 		-X-Powered-By
 	}
