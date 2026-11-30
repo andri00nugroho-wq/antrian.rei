@@ -30,37 +30,37 @@ export function GoldPrices({ data, inverse = false, compact = false, showUpdated
             return (
               <section
                 key={tableId}
-                className="flex min-h-0 min-w-0 flex-col rounded-[1.25rem] border border-white/12 bg-gradient-to-b from-[#1e123b]/95 to-[#140b29]/98 p-2.5 text-white shadow-[0_18px_45px_-20px_rgba(0,0,0,0.75)]"
+                className="flex min-h-0 min-w-0 flex-col rounded-[1.25rem] border border-white/15 bg-gradient-to-b from-[#24144b]/95 via-[#190d36]/98 to-[#120826] p-3 text-white shadow-[0_22px_50px_-18px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.14)]"
                 aria-labelledby={`gold-table-tv-compact-${tableId}`}
               >
-                <div className="mb-1.5 flex items-start justify-between gap-3">
+                <div className="mb-2 flex items-start justify-between gap-3">
                   <div>
                     <h2 id={`gold-table-tv-compact-${tableId}`} className="text-[11px] font-black uppercase tracking-[0.12em] text-white sm:text-xs">
                       {table.judul} <span className="font-semibold lowercase tracking-normal text-slate-400">(dalam rupiah/gram)</span>
                     </h2>
                     {region ? <p className="mt-0.5 text-[10px] font-bold text-slate-400">Wilayah: {region.nama}</p> : null}
                   </div>
-                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                     Harga Emas Saat Ini
                   </span>
                 </div>
                 {items.length ? (
-                  <div className="grid min-h-0 flex-1 grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-7">
+                  <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-7">
                     {items.map((row, idx) => (
                       <div
                         key={`${row.produk}-${idx}`}
                         className={cx(
-                          "flex flex-col justify-center rounded-xl border px-2 py-1",
+                          "flex flex-col justify-center rounded-xl border px-2.5 py-1.5 transition-colors",
                           idx === 0
-                            ? "border-[#E5A93C]/55 bg-[#E5A93C]/[0.08] shadow-[inset_0_1px_0_rgba(229,169,60,0.2)]"
-                            : "border-white/10 bg-white/[0.04]",
+                            ? "border-[#E5A93C]/65 bg-gradient-to-br from-[#E5A93C]/22 via-[#E5A93C]/10 to-transparent shadow-[0_8px_20px_-10px_rgba(229,169,60,0.55),inset_0_1px_0_rgba(255,224,140,0.28)]"
+                            : "border-white/12 bg-gradient-to-b from-white/[0.08] to-white/[0.03] shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]",
                         )}
                       >
-                        <p className={cx("truncate text-[10px] font-extrabold leading-tight sm:text-[11px]", idx === 0 ? "text-[#E5A93C]" : "text-slate-300")} title={row.produk}>
+                        <p className={cx("truncate text-[10px] font-extrabold leading-tight sm:text-[11px]", idx === 0 ? "text-[#F3CA62]" : "text-slate-300")} title={row.produk}>
                           {row.produk.replace(/\s*\([^)]*\)/g, "")}
                         </p>
-                        <p className="mt-0.5 font-mono text-xs font-black tabular-nums leading-tight text-white sm:text-sm">
+                        <p className={cx("mt-0.5 font-mono text-xs font-black tabular-nums leading-tight sm:text-[15px]", idx === 0 ? "text-[#FFF6D6]" : "text-white")}>
                           {compactPrice(row.harga_format || currency.format(row.harga))}
                         </p>
                       </div>
@@ -82,7 +82,7 @@ export function GoldPrices({ data, inverse = false, compact = false, showUpdated
             return (
               <section
                 key={tableId}
-                className="flex min-h-0 min-w-0 flex-col rounded-[1.25rem] border border-white/12 bg-gradient-to-b from-[#1e123b]/95 to-[#140b29]/98 p-2.5 text-white shadow-[0_18px_45px_-20px_rgba(0,0,0,0.75)]"
+                className="flex min-h-0 min-w-0 flex-col rounded-[1.25rem] border border-white/15 bg-gradient-to-b from-[#24144b]/95 via-[#190d36]/98 to-[#120826] p-3 text-white shadow-[0_22px_50px_-18px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.14)]"
                 aria-labelledby={`gold-table-tv-compact-${tableId}`}
               >
                 <div className="mb-1.5">
@@ -99,7 +99,9 @@ export function GoldPrices({ data, inverse = false, compact = false, showUpdated
                           key={`${row.produk}-${idx}`}
                           className={cx(
                             "flex items-center justify-between gap-3 rounded-xl border px-2.5 py-1.5",
-                            idx === 0 ? "border-[#E5A93C]/50 bg-[#E5A93C]/[0.07]" : "border-white/10 bg-white/[0.04]",
+                            idx === 0
+                              ? "border-[#E5A93C]/65 bg-gradient-to-r from-[#E5A93C]/20 via-[#E5A93C]/10 to-transparent shadow-[0_8px_20px_-12px_rgba(229,169,60,0.55),inset_0_1px_0_rgba(255,224,140,0.25)]"
+                              : "border-white/12 bg-gradient-to-b from-white/[0.08] to-white/[0.03] shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]",
                           )}
                         >
                           <div className="min-w-0">
@@ -122,7 +124,7 @@ export function GoldPrices({ data, inverse = false, compact = false, showUpdated
                     {extras.length ? (
                       <div className="grid grid-cols-3 gap-1.5">
                         {extras.map((row, idx) => (
-                          <div key={`${row.produk}-extra-${idx}`} className="rounded-xl border border-white/10 bg-white/[0.04] px-2 py-1.5 text-center">
+                          <div key={`${row.produk}-extra-${idx}`} className="rounded-xl border border-white/12 bg-gradient-to-b from-white/[0.08] to-white/[0.03] px-2 py-1.5 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
                             <p className="truncate text-[9px] font-extrabold uppercase text-slate-400" title={row.produk}>
                               {row.produk.replace(/\s*\([^)]*\)/g, "")}
                             </p>
