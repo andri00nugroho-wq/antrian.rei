@@ -654,20 +654,19 @@ function OverviewSection({ onNavigate }: { onNavigate: (section: SuperadminSecti
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="overflow-hidden lg:col-span-2">
           <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-4">
-            <div><h2 className="font-black">Kesiapan cabang</h2><p className="mt-1 text-xs text-muted">Status operasional, wilayah harga, dan kanal WhatsApp.</p></div>
+            <div><h2 className="font-black">Kesiapan cabang</h2><p className="mt-1 text-xs text-muted">Status operasional dan wilayah harga.</p></div>
             <Badge tone="success"><Icon name="wifi" />Terhubung otomatis</Badge>
           </div>
           {branches.loading ? <LoadingState label="Memuat cabang..." /> : branches.error ? <div className="p-5"><ErrorState error={branches.error} onRetry={() => void branches.reload()} /></div> : branches.data?.items.length ? (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px]">
-                <thead className="bg-slate-50"><tr><th className={TABLE_HEAD}>Cabang</th><th className={TABLE_HEAD}>Status</th><th className={TABLE_HEAD}>Wilayah harga</th><th className={TABLE_HEAD}>WhatsApp</th><th className={TABLE_HEAD}>TV</th></tr></thead>
+              <table className="w-full min-w-[640px]">
+                <thead className="bg-slate-50"><tr><th className={TABLE_HEAD}>Cabang</th><th className={TABLE_HEAD}>Status</th><th className={TABLE_HEAD}>Wilayah harga</th><th className={TABLE_HEAD}>TV</th></tr></thead>
                 <tbody className="divide-y divide-line">
                   {branches.data.items.map((branch) => (
                     <tr key={branch.id} className="hover:bg-slate-50/70">
                       <td className={TABLE_CELL}><p className="font-extrabold">{branch.name}</p><p className="mt-0.5 text-[11px] font-bold text-muted">{branch.code}</p></td>
                       <td className={TABLE_CELL}><ActiveBadge active={branch.active} /></td>
                       <td className={TABLE_CELL}><p className="text-xs font-bold">{RegionLabel(branch.gold_karat_region, GOLD_REGIONS)}</p><p className="mt-1 text-[11px] text-muted">Beli: {RegionLabel(branch.gold_buyback_region, BUYBACK_REGIONS)}</p></td>
-                      <td className={TABLE_CELL}>{branch.apico_id_configured ? <Badge tone={branch.apico_id_enabled ? "success" : "warning"}>{branch.apico_id_enabled ? "Aktif" : "Siap"}</Badge> : <Badge tone="neutral">Belum diatur</Badge>}</td>
                       <td className={TABLE_CELL}><ButtonLink href={`/tv?branch=${encodeURIComponent(branch.code)}`} target="_blank" variant="outline" size="sm" icon="desktop">Buka</ButtonLink></td>
                     </tr>
                   ))}

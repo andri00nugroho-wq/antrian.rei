@@ -521,12 +521,11 @@ function DashboardSection({ branch }: { branch: User["branch"] }) {
       {resource.error && !dashboard ? <Card className="p-6"><ErrorState error={resource.error} onRetry={() => void resource.reload()} /></Card> : resource.loading ? <Card><LoadingState label="Memuat ringkasan..." /></Card> : dashboard ? (
         <>
           {resource.error ? <Alert tone="danger" className="mb-4">Data terakhir masih ditampilkan. {errorMessage(resource.error)}</Alert> : null}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard icon="ticket" label="Total tiket" value={dashboard.daily.totals.total} detail={formatDate(dashboard.daily.date)} />
             <StatCard icon="circleCheck" label="Selesai" value={dashboard.daily.totals.completed} detail={`${dashboard.daily.totals.cancelled} dibatalkan`} tone="blue" />
             <StatCard icon="users" label="Menunggu" value={dashboard.active_waiting} detail="Antrian aktif" tone="gold" />
             <StatCard icon="headset" label="Dilayani" value={dashboard.active_serving} detail="Sedang berlangsung" tone="navy" />
-            <StatCard icon="whatsapp" label="WhatsApp Cabang" value={dashboard.apico_id_enabled ? "Aktif" : "Nonaktif"} detail="Notifikasi otomatis" tone="brand" />
           </div>
           <div className="mt-5 grid items-start gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(320px,0.75fr)]">
             <Card className="overflow-hidden">
