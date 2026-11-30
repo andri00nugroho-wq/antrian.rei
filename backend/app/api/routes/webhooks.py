@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...config import get_settings
 from ...database import get_db
 from ...models import Branch, QrToken, SessionStatus, Ticket, TicketStatus, WaMessage, WaSession, WebhookEvent
 from ...services.apico_id import extract_phone, extract_provider_message_id, extract_text
@@ -128,7 +129,8 @@ async def process_apico_id_webhook(
 ) -> dict[str, bool | int]:
     branch = await get_branch(db, branch_code, active_only=True)
     secret = decrypt_secret(branch.apico_id_webhook_secret)
-    if central_router and (not branch.apico_id_enabled or not secret):
+    wa_enabled = branch.apico_id_enabled
+    if central_router and (not wa_enabled or not secret):
         fallback = await db.scalar(
             select(Branch)
             .where(Branch.active.is_(True), Branch.apico_id_enabled.is_(True))
@@ -138,7 +140,13 @@ async def process_apico_id_webhook(
         if fallback:
             branch = fallback
             secret = decrypt_secret(fallback.apico_id_webhook_secret)
-    if not branch.apico_id_enabled or not secret:
+            wa_enabled = fallback.apico_id_enabled
+        if not wa_enabled or not secret:
+            settings = get_settings()
+            if settings.apico_id_enabled and settings.apico_id_webhook_secret:
+                secret = settings.apico_id_webhook_secret
+                wa_enabled = True
+    if not wa_enabled or not secret:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="WhatsApp cabang belum dikonfigurasi")
     raw_body = await request.body()
     supplied = request.headers.get("X-Webhook-Signature", "")

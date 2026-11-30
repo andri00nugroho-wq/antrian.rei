@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dataclasses import dataclass
 
+from ..config import get_settings
 from ..models import Branch, Counter, Service
 from .secrets import decrypt_secret
 
@@ -121,6 +122,8 @@ def _extract_branch_wa_config(branch: Branch) -> ResolvedWaConfig | None:
 
 
 async def resolve_branch_wa_config(db: AsyncSession, branch: Branch) -> ResolvedWaConfig | None:
+    if not branch.active:
+        return None
     direct = _extract_branch_wa_config(branch)
     if direct:
         return direct
@@ -131,5 +134,17 @@ async def resolve_branch_wa_config(db: AsyncSession, branch: Branch) -> Resolved
         .limit(1)
     )
     if central and central.id != branch.id:
-        return _extract_branch_wa_config(central)
+        extracted = _extract_branch_wa_config(central)
+        if extracted:
+            return extracted
+    settings = get_settings()
+    if settings.apico_id_enabled and settings.apico_id_wa_number and settings.apico_id_auth_token:
+        return ResolvedWaConfig(
+            enabled=True,
+            api_base_url=settings.apico_id_api_base_url,
+            auth_token=settings.apico_id_auth_token,
+            wa_number=settings.apico_id_wa_number,
+            phone_number_id=settings.apico_id_phone_number_id,
+            webhook_secret=settings.apico_id_webhook_secret,
+        )
     return None
