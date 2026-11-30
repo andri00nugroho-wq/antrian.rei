@@ -80,9 +80,10 @@ from ...services.activity_service import record_activity
 from ...services.apico_id import ApiCoIdError, normalize_phone
 from ...services.branch_service import ensure_standard_counters, ensure_standard_services
 from ...services.gold_price_service import BUYBACK_REGIONS, KARAT_REGIONS
+from ...services.jobs import enqueue_realtime_event
 from ...services.queue_service import business_today
 from ...services.rate_limit import client_ip, enforce_rate_limit
-from ...services.realtime import enqueue_realtime_event, hub
+from ...services.realtime import hub
 from ...services.rei_branches import ReiBranchError, fetch_rei_branches
 from ...services.secrets import decrypt_secret, encrypt_secret
 from ...services.settings_service import DEFAULT_SETTINGS, get_settings_map, set_settings
