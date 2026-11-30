@@ -33,7 +33,6 @@ import type {
   BranchAdminInput,
   BranchInput,
   BranchListResponse,
-  BranchWhatsAppInput,
   CustomerApiConfig,
   CustomerListResponse,
   GlobalTicket,
@@ -759,7 +758,6 @@ function BranchesSection() {
   const [search, setSearch] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Branch | null>(null);
-  const [whatsappBranch, setWhatsappBranch] = useState<Branch | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const filtered = (resource.data?.items ?? []).filter((branch) => `${branch.name} ${branch.code}`.toLowerCase().includes(search.toLowerCase().trim()));
 
@@ -784,8 +782,8 @@ function BranchesSection() {
         </div>
         {resource.loading ? <LoadingState label="Memuat daftar cabang..." /> : filtered.length ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px]">
-              <thead className="bg-slate-50"><tr><th className={TABLE_HEAD}>Cabang</th><th className={TABLE_HEAD}>Status</th><th className={TABLE_HEAD}>Harga karat</th><th className={TABLE_HEAD}>Harga beli kembali</th><th className={TABLE_HEAD}>WhatsApp</th><th className={TABLE_HEAD}>Aksi</th></tr></thead>
+            <table className="w-full min-w-[820px]">
+              <thead className="bg-slate-50"><tr><th className={TABLE_HEAD}>Cabang</th><th className={TABLE_HEAD}>Status</th><th className={TABLE_HEAD}>Harga karat</th><th className={TABLE_HEAD}>Harga beli kembali</th><th className={TABLE_HEAD}>Aksi</th></tr></thead>
               <tbody className="divide-y divide-line">
                 {filtered.map((branch) => (
                   <tr key={branch.id} className="hover:bg-slate-50/70">
@@ -793,8 +791,7 @@ function BranchesSection() {
                     <td className={TABLE_CELL}><ActiveBadge active={branch.active} /></td>
                     <td className={TABLE_CELL}><p className="text-xs font-bold">{RegionLabel(branch.gold_karat_region, GOLD_REGIONS)}</p></td>
                     <td className={TABLE_CELL}><p className="text-xs font-bold">{RegionLabel(branch.gold_buyback_region, BUYBACK_REGIONS)}</p></td>
-                    <td className={TABLE_CELL}><div className="flex flex-col items-start gap-1.5">{branch.apico_id_configured ? <Badge tone={branch.apico_id_enabled ? "success" : "warning"}><Icon name="whatsapp" />{branch.apico_id_enabled ? "Aktif" : "Nonaktif"}</Badge> : <Badge>Belum diatur</Badge>}{branch.apico_id_wa_number ? <span className="text-[11px] font-semibold text-muted">{branch.apico_id_wa_number}</span> : null}</div></td>
-                    <td className={TABLE_CELL}><div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" icon="edit" onClick={() => openEdit(branch)}>Ubah</Button><Button variant="secondary" size="sm" icon="whatsapp" onClick={() => setWhatsappBranch(branch)}>WhatsApp</Button><ButtonLink href={`/tv?branch=${encodeURIComponent(branch.code)}`} target="_blank" variant="ghost" size="sm" icon="desktop" aria-label={`Buka TV ${branch.name}`}><span className="sr-only">Buka TV</span></ButtonLink></div></td>
+                    <td className={TABLE_CELL}><div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" icon="edit" onClick={() => openEdit(branch)}>Ubah</Button><ButtonLink href={`/tv?branch=${encodeURIComponent(branch.code)}`} target="_blank" variant="ghost" size="sm" icon="desktop" aria-label={`Buka TV ${branch.name}`}><span className="sr-only">Buka TV</span></ButtonLink></div></td>
                   </tr>
                 ))}
               </tbody>
@@ -803,7 +800,6 @@ function BranchesSection() {
         ) : <EmptyState icon="building" title={search ? "Cabang tidak ditemukan" : "Belum ada cabang"} description={search ? "Coba kata kunci lain." : "Tambahkan cabang baru; empat layanan standar akan dibuat otomatis."} action={search ? undefined : <Button icon="plus" onClick={openCreate}>Tambah cabang</Button>} />}
       </Card>
       {formOpen ? <BranchFormModal branch={editing} branches={resource.data?.items ?? []} onClose={() => setFormOpen(false)} onSaved={async (message) => { setFormOpen(false); setNotice({ tone: "success", message }); await resource.reload(true); }} /> : null}
-      {whatsappBranch ? <BranchWhatsAppModal branch={whatsappBranch} onClose={() => setWhatsappBranch(null)} onSaved={async (branch) => { setWhatsappBranch(null); setNotice({ tone: "success", message: `Konfigurasi WhatsApp ${branch.name} berhasil disimpan.` }); await resource.reload(true); }} /> : null}
     </div>
   );
 }
@@ -953,48 +949,6 @@ function BranchFormModal({ branch, branches, onClose, onSaved }: { branch: Branc
           </div>
         ) : null}
         {!branch ? <Alert tone="info">Cabang baru otomatis mendapat layanan standar dan data staf cabang (berstatus Nonaktif).</Alert> : null}
-      </form>
-    </Modal>
-  );
-}
-
-function BranchWhatsAppModal({ branch, onClose, onSaved }: { branch: Branch; onClose: () => void; onSaved: (branch: Branch) => Promise<void> }) {
-  const [draft, setDraft] = useState<BranchWhatsAppInput>({
-    enabled: branch.apico_id_enabled,
-    api_base_url: "https://use.api.co.id/whatsapp/v1",
-    wa_number: branch.apico_id_wa_number ?? "",
-    phone_number_id: branch.apico_id_phone_number_id ?? "",
-    auth_token: "",
-    webhook_secret: "",
-  });
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setSaving(true);
-    setError(null);
-    try {
-      const updated = await api.updateBranchWhatsApp(branch.id, draft);
-      await onSaved(updated);
-    } catch (saveError) {
-      setError(errorMessage(saveError));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Modal open onClose={onClose} title={`WhatsApp ${branch.name}`} description="Konfigurasi integrasi API.co.id untuk cabang ini." footer={<><Button variant="outline" onClick={onClose} disabled={saving}>Batal</Button><Button type="submit" form="branch-wa-form" icon="check" loading={saving}>Simpan</Button></>}>
-      <form id="branch-wa-form" onSubmit={submit} className="space-y-4">
-        {error ? <Alert tone="danger">{error}</Alert> : null}
-        <label className="flex items-start gap-3 rounded-xl border border-line bg-slate-50/70 p-4"><input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} className="mt-0.5 h-4 w-4 rounded border-line text-brand focus:ring-brand" /><span><span className="text-sm font-extrabold text-ink">Aktifkan WhatsApp cabang</span></span></label>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Nomor WhatsApp" htmlFor="wa-number" required><Input id="wa-number" value={draft.wa_number} onChange={(e) => setDraft({ ...draft, wa_number: e.target.value })} placeholder="628xxxxxxxxxx" maxLength={32} required /></Field>
-          <Field label="Phone Number ID" htmlFor="wa-phone-id" required><Input id="wa-phone-id" value={draft.phone_number_id} onChange={(e) => setDraft({ ...draft, phone_number_id: e.target.value })} placeholder="ID nomor API.co.id" maxLength={160} required /></Field>
-        </div>
-        <Field label="Auth token" htmlFor="wa-token"><Input id="wa-token" type="password" value={draft.auth_token} onChange={(e) => setDraft({ ...draft, auth_token: e.target.value })} placeholder={branch.apico_id_configured ? "Sudah tersimpan; isi jika ingin ganti" : "Token API.co.id"} /></Field>
-        <Field label="Webhook secret" htmlFor="wa-webhook-secret"><Input id="wa-webhook-secret" type="password" value={draft.webhook_secret} onChange={(e) => setDraft({ ...draft, webhook_secret: e.target.value })} placeholder={branch.apico_id_configured ? "Sudah tersimpan; isi jika ingin ganti" : "Minimal 16 karakter"} /></Field>
       </form>
     </Modal>
   );
@@ -2353,7 +2307,7 @@ function SuperadminSettingsSection() {
                 </span>
                 <div>
                   <h2 className="text-base font-black text-ink">Koneksi Gateway WhatsApp (api.co.id)</h2>
-                  <p className="mt-0.5 text-xs text-muted">Konfigurasi server utama &amp; fallback untuk semua cabang aktif.</p>
+                  <p className="mt-0.5 text-xs text-muted">1 nomor WhatsApp utama yang melayani seluruh cabang aktif.</p>
                 </div>
               </div>
               <Badge tone={data.server_enabled ? "success" : "danger"}>
@@ -2432,16 +2386,16 @@ function SuperadminSettingsSection() {
           <Card className="overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">
               <div>
-                <h2 className="font-black text-ink">Status &amp; Penggunaan WhatsApp per Cabang</h2>
-                <p className="mt-0.5 text-xs text-muted">Nomor aktif yang dipakai tiap cabang serta statistik tiket dan pesan WA.</p>
+                <h2 className="font-black text-ink">Penggunaan WhatsApp per Cabang</h2>
+                <p className="mt-0.5 text-xs text-muted">Statistik tiket dan pesan WhatsApp customer di tiap cabang.</p>
               </div>
               <Badge tone="info">{data.branches.length} cabang</Badge>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[880px] border-collapse text-left">
+              <table className="w-full min-w-[680px] border-collapse text-left">
                 <thead className="bg-slate-50">
                   <tr>
-                    {["Cabang", "Status Koneksi", "Nomor WA & WABA ID", "Tiket WA", "Sesi QR", "Terkirim", "Gagal", "Masuk"].map((col) => (
+                    {["Cabang", "Tiket WA", "Sesi QR", "Terkirim", "Gagal", "Masuk"].map((col) => (
                       <th key={col} scope="col" className="px-4 py-3 text-[10px] font-black uppercase tracking-wider text-muted">{col}</th>
                     ))}
                   </tr>
@@ -2452,19 +2406,6 @@ function SuperadminSettingsSection() {
                       <td className="px-4 py-3.5">
                         <p className="font-extrabold text-ink">{b.branch_name}</p>
                         <p className="font-mono text-xs text-muted">{b.branch_code}</p>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        {b.direct_configured ? (
-                          <Badge tone="success">Terhubung Langsung</Badge>
-                        ) : b.using_central_fallback ? (
-                          <Badge tone="gold">Fallback Pusat</Badge>
-                        ) : (
-                          <Badge tone="danger">Belum Terhubung</Badge>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <p className="font-mono text-xs font-extrabold text-ink">{b.effective_wa_number || "-"}</p>
-                        <p className="font-mono text-[11px] text-muted">{b.effective_phone_number_id ? `ID: ${b.effective_phone_number_id}` : "-"}</p>
                       </td>
                       <td className="px-4 py-3.5 font-mono font-black text-brand">{b.wa_tickets}</td>
                       <td className="px-4 py-3.5 font-mono font-bold text-ink">{b.wa_sessions}</td>
