@@ -706,8 +706,7 @@ function OverviewSection({ onNavigate }: { onNavigate: (section: SuperadminSecti
         ) : <EmptyState icon="building" title="Belum ada data cabang" description="Data kepadatan cabang hari ini akan muncul di sini." />}
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="overflow-hidden lg:col-span-2">
+      <Card className="overflow-hidden">
           <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-4">
             <div><h2 className="font-black">Kesiapan cabang</h2><p className="mt-1 text-xs text-muted">Status operasional, wilayah harga, serta akses TV, Kiosk, dan Loket.</p></div>
             <Badge tone="success"><Icon name="wifi" />Terhubung otomatis</Badge>
@@ -728,20 +727,8 @@ function OverviewSection({ onNavigate }: { onNavigate: (section: SuperadminSecti
                 </tbody>
               </table>
             </div>
-          ) : <EmptyState icon="building" title="Belum ada cabang" description="Tambahkan cabang pertama untuk mulai melayani pelanggan." />}
-        </Card>
-        <Card className="overflow-hidden !border-white/10 !bg-navy p-6 text-white">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 text-gold"><Icon name="shield" size="lg" /></span>
-          <p className="mt-6 text-[10px] font-extrabold uppercase tracking-[0.18em] text-gold">Isolasi data</p>
-          <h2 className="mt-2 text-2xl font-black leading-tight">Satu database.<br />Batas cabang yang ketat.</h2>
-          <p className="mt-3 text-sm leading-relaxed text-slate-300">Tiket, booking, loket, WhatsApp, job, dan laporan dibatasi oleh branch_id. Kanal realtime juga memakai kode cabang.</p>
-          <div className="mt-6 space-y-3 border-t border-white/10 pt-5 text-xs font-bold text-slate-300">
-            <p className="flex items-center gap-2"><Icon name="check" className="text-emerald-400" />Layanan standar dibuat otomatis</p>
-            <p className="flex items-center gap-2"><Icon name="check" className="text-emerald-400" />Rahasia WhatsApp tersimpan terenkripsi</p>
-            <p className="flex items-center gap-2"><Icon name="check" className="text-emerald-400" />Harga emas mengikuti wilayah cabang</p>
-          </div>
-        </Card>
-      </div>
+        ) : <EmptyState icon="building" title="Belum ada cabang" description="Tambahkan cabang pertama untuk mulai melayani pelanggan." />}
+      </Card>
 
       <Modal
         open={trafficOpen}
