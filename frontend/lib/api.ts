@@ -237,7 +237,7 @@ export const api = {
   uploadMedia: (file: File) => {
     const body = new FormData();
     body.append("file", file);
-    return request<MediaUploadRead>("/api/admin/media", { method: "POST", body }, 120000);
+    return request<MediaUploadRead>("/api/admin/media", { method: "POST", body }, 300000);
   },
   adminDashboard: (date: string) => request<AdminDashboard>(`/api/admin/dashboard${queryString({ date })}`),
   adminServices: () => request<Service[]>("/api/admin/services"),
@@ -342,7 +342,7 @@ export const api = {
   uploadSuperadminMedia: (file: File) => {
     const body = new FormData();
     body.append("file", file);
-    return request<MediaUploadRead>("/api/superadmin/media", { method: "POST", body }, 120000);
+    return request<MediaUploadRead>("/api/superadmin/media", { method: "POST", body }, 300000);
   },
   superadminSyncBranchStaff: (branchId: Id) =>
     post<BranchStaffSyncResult>(`/api/superadmin/branches/${encodeURIComponent(String(branchId))}/sync-staff`),

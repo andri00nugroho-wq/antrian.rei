@@ -6,6 +6,9 @@ const nextConfig: NextConfig = {
   output: "standalone",
   reactStrictMode: true,
   poweredByHeader: false,
+  experimental: {
+    proxyClientMaxBodySize: "105mb",
+  },
   async headers() {
     return [
       {

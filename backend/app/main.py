@@ -42,7 +42,7 @@ class RequestBodyLimitMiddleware:
         if scope["type"] != "http" or scope["method"] not in {"POST", "PUT", "PATCH"}:
             await self.app(scope, receive, send)
             return
-        if scope.get("path") == "/api/admin/media":
+        if scope.get("path") in {"/api/admin/media", "/api/superadmin/media"}:
             await self.app(scope, receive, send)
             return
         chunks: list[bytes] = []
