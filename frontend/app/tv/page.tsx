@@ -353,64 +353,209 @@ export default function TvPage() {
   const calls = [...(display?.called ?? [])].sort((a, b) => new Date(b.called_at ?? 0).getTime() - new Date(a.called_at ?? 0).getTime());
   const serving = display?.serving ?? [];
   const activeCall = calls[0] ?? serving[0] ?? null;
-  const recentCall =
-    calls[1] ??
-    (calls[0] && serving[0] && serving[0].id !== calls[0].id ? serving[0] : null);
+  const recentCalls = calls.filter((c) => c.id !== activeCall?.id).slice(0, 3);
   const nextTicket = display?.next[0] ?? null;
   const hasVideo = Boolean(display?.tv_video.enabled && videoUrl);
 
+  const goldTables = display?.gold_prices ? Object.entries(display.gold_prices.tabel) : [];
+  const karatEntry = goldTables.find(([, t]) => !t.kolom.includes("kadar")) ?? goldTables[0];
+  const buybackEntry = goldTables.find(([, t]) => t.kolom.includes("kadar")) ?? goldTables[1];
+  const goldCurrency = new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: display?.gold_prices?.mata_uang || "IDR",
+    maximumFractionDigits: 0,
+  });
+  const formatKaratPrice = (value: string) => value.replace(/^Rp\s*/i, "");
+  const formatRpPrice = (value: string | null | undefined, raw: number) => {
+    const base = value || goldCurrency.format(raw);
+    return base.replace(/^Rp\s+/i, "Rp");
+  };
+
   return (
-    <main className="tv-dashboard tv-pattern flex min-h-dvh flex-col text-white">
+    <main
+      className="flex min-h-dvh flex-col text-[#1F1235] lg:h-dvh lg:overflow-hidden"
+      style={{
+        background:
+          "radial-gradient(circle at 12% 18%, rgba(236, 229, 252, 0.75), transparent 36rem), radial-gradient(circle at 88% 82%, rgba(232, 224, 249, 0.7), transparent 38rem), linear-gradient(180deg, #FBF9FE 0%, #F4F1FA 100%)",
+      }}
+    >
       <a href="#tv-content" className="skip-link">Lewati ke informasi antrian</a>
-      <header className="tv-header border-b border-white/10 bg-[#140833]/85 text-white backdrop-blur-xl shadow-[0_12px_36px_-18px_rgba(0,0,0,0.75)]">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-1.5 sm:px-6 lg:px-10">
-          <Brand inverse />
-          <div className="order-4 flex items-center gap-2 rounded-xl border border-gold/30 bg-white/[0.08] px-3.5 py-1.5 backdrop-blur-md sm:order-none">
-            <span className="text-[10px] font-black uppercase tracking-wider text-gold">Cabang</span>
-            <span className="text-sm font-black text-white">{display?.branch?.name ?? branchCode}</span>
+
+      <header className="shrink-0 border-b border-purple-100/90 bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-10">
+          <div className="flex items-center gap-3">
+            <BrandMark className="h-9 w-9 rounded-xl shadow-sm" priority />
+            <span className="text-sm font-black uppercase tracking-[0.16em] text-[#9B782A] sm:text-base">
+              Raja Emas Indonesia
+            </span>
           </div>
-          <div className="order-3 w-full text-center sm:order-none sm:w-auto sm:text-right">
-            <p className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-slate-300">
-              {now ? formatDate(now.toISOString(), { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Waktu server"}
-            </p>
-            <p className="mt-0.5 font-mono text-2xl font-black tabular-nums tracking-tight text-white drop-shadow-[0_2px_10px_rgba(212,175,55,0.25)] sm:text-3xl">{now ? formatClock(now) : "--:--:--"}</p>
-          </div>
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <ConnectionBadge status={socketStatus} />
-            <span className="rounded-full border border-white/10 bg-white/[0.08] px-3 py-1.5 text-[11px] font-extrabold text-slate-200">Diperbarui {formatTime(lastUpdated)}</span>
-            <Button
-              variant="outline"
-              size="sm"
-              icon={muted ? "volumeOff" : "volume"}
-              onClick={toggleMute}
-              className={audioBlocked && !muted ? "animate-pulse border-amber-400 bg-amber-400/20 text-amber-100 hover:bg-amber-400/30" : "border-white/15 bg-white/[0.08] text-white hover:bg-white/15"}
-              aria-label={muted ? "Aktifkan pengumuman suara" : audioBlocked ? "Izinkan suara panggilan" : "Bisukan pengumuman suara"}
-            >
-              {muted ? "Aktifkan suara" : audioBlocked ? "Klik aktifkan suara" : "Suara aktif"}
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              icon={fullscreen ? "compress" : "expand"}
-              onClick={() => void toggleFullscreen()}
-              className="border-white/15 bg-white/[0.08] text-white hover:bg-white/15"
-              aria-label={fullscreen ? "Keluar dari layar penuh" : "Tampilkan layar penuh"}
-              title={fullscreen ? "Keluar layar penuh" : "Layar penuh"}
-            />
+
+          <div className="flex flex-wrap items-center justify-end gap-3 sm:gap-4">
+            <div className="flex items-center gap-2">
+              <ConnectionBadge status={socketStatus} />
+              <button
+                type="button"
+                onClick={toggleMute}
+                className={cx(
+                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold transition",
+                  audioBlocked && !muted
+                    ? "animate-pulse border-amber-400 bg-amber-50 text-amber-800"
+                    : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                )}
+                aria-label={muted ? "Aktifkan pengumuman suara" : audioBlocked ? "Izinkan suara panggilan" : "Bisukan pengumuman suara"}
+              >
+                <Icon name={muted ? "volumeOff" : "volume"} />
+                <span className="hidden sm:inline">{muted ? "Suara mati" : audioBlocked ? "Aktifkan suara" : "Suara aktif"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void toggleFullscreen()}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100"
+                aria-label={fullscreen ? "Keluar dari layar penuh" : "Tampilkan layar penuh"}
+                title={fullscreen ? "Keluar layar penuh" : "Layar penuh"}
+              >
+                <Icon name={fullscreen ? "compress" : "expand"} />
+              </button>
+            </div>
+
+            <div className="flex items-baseline gap-3 border-l border-slate-200 pl-3 sm:pl-4">
+              <p className="text-xs font-semibold text-slate-500 sm:text-sm">
+                {now ? formatDate(now.toISOString(), { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Memuat tanggal"}
+              </p>
+              <p className="font-mono text-2xl font-extrabold tabular-nums tracking-tight text-[#1F1235] sm:text-[1.75rem]">
+                {now ? formatClock(now).slice(0, 5).replace(":", ".") : "--.--"}
+              </p>
+            </div>
           </div>
         </div>
       </header>
 
-      <div id="tv-content" className="tv-content mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-2 px-4 py-2 sm:px-6 lg:px-10">
-        {loading ? <div className="flex flex-1 items-center justify-center"><LoadingState label="Menghubungkan ke layanan antrian..." /></div> : error && !display ? <div className="mx-auto w-full max-w-xl"><ErrorState error={error} onRetry={() => void loadDisplay()} /></div> : (
+      <div id="tv-content" className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-3 px-4 py-3 sm:px-6 lg:min-h-0 lg:px-10 lg:py-4">
+        {loading ? (
+          <div className="flex flex-1 items-center justify-center">
+            <LoadingState label="Menghubungkan ke layanan antrian..." />
+          </div>
+        ) : error && !display ? (
+          <div className="mx-auto w-full max-w-xl">
+            <ErrorState error={error} onRetry={() => void loadDisplay()} />
+          </div>
+        ) : (
           <>
-            {error ? <div className="rounded-xl border border-amber-300/60 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800" role="status">Menampilkan data terakhir. {errorMessage(error)}</div> : null}
-            {speechError ? <div className="rounded-xl border border-amber-300/60 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800" role="status">{speechError}</div> : null}
-            <div className="tv-overview tv-has-video grid gap-2.5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1.85fr)_minmax(18.5rem,0.75fr)]">
-              <section className="tv-video-panel flex min-h-0 flex-col overflow-hidden rounded-[1.5rem] border border-gold/25 bg-[#090318] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.08)]" aria-label="Video cabang">
-                <div className="tv-video-stage">
-                {display && hasVideo ? (
-                  youtubeEmbedUrl ? (
+            {error ? (
+              <div className="shrink-0 rounded-xl border border-amber-300/70 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800" role="status">
+                Menampilkan data terakhir. {errorMessage(error)}
+              </div>
+            ) : null}
+            {speechError ? (
+              <div className="shrink-0 rounded-xl border border-amber-300/70 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800" role="status">
+                {speechError}
+              </div>
+            ) : null}
+
+            <div className="shrink-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h1 className="text-xl font-extrabold tracking-tight text-[#2B174D] sm:text-2xl">
+                    Selamat datang di Raja Emas Indonesia
+                  </h1>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold text-slate-500 sm:text-sm">
+                    <Icon name="location" className="text-slate-400" />
+                    <span>{display?.branch?.name ?? branchCode}</span>
+                  </p>
+                </div>
+                {refreshing ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400">
+                    <Icon name="refresh" spin /> Memperbarui
+                  </span>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="grid flex-1 gap-4 lg:min-h-0 lg:grid-cols-[minmax(300px,0.9fr)_minmax(0,2.1fr)]">
+              {/* LEFT COLUMN: Nomor Antrian + Harga Jual */}
+              <div className="flex flex-col gap-4 lg:min-h-0">
+                <section
+                  aria-labelledby="queue-title"
+                  className={cx(
+                    "flex flex-col justify-between rounded-[1.5rem] border border-purple-100/90 bg-white px-6 py-5 shadow-[0_14px_35px_-18px_rgba(49,27,91,0.18)] transition-all",
+                    callFlash && "ring-2 ring-[#9B782A] border-[#9B782A]"
+                  )}
+                >
+                  <div className="text-center">
+                    <p id="queue-title" className="text-xs font-semibold text-slate-500 sm:text-sm">
+                      Nomor antrian
+                    </p>
+                    <p className="mt-1 font-mono text-6xl font-black leading-none tracking-tight text-[#311B5B] sm:text-[4.5rem]">
+                      {activeCall ? activeCall.ticket_code : "—"}
+                    </p>
+                    <div className="mt-2.5 flex items-center justify-center gap-3">
+                      <span className="h-[2px] w-7 rounded-full bg-[#B59241]/70" />
+                      <span className="text-xl font-extrabold tracking-tight text-[#9B782A] sm:text-2xl">
+                        {activeCall ? activeCall.counter_name || "Loket" : "Menunggu"}
+                      </span>
+                      <span className="h-[2px] w-7 rounded-full bg-[#B59241]/70" />
+                    </div>
+                  </div>
+
+                  <div className="mt-5 grid grid-cols-[auto_1fr] items-end gap-5 border-t border-slate-100 pt-4">
+                    <div>
+                      <p className="text-[11px] font-semibold text-slate-500">Antrian berikutnya</p>
+                      <p className="mt-1 font-mono text-xl font-black tracking-tight text-[#1F1235] sm:text-2xl">
+                        {nextTicket?.ticket_code || "—"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-semibold text-slate-500">Panggilan terakhir</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xl font-black tracking-tight text-[#1F1235] sm:text-2xl">
+                        {recentCalls.length ? (
+                          recentCalls.map((item) => (
+                            <span key={item.id}>{item.ticket_code}</span>
+                          ))
+                        ) : (
+                          <span className="text-slate-300">—</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                <section
+                  aria-label="Harga jual per gram"
+                  className="flex flex-1 flex-col justify-between rounded-[1.5rem] border border-purple-100/90 bg-white px-6 py-5 shadow-[0_14px_35px_-18px_rgba(49,27,91,0.16)] lg:min-h-0"
+                >
+                  <div className="mb-2 flex items-baseline gap-1.5">
+                    <h2 className="text-sm font-extrabold text-[#1F1235] sm:text-base">Harga jual</h2>
+                    <span className="text-xs font-medium text-slate-400">(per gram)</span>
+                  </div>
+                  {buybackEntry?.[1]?.wilayah?.[0]?.harga?.length ? (
+                    <div className="flex flex-1 flex-col justify-between divide-y divide-slate-100">
+                      {buybackEntry[1].wilayah[0].harga.slice(0, 6).map((row, idx) => (
+                        <div key={`${row.produk}-${idx}`} className="flex items-center justify-between gap-3 py-2 first:pt-1 last:pb-0">
+                          <span className="truncate text-xs font-medium text-slate-600 sm:text-sm" title={row.produk}>
+                            {row.produk.replace(/\s*\([^)]*\)/g, "")}
+                          </span>
+                          <span className="shrink-0 font-mono text-xs font-extrabold tabular-nums text-[#1F1235] sm:text-sm">
+                            {formatRpPrice(row.harga_format, row.harga)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="my-auto text-center text-xs font-semibold text-slate-400">
+                      Data harga jual belum tersedia.
+                    </p>
+                  )}
+                </section>
+              </div>
+
+              {/* RIGHT COLUMN: Video Perusahaan + Harga Emas Per Karat */}
+              <div className="flex flex-col gap-4 lg:min-h-0">
+                <section
+                  aria-label="Video perusahaan"
+                  className="relative flex min-h-[220px] flex-1 overflow-hidden rounded-[1.5rem] bg-[#331B5B] shadow-[0_18px_45px_-20px_rgba(49,27,91,0.45)]"
+                >
+                  {display && hasVideo ? (
+                    youtubeEmbedUrl ? (
                       <iframe
                         key={youtubeEmbedUrl}
                         ref={youtubeFrameRef}
@@ -418,159 +563,91 @@ export default function TvPage() {
                         allow="autoplay; encrypted-media; picture-in-picture"
                         allowFullScreen
                         onLoad={() => setLoadedYouTubeUrl(youtubeEmbedUrl)}
-                        className="tv-video-media"
+                        className="h-full w-full border-0"
                       />
-                  ) : videoError ? (
-                    <div className="flex h-full w-full items-center justify-center bg-slate-900 px-6 text-center text-sm font-bold text-amber-200" role="status">{videoError}</div>
+                    ) : videoError ? (
+                      <div className="flex h-full w-full items-center justify-center px-6 text-center text-sm font-bold text-amber-200" role="status">
+                        {videoError}
+                      </div>
+                    ) : (
+                      <video
+                        ref={videoElRef}
+                        key={videoUrl}
+                        src={mediaUrl(videoUrl)}
+                        autoPlay
+                        muted={effectiveVideoMuted}
+                        loop
+                        playsInline
+                        controls
+                        preload="metadata"
+                        onError={() => setFailedVideoUrl(videoUrl)}
+                        onEnded={() => {
+                          const el = videoElRef.current;
+                          if (el) {
+                            el.currentTime = 0;
+                            void el.play();
+                          }
+                        }}
+                        id={`tv-video-${videoUrl}`}
+                        className="h-full w-full object-cover"
+                      />
+                    )
                   ) : (
-                    <video ref={videoElRef} key={videoUrl} src={mediaUrl(videoUrl)} autoPlay muted={effectiveVideoMuted} loop playsInline controls preload="metadata" onError={() => setFailedVideoUrl(videoUrl)} onEnded={() => { const el = videoElRef.current; if (el) { el.currentTime = 0; void el.play(); } }} id={`tv-video-${videoUrl}`} className="tv-video-media" />
-                  )
-                ) : (
-                  <div className="dark-grid flex h-full w-full flex-col items-center justify-center px-6 text-center text-white">
-                    <BrandMark className="h-16 w-16 rounded-2xl shadow-lg" />
-                    <p className="mt-4 text-xs font-extrabold uppercase tracking-[0.22em] text-gold">Raja Emas Indonesia</p>
-                    <p className="mt-1 text-xl font-black tracking-tight">{display?.branch.name || branchCode}</p>
-                  </div>
-                )}
-                </div>
-              </section>
-              <section className="tv-queue-panel flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.5rem] border border-white/15 bg-gradient-to-b from-[#281463]/95 via-[#1c0d47]/95 to-[#130733]/98 text-white shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl" aria-labelledby="queue-title">
-                <div className="flex min-h-0 flex-1 flex-col gap-2.5">
-                  {/* Hero Active Call Card */}
-                  <div
-                    className={cx(
-                      "relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden rounded-2xl border border-[#3a2468]/80 bg-gradient-to-br from-[#231347]/95 via-[#190e36]/98 to-[#120928] p-3 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.65)] transition-all sm:p-3.5",
-                      callFlash && "tv-call-flash ring-2 ring-[#E5A93C] border-[#E5A93C]/70"
-                    )}
-                  >
-                    <div className="pointer-events-none absolute -top-16 -right-16 h-40 w-40 rounded-full bg-[#E5A93C]/10 blur-3xl" />
-
-                    <div className="relative flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="h-2 w-2 rounded-full bg-[#E5A93C]" />
-                        <h1 id="queue-title" className="text-[11px] font-black uppercase tracking-[0.14em] text-[#F3CA62]">
-                          Sedang Dilayani Saat Ini
-                        </h1>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {refreshing ? <Icon name="refresh" spin className="text-[#E5A93C]" title="Memperbarui" /> : null}
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[11px] font-bold text-slate-200">
-                          <Icon name="bell" className="h-3.5 w-3.5 text-[#E5A93C]" />
-                          Panggilan Suara
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="relative my-auto flex flex-col items-center justify-center py-1.5 text-center">
-                      <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-slate-400">
-                        Nomor Antrian Aktif
-                      </p>
-                      <p className="mt-1 font-mono text-4xl font-black leading-none tracking-wider text-[#F3CA62] drop-shadow-[0_4px_20px_rgba(229,169,60,0.35)] sm:text-5xl">
-                        {activeCall ? activeCall.ticket_code : "—"}
-                      </p>
-                      <div className="mt-2.5 inline-flex max-w-full items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] px-3 py-1 backdrop-blur-sm">
-                        <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-300">
-                          Silakan Menuju:
-                        </span>
-                        <span className="truncate text-xs font-black uppercase tracking-wide text-[#F3CA62] sm:text-sm">
-                          {activeCall ? activeCall.counter_name || "Loket" : "Menunggu"}
-                        </span>
-                        {activeCall?.service_name ? (
-                          <span className="truncate rounded-md border border-white/15 bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                            {activeCall.service_name}
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    <div className="relative flex items-center justify-between gap-2 border-t border-white/10 pt-2 text-[11px]">
-                      <span className="truncate font-semibold text-slate-300">
-                        {activeCall
-                          ? activeCall.call_count > 1
-                            ? `Panggilan ke-${activeCall.call_count}`
-                            : `${activeCall.service_code} · ${activeCall.service_name}`
-                          : "Belum ada nomor yang dipanggil"}
+                    <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#3B2168] via-[#311A58] to-[#261347] px-6 text-center text-white">
+                      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/15 text-white shadow-inner backdrop-blur-sm">
+                        <Icon name="play" size="lg" />
                       </span>
-                      <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-slate-300">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#E5A93C]" />
-                        Petugas Siap
-                      </span>
+                      <p className="mt-3 text-xs font-semibold tracking-wide text-purple-100/85">
+                        Video perusahaan
+                      </p>
                     </div>
+                  )}
+                </section>
+
+                <section
+                  aria-label="Harga emas per karat"
+                  className="shrink-0 rounded-[1.5rem] border border-purple-100/90 bg-white px-6 py-4 shadow-[0_14px_35px_-18px_rgba(49,27,91,0.16)]"
+                >
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-baseline gap-1.5">
+                      <h2 className="text-sm font-extrabold text-[#1F1235] sm:text-base">Harga emas per karat</h2>
+                      <span className="text-xs font-medium text-slate-400">(Rupiah per gram)</span>
+                    </div>
+                    {display?.gold_prices?.diperbarui ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#EADFC6] bg-[#FAF6EC] px-3 py-1 text-[11px] font-bold text-[#7D6328]">
+                        <Icon name="refresh" className="text-[#9B782A]" />
+                        Diperbarui {formatTime(display.gold_prices.diperbarui)}
+                      </span>
+                    ) : null}
                   </div>
 
-                  {/* Bottom 2-Column Sub-cards */}
-                  <div className="grid shrink-0 grid-cols-2 gap-2">
-                    <div className="rounded-2xl border border-[#3a2468]/70 bg-[#1a0f35]/95 px-3 py-2 shadow-sm">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <h2 id="latest-calls" className="truncate text-[10px] font-black uppercase tracking-[0.1em] text-slate-400">
-                          Panggilan Terbaru
-                        </h2>
-                      </div>
-                      {recentCall ? (
-                        <div className="mt-1 flex items-baseline justify-between gap-1.5">
-                          <p className="font-mono text-xl font-black leading-none tracking-tight text-white">
-                            {recentCall.ticket_code}
+                  {karatEntry?.[1]?.wilayah?.[0]?.harga?.length ? (
+                    <div className="grid grid-cols-3 gap-x-4 gap-y-3 sm:grid-cols-4 lg:grid-cols-7">
+                      {karatEntry[1].wilayah[0].harga.map((row, idx) => (
+                        <div key={`${row.produk}-${idx}`} className="min-w-0">
+                          <p
+                            className={cx(
+                              "truncate text-xs font-semibold",
+                              idx === 0 ? "font-extrabold text-[#9B782A]" : "text-slate-500"
+                            )}
+                            title={row.produk}
+                          >
+                            {row.produk.replace(/\s*\([^)]*\)/g, "")}
                           </p>
-                          <span className="truncate rounded-md border border-white/15 bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-bold text-slate-200">
-                            {recentCall.counter_name || "Loket"}
-                          </span>
+                          <p className="mt-0.5 font-mono text-sm font-extrabold tabular-nums text-[#1F1235] sm:text-base">
+                            {formatKaratPrice(row.harga_format || goldCurrency.format(row.harga))}
+                          </p>
                         </div>
-                      ) : (
-                        <p className="mt-1.5 text-[11px] font-bold text-slate-400">Menunggu panggilan</p>
-                      )}
-                      <p className="mt-1 truncate text-[10px] font-semibold text-slate-400">
-                        {recentCall ? `${recentCall.service_code} · ${recentCall.service_name}` : "Riwayat panggilan sebelumnya"}
-                      </p>
+                      ))}
                     </div>
-
-                    <div className="rounded-2xl border border-[#3a2468]/70 bg-[#1a0f35]/95 px-3 py-2 shadow-sm">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <p className="truncate text-[10px] font-black uppercase tracking-[0.1em] text-slate-400">
-                          No. Antrian Berikutnya
-                        </p>
-                      </div>
-                      <div className="mt-1 flex items-baseline justify-between gap-1.5">
-                        <p className="font-mono text-xl font-black leading-none tracking-tight text-white">
-                          {nextTicket?.ticket_code || "—"}
-                        </p>
-                        {nextTicket ? (
-                          <span className="shrink-0 rounded-md border border-[#E5A93C]/40 bg-[#E5A93C]/15 px-1.5 py-0.5 text-[10px] font-black text-[#F3CA62]">
-                            Siap
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="mt-1 truncate text-[10px] font-semibold text-slate-400">
-                        {nextTicket ? `${nextTicket.service_code} · ${nextTicket.service_name}` : "Belum ada nomor berikutnya"}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </section>
+                  ) : (
+                    <p className="py-4 text-center text-xs font-semibold text-slate-400">
+                      Data harga emas per karat belum tersedia.
+                    </p>
+                  )}
+                </section>
+              </div>
             </div>
-
-
-
-            <section className="tv-price-panel flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="Harga emas">
-              <div className="tv-price-body flex min-h-0 flex-1 flex-col">
-                {display?.gold_prices ? <GoldPrices data={display.gold_prices} compact showUpdated={false} /> : <p className="rounded-2xl border border-dashed border-white/20 bg-[#1a0f35]/80 px-4 py-8 text-center text-sm font-semibold text-slate-300">Harga emas sementara tidak tersedia. Data akan diperbarui otomatis.</p>}
-              </div>
-            </section>
-
-            <section className="tv-services flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-1.5 pb-0.5" aria-label="Layanan aktif">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400">Layanan</span>
-                {display?.services.filter((service) => service.active).map((service) => (
-                  <span key={service.id} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.06] px-2.5 py-1 text-[11px] font-bold text-slate-200">
-                    <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-black text-[#E5A93C]">{service.code}</span>
-                    {service.name}
-                  </span>
-                ))}
-              </div>
-              <p className="text-[11px] font-semibold text-slate-300">
-                <span className="mr-1.5 text-[#E5A93C]">✦</span>
-                Selamat datang di <span className="font-bold text-white">Raja Emas Indonesia - Cabang {display?.branch?.name ?? branchCode}</span> · Pengecekan menggunakan XRF dan transparan.
-              </p>
-            </section>
           </>
         )}
       </div>
