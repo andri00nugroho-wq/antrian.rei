@@ -357,33 +357,28 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
       <Modal
         open={finishOpen}
         onClose={() => { if (!actionLoading) setFinishOpen(false); }}
-        title={`Selesaikan ${active?.ticket_code ?? "tiket"}`}
-        description="Catat apakah pelanggan ini jadi bertransaksi atau selesai tanpa transaksi."
+        title={`Selesaikan tiket ${active?.ticket_code ?? ""}?`}
+        description={`Pelayanan untuk nomor ${active?.ticket_code ?? ""} akan dicatat selesai dan link tracking pelanggan akan hangus.`}
         size="sm"
       >
-        <div className="space-y-3">
-          <Button
-            type="button"
-            variant="gold"
-            size="lg"
-            icon="circleCheck"
-            loading={actionLoading === "finish"}
-            disabled={actionLoading !== null}
-            onClick={() => active && void runAction("finish", active.id, { transaction_outcome: "transacted" })}
-            className="w-full"
-          >
-            Jadi Transaksi
-          </Button>
+        <div className="flex justify-end gap-2">
           <Button
             type="button"
             variant="outline"
-            size="lg"
+            disabled={actionLoading !== null}
+            onClick={() => setFinishOpen(false)}
+          >
+            Batal
+          </Button>
+          <Button
+            type="button"
+            variant="gold"
+            icon="circleCheck"
             loading={actionLoading === "finish"}
             disabled={actionLoading !== null}
-            onClick={() => active && void runAction("finish", active.id, { transaction_outcome: "no_transaction" })}
-            className="w-full"
+            onClick={() => active && void runAction("finish", active.id)}
           >
-            Selesai (Tanpa Transaksi / Batal)
+            Ya, Selesaikan
           </Button>
         </div>
       </Modal>
