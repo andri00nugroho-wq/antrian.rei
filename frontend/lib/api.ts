@@ -82,7 +82,17 @@ export function setAccessToken(token: string): void {
   window.localStorage.setItem(TOKEN_KEY, token);
 }
 
+let branchesCache: { at: number; data: BranchListResponse } | null = null;
+let branchesInFlight: Promise<BranchListResponse> | null = null;
+const BRANCHES_CACHE_TTL_MS = 30_000;
+
+export function invalidateSuperadminBranchesCache(): void {
+  branchesCache = null;
+  branchesInFlight = null;
+}
+
 export function clearAccessToken(): void {
+  invalidateSuperadminBranchesCache();
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(TOKEN_KEY);
   window.localStorage.removeItem(USER_KEY);
@@ -291,7 +301,24 @@ export const api = {
   retryJob: (id: Id) => post<AdminJob>(`/api/admin/jobs/${encodeURIComponent(String(id))}/retry`),
   superadminDashboard: () => request<SuperadminDashboard>("/api/superadmin/dashboard"),
   superadminBranchTraffic: (branchId: Id) => request<BranchTrafficDetail>(`/api/superadmin/branches/${branchId}/traffic`),
-  superadminBranches: () => request<BranchListResponse>("/api/superadmin/branches"),
+  superadminBranches: (force = false) => {
+    const now = Date.now();
+    if (!force && branchesCache && now - branchesCache.at < BRANCHES_CACHE_TTL_MS) {
+      return Promise.resolve(branchesCache.data);
+    }
+    if (!force && branchesInFlight) {
+      return branchesInFlight;
+    }
+    branchesInFlight = request<BranchListResponse>("/api/superadmin/branches")
+      .then((data) => {
+        branchesCache = { at: Date.now(), data };
+        return data;
+      })
+      .finally(() => {
+        branchesInFlight = null;
+      });
+    return branchesInFlight;
+  },
   superadminTickets: (filters: SuperadminTicketFilters = {}) =>
     request<GlobalTicketListResponse>(`/api/superadmin/tickets${queryString({ ...filters, limit: filters.limit ?? 50, offset: filters.offset ?? 0 })}`),
   superadminTicket: (ticketId: Id) =>
@@ -299,13 +326,22 @@ export const api = {
   superadminActivity: (filters: SuperadminActivityFilters = {}) =>
     request<ActivityLogListResponse>(`/api/superadmin/activity${queryString({ ...filters, limit: filters.limit ?? 50, offset: filters.offset ?? 0 })}`),
   superadminReiBranches: () => request<ReiBranchListResponse>("/api/superadmin/rei-branches"),
-  createBranch: (body: BranchInput) => post<Branch>("/api/superadmin/branches", body),
-  onboardBranchAdmin: (body: BranchOnboardingInput) =>
-    post<BranchOnboardingResult>("/api/superadmin/branch-onboarding", body),
-  updateBranch: (id: Id, body: Partial<Omit<BranchInput, "code">>) =>
-    patch<Branch>(`/api/superadmin/branches/${encodeURIComponent(String(id))}`, body),
-  updateBranchWhatsApp: (id: Id, body: BranchWhatsAppInput) =>
-    put<Branch>(`/api/superadmin/branches/${encodeURIComponent(String(id))}/whatsapp`, body),
+  createBranch: (body: BranchInput) => {
+    invalidateSuperadminBranchesCache();
+    return post<Branch>("/api/superadmin/branches", body);
+  },
+  onboardBranchAdmin: (body: BranchOnboardingInput) => {
+    invalidateSuperadminBranchesCache();
+    return post<BranchOnboardingResult>("/api/superadmin/branch-onboarding", body);
+  },
+  updateBranch: (id: Id, body: Partial<Omit<BranchInput, "code">>) => {
+    invalidateSuperadminBranchesCache();
+    return patch<Branch>(`/api/superadmin/branches/${encodeURIComponent(String(id))}`, body);
+  },
+  updateBranchWhatsApp: (id: Id, body: BranchWhatsAppInput) => {
+    invalidateSuperadminBranchesCache();
+    return put<Branch>(`/api/superadmin/branches/${encodeURIComponent(String(id))}/whatsapp`, body);
+  },
   superadminUsers: (filters: { branch_id?: Id; role?: User["role"] } = {}) =>
     request<User[]>(`/api/superadmin/users${queryString(filters)}`),
   createManagedUser: (body: ManagedUserInput) => post<User>("/api/superadmin/users", body),

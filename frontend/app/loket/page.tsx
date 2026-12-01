@@ -133,9 +133,9 @@ function StaffLogin({ onSuccess }: { onSuccess: (token: string, user: User) => v
           </div>
         </div>
 
-        <div className="relative flex items-center justify-between border-t border-white/10 pt-6 text-xs font-bold text-purple-200/70">
+        <div className="relative flex items-center justify-between border-t border-white/10 pt-6 text-xs font-bold text-purple-100/90">
           <span className="flex items-center gap-2.5"><Icon name="shield" className="text-emerald-400" />Akses petugas terproteksi</span>
-          <span className="font-mono text-[11px] text-purple-300/50">RAJA EMAS INDONESIA</span>
+          <span className="font-mono text-[11px] text-purple-200/80">RAJA EMAS INDONESIA</span>
         </div>
       </div>
       <div className="flex min-h-dvh items-center justify-center bg-[#FBFBFE] p-6 shadow-[-24px_0_60px_-30px_rgba(16,5,38,0.5)] sm:p-10 lg:p-16">

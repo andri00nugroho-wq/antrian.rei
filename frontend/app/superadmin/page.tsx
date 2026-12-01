@@ -250,7 +250,9 @@ export default function SuperadminPage() {
   if (checking || !session) {
     return (
       <main className="dark-grid flex min-h-dvh items-center justify-center px-4">
-        <LoadingState label="Memeriksa akses SUPERADMIN..." />
+        <div className="rounded-3xl bg-white/95 px-8 py-6 shadow-2xl">
+          <LoadingState label="Memeriksa akses SUPERADMIN..." />
+        </div>
       </main>
     );
   }

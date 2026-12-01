@@ -517,7 +517,7 @@ function DashboardSection({ branch }: { branch: User["branch"] }) {
             <StatCard icon="users" label="Menunggu" value={dashboard.active_waiting} detail="Antrian aktif" tone="gold" />
             <StatCard icon="headset" label="Dilayani" value={dashboard.active_serving} detail="Sedang berlangsung" tone="navy" />
           </div>
-          <div className="mt-5 grid items-start gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(320px,0.75fr)]">
+          <div className="mt-5 grid items-start gap-5 2xl:grid-cols-[minmax(0,1.65fr)_minmax(320px,0.75fr)]">
             <Card className="overflow-hidden">
               <div className="border-b border-line px-5 py-4 sm:px-6">
                 <h2 className="font-black text-ink">Laporan harian per layanan</h2>
@@ -525,7 +525,7 @@ function DashboardSection({ branch }: { branch: User["branch"] }) {
               </div>
               {dashboard.daily.items.length ? (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[900px] border-collapse">
+                  <table className="w-full min-w-[680px] border-collapse">
                     <caption className="sr-only">Laporan tiket harian per layanan</caption>
                     <thead className="bg-slate-50"><tr>{["Layanan", "Total", "Menunggu", "Dipanggil", "Dilayani", "Selesai", "Dilewati", "Batal", "Rata-rata"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr></thead>
                     <tbody className="divide-y divide-line">
@@ -1181,7 +1181,7 @@ function StaffSection({ currentUser }: { currentUser: User }) {
                           <td className={TABLE_CELL}><Badge tone={staff.role === "admin" ? "gold" : "info"}><Icon name={staff.role === "admin" ? "userShield" : "user"} />{staff.role === "admin" ? "Administrator" : "Staf"}</Badge></td>
                           <td className={TABLE_CELL}>{(counters.data ?? []).find((counter) => sameId(counter.id, staff.counter_id ?? ""))?.name ?? "Tidak ditugaskan"}</td>
                           <td className={TABLE_CELL}><ActiveBadge active={staff.active} /></td>
-                          <td className={TABLE_CELL}><div className="flex flex-wrap gap-2"><Button type="button" variant={staff.active ? "outline" : "primary"} size="sm" loading={togglingId === String(staff.id)} disabled={(sameId(staff.id, currentUser.id) || (staff.role === "admin" && staff.active && activeAdmins <= 1)) && staff.active} onClick={() => void toggleActive(staff)}>{staff.active ? "Nonaktifkan" : "Aktifkan"}</Button><Button type="button" variant="outline" size="sm" icon="edit" onClick={() => { setEditing(staff); setFormOpen(true); }}>Ubah</Button>{isSuperadmin ? <Button type="button" variant="ghost" size="sm" icon="trash" disabled={locked} title={deleteReason(staff)} onClick={() => setDeleting(staff)} className="text-red-600 hover:bg-red-50">Hapus</Button> : null}</div>{isSuperadmin && locked ? <p className="mt-1 max-w-56 text-[11px] text-muted">{deleteReason(staff)}</p> : null}</td>
+                          <td className={TABLE_CELL}><div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap"><Button type="button" variant={staff.active ? "outline" : "primary"} size="sm" loading={togglingId === String(staff.id)} disabled={(sameId(staff.id, currentUser.id) || (staff.role === "admin" && staff.active && activeAdmins <= 1)) && staff.active} onClick={() => void toggleActive(staff)}>{staff.active ? "Nonaktifkan" : "Aktifkan"}</Button><Button type="button" variant="outline" size="sm" icon="edit" onClick={() => { setEditing(staff); setFormOpen(true); }}>Ubah</Button>{isSuperadmin ? <Button type="button" variant="ghost" size="sm" icon="trash" disabled={locked} title={deleteReason(staff)} onClick={() => setDeleting(staff)} className="text-red-600 hover:bg-red-50">Hapus</Button> : null}</div>{isSuperadmin && locked ? <p className="mt-1 max-w-56 text-[11px] text-muted">{deleteReason(staff)}</p> : null}</td>
                         </tr>
                       );
                     })}</tbody>
