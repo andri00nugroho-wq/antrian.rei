@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Brand, BrandMark } from "@/components/public-shell";
+import { Brand, BrandLogo } from "@/components/public-shell";
 import { GoldPrices } from "@/components/gold-prices";
 import { Icon } from "@/components/icon";
 import { ErrorState, LoadingState, cx } from "@/components/ui";
@@ -422,11 +422,8 @@ export default function TvPage() {
 
       <div id="tv-content" className="relative z-10 mx-auto flex w-full max-w-[1920px] flex-1 flex-col gap-2.5 px-4 py-2.5 sm:px-6 lg:min-h-0 lg:px-10 lg:py-3.5">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <BrandMark className="h-10 w-10 rounded-xl shadow-sm" priority />
-            <span className="text-base font-bold tracking-[0.02em] text-[#966E0E] sm:text-lg">
-              RAJA EMAS INDONESIA
-            </span>
+          <div className="inline-flex items-center rounded-xl bg-navy px-3.5 py-1.5 shadow-sm">
+            <BrandLogo className="h-8 w-auto max-w-[200px] sm:h-9 sm:max-w-[230px]" />
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2.5 sm:gap-3.5">
