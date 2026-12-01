@@ -42,6 +42,10 @@ from ...schemas import (
     BranchOnboardingCreate,
     BranchOnboardingRead,
     BranchRead,
+    BranchTrafficDetailRead,
+    BranchTrafficServiceRead,
+    BranchTrafficSummaryRead,
+    BranchTrafficTicketRead,
     BranchUpdate,
     BranchWhatsAppUpdate,
     BranchStaffSyncResponse,
@@ -159,13 +163,64 @@ async def ensure_branch_admin_remains(db: AsyncSession, user: User, values: dict
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Minimal satu admin aktif harus tersisa di cabang")
 
 
+def _build_branch_traffic_summary(branch: Branch, tickets: list[Ticket]) -> BranchTrafficSummaryRead:
+    from ...state_machine import ensure_aware
+
+    waiting_count = 0
+    called_count = 0
+    serving_count = 0
+    completed_count = 0
+    skipped_count = 0
+    cancelled_count = 0
+    wait_minutes: list[float] = []
+
+    for ticket in tickets:
+        if ticket.status == TicketStatus.WAITING:
+            waiting_count += 1
+        elif ticket.status == TicketStatus.CALLED:
+            called_count += 1
+        elif ticket.status == TicketStatus.SERVING:
+            serving_count += 1
+        elif ticket.status == TicketStatus.COMPLETED:
+            completed_count += 1
+        elif ticket.status == TicketStatus.SKIPPED:
+            skipped_count += 1
+        elif ticket.status == TicketStatus.CANCELLED:
+            cancelled_count += 1
+        ref_time = ticket.started_at or ticket.called_at
+        if ref_time and ticket.queued_at:
+            diff = (ensure_aware(ref_time) - ensure_aware(ticket.queued_at)).total_seconds() / 60.0
+            if diff >= 0:
+                wait_minutes.append(diff)
+
+    active_queue_count = waiting_count + called_count + serving_count
+    avg_wait = round(sum(wait_minutes) / len(wait_minutes), 1) if wait_minutes else None
+    return BranchTrafficSummaryRead(
+        branch_id=branch.id,
+        branch_code=branch.code,
+        branch_name=branch.name,
+        active=branch.active,
+        waiting_count=waiting_count,
+        called_count=called_count,
+        serving_count=serving_count,
+        completed_count=completed_count,
+        skipped_count=skipped_count,
+        cancelled_count=cancelled_count,
+        total_today=len(tickets),
+        active_queue_count=active_queue_count,
+        avg_wait_minutes=avg_wait,
+    )
+
+
 @router.get("/dashboard", response_model=SuperadminDashboardRead)
 async def dashboard(
     _user: User = Depends(require_superadmin),
     db: AsyncSession = Depends(get_db),
 ):
-    branches = int(await db.scalar(select(func.count()).select_from(Branch)) or 0)
-    active_branches = int(await db.scalar(select(func.count()).select_from(Branch).where(Branch.active)) or 0)
+    today = business_today()
+    branch_rows = (await db.execute(select(Branch).order_by(Branch.name))).scalars().all()
+    branches = len(branch_rows)
+    active_branches = sum(1 for b in branch_rows if b.active)
     branch_admins = int(
         await db.scalar(
             select(func.count()).select_from(User).where(User.role == UserRole.ADMIN, User.active, User.branch_id.is_not(None))
@@ -173,15 +228,24 @@ async def dashboard(
         or 0
     )
     staff = int(await db.scalar(select(func.count()).select_from(User).where(User.role == UserRole.STAFF, User.active)) or 0)
-    tickets_today = int(
-        await db.scalar(select(func.count()).select_from(Ticket).where(Ticket.ticket_date == business_today())) or 0
-    )
+    today_tickets = (
+        await db.execute(select(Ticket).where(Ticket.ticket_date == today))
+    ).scalars().all()
+    tickets_today = len(today_tickets)
     pending_jobs = int(
         await db.scalar(
             select(func.count()).select_from(Job).where(Job.status.in_([JobStatus.PENDING, JobStatus.QUEUED]))
         )
         or 0
     )
+    tickets_by_branch: dict[uuid.UUID, list[Ticket]] = {}
+    for ticket in today_tickets:
+        tickets_by_branch.setdefault(ticket.branch_id, []).append(ticket)
+    busiest = [
+        _build_branch_traffic_summary(branch, tickets_by_branch.get(branch.id, []))
+        for branch in branch_rows
+    ]
+    busiest.sort(key=lambda item: (-item.active_queue_count, -item.total_today, item.branch_name.lower()))
     return SuperadminDashboardRead(
         branches=branches,
         active_branches=active_branches,
@@ -189,7 +253,75 @@ async def dashboard(
         staff=staff,
         tickets_today=tickets_today,
         pending_jobs=pending_jobs,
+        busiest_branches=busiest,
     )
+
+
+@router.get("/branches/{branch_id}/traffic", response_model=BranchTrafficDetailRead)
+async def get_branch_traffic_detail(
+    branch_id: uuid.UUID,
+    _user: User = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_db),
+):
+    branch = await db.get(Branch, branch_id)
+    if not branch:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cabang tidak ditemukan")
+    today = business_today()
+    services = (
+        await db.execute(select(Service).where(Service.branch_id == branch_id).order_by(Service.code))
+    ).scalars().all()
+    tickets = (
+        await db.execute(
+            select(Ticket)
+            .options(selectinload(Ticket.service), selectinload(Ticket.counter))
+            .where(Ticket.branch_id == branch_id, Ticket.ticket_date == today)
+            .order_by(Ticket.queued_at.asc())
+        )
+    ).scalars().all()
+
+    summary = _build_branch_traffic_summary(branch, list(tickets))
+    tickets_by_service: dict[uuid.UUID, list[Ticket]] = {}
+    for ticket in tickets:
+        tickets_by_service.setdefault(ticket.service_id, []).append(ticket)
+
+    service_items: list[BranchTrafficServiceRead] = []
+    for svc in services:
+        svc_tickets = tickets_by_service.get(svc.id, [])
+        service_items.append(
+            BranchTrafficServiceRead(
+                service_id=svc.id,
+                service_code=svc.code,
+                service_name=svc.name,
+                waiting_count=sum(1 for t in svc_tickets if t.status == TicketStatus.WAITING),
+                called_count=sum(1 for t in svc_tickets if t.status == TicketStatus.CALLED),
+                serving_count=sum(1 for t in svc_tickets if t.status == TicketStatus.SERVING),
+                completed_count=sum(1 for t in svc_tickets if t.status == TicketStatus.COMPLETED),
+                total_today=len(svc_tickets),
+            )
+        )
+
+    status_rank = {TicketStatus.SERVING: 0, TicketStatus.CALLED: 1, TicketStatus.WAITING: 2}
+    active_tickets = [
+        BranchTrafficTicketRead(
+            id=t.id,
+            ticket_code=t.ticket_code,
+            customer_name=t.customer_name,
+            phone=t.phone,
+            status=t.status,
+            service_code=t.service.code if t.service else "-",
+            service_name=t.service.name if t.service else "-",
+            counter_name=t.counter.name if t.counter else None,
+            call_count=t.call_count,
+            queued_at=t.queued_at,
+            called_at=t.called_at,
+            started_at=t.started_at,
+        )
+        for t in sorted(
+            [t for t in tickets if t.status in {TicketStatus.WAITING, TicketStatus.CALLED, TicketStatus.SERVING}],
+            key=lambda item: (status_rank.get(item.status, 9), item.queued_at),
+        )
+    ]
+    return BranchTrafficDetailRead(summary=summary, services=service_items, active_tickets=active_tickets)
 
 
 @router.get("/tickets", response_model=GlobalTicketListResponse)

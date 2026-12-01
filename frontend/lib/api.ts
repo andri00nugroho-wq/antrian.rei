@@ -14,6 +14,7 @@ import type {
   BranchOnboardingInput,
   BranchOnboardingResult,
   BranchStaffSyncResult,
+  BranchTrafficDetail,
   BranchWhatsAppInput,
   BusyHoursReport,
   Counter,
@@ -271,6 +272,7 @@ export const api = {
     request<AdminJobList>(`/api/admin/jobs${queryString({ status, limit })}`),
   retryJob: (id: Id) => post<AdminJob>(`/api/admin/jobs/${encodeURIComponent(String(id))}/retry`),
   superadminDashboard: () => request<SuperadminDashboard>("/api/superadmin/dashboard"),
+  superadminBranchTraffic: (branchId: Id) => request<BranchTrafficDetail>(`/api/superadmin/branches/${branchId}/traffic`),
   superadminBranches: () => request<BranchListResponse>("/api/superadmin/branches"),
   superadminTickets: (filters: SuperadminTicketFilters = {}) =>
     request<GlobalTicketListResponse>(`/api/superadmin/tickets${queryString({ ...filters, limit: filters.limit ?? 50, offset: filters.offset ?? 0 })}`),

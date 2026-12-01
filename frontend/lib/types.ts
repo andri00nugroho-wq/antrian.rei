@@ -80,6 +80,54 @@ export interface BranchWhatsAppInput {
   webhook_secret?: string;
 }
 
+export interface BranchTrafficSummary {
+  branch_id: Id;
+  branch_code: string;
+  branch_name: string;
+  active: boolean;
+  waiting_count: number;
+  called_count: number;
+  serving_count: number;
+  completed_count: number;
+  skipped_count: number;
+  cancelled_count: number;
+  total_today: number;
+  active_queue_count: number;
+  avg_wait_minutes: number | null;
+}
+
+export interface BranchTrafficService {
+  service_id: Id;
+  service_code: string;
+  service_name: string;
+  waiting_count: number;
+  called_count: number;
+  serving_count: number;
+  completed_count: number;
+  total_today: number;
+}
+
+export interface BranchTrafficTicket {
+  id: Id;
+  ticket_code: string;
+  customer_name?: string | null;
+  phone?: string | null;
+  status: TicketStatus;
+  service_code: string;
+  service_name: string;
+  counter_name?: string | null;
+  call_count: number;
+  queued_at: string;
+  called_at?: string | null;
+  started_at?: string | null;
+}
+
+export interface BranchTrafficDetail {
+  summary: BranchTrafficSummary;
+  services: BranchTrafficService[];
+  active_tickets: BranchTrafficTicket[];
+}
+
 export interface SuperadminDashboard {
   branches: number;
   active_branches: number;
@@ -87,6 +135,7 @@ export interface SuperadminDashboard {
   staff: number;
   tickets_today: number;
   pending_jobs: number;
+  busiest_branches: BranchTrafficSummary[];
 }
 
 export interface ManagedUserInput {

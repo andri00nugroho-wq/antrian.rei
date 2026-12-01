@@ -384,9 +384,6 @@ function AdminLogin({ notice, onSuccess }: { notice: string | null; onSuccess: (
             {error ? <Alert tone="danger">{error}</Alert> : null}
             <Button type="submit" size="lg" icon="lock" loading={submitting} className="w-full">Masuk ke dashboard</Button>
           </form>
-          <div className="mt-6 flex justify-center">
-            <ButtonLink href="/" variant="ghost" size="sm" icon="arrowLeft">Kembali ke tampilan antrian</ButtonLink>
-          </div>
         </div>
       </section>
     </main>
@@ -500,7 +497,7 @@ function DashboardSection({ branch }: { branch: User["branch"] }) {
             <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-300">Pantau antrean, layanan, booking, dan status WhatsApp cabang Anda.</p>
             <div className="mt-4 flex flex-wrap gap-2"><Badge tone="gold">{branchCode ?? "PUSAT"}</Badge><Badge tone="success"><Icon name="shield" />Khusus cabang ini</Badge></div>
           </div>
-          <div className="flex flex-wrap gap-2"><ButtonLink href={branchCode ? `/tv?branch=${encodeURIComponent(branchCode)}` : "/tv"} target="_blank" variant="gold" icon="desktop">Buka TV cabang</ButtonLink><ButtonLink href={branchCode ? `/kiosk?branch=${encodeURIComponent(branchCode)}` : "/kiosk"} target="_blank" variant="outline" icon="qrcode" className="border-white/15 bg-white/5 text-white hover:bg-white/10">Buka kiosk</ButtonLink><Button variant="ghost" size="icon" icon="refresh" loading={resource.refreshing} onClick={() => void resource.reload(true)} aria-label="Segarkan ringkasan" className="text-white hover:bg-white/10" /></div>
+          <div className="flex flex-wrap gap-2"><ButtonLink href="/loket" target="_blank" variant="outline" icon="desktop" className="border-white/15 bg-white/5 text-white hover:bg-white/10">Buka loket</ButtonLink><ButtonLink href={branchCode ? `/tv?branch=${encodeURIComponent(branchCode)}` : "/tv"} target="_blank" variant="gold" icon="desktop">Buka TV cabang</ButtonLink><ButtonLink href={branchCode ? `/kiosk?branch=${encodeURIComponent(branchCode)}` : "/kiosk"} target="_blank" variant="outline" icon="qrcode" className="border-white/15 bg-white/5 text-white hover:bg-white/10">Buka kiosk</ButtonLink><Button variant="ghost" size="icon" icon="refresh" loading={resource.refreshing} onClick={() => void resource.reload(true)} aria-label="Segarkan ringkasan" className="text-white hover:bg-white/10" /></div>
         </div>
       </section>
       <Card className="mb-5 p-4 sm:p-5">

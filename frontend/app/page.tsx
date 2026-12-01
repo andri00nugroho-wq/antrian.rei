@@ -1,303 +1,166 @@
-import Link from "next/link";
-import PublicShell, { BrandMark } from "@/components/public-shell";
-import { Icon, type IconName } from "@/components/icon";
-import { Card } from "@/components/ui";
+"use client";
 
-const portalMenus: Array<{
-  href: string;
-  title: string;
-  description: string;
-  cta: string;
-  icon: IconName;
-  iconTone: string;
-  tag: string;
-  tagTone?: string;
-  spanClass?: string;
-}> = [
-  {
-    href: "/kiosk",
-    title: "Kiosk Antrian Mandiri",
-    description: "Masukkan nomor HP & nama, pilih transaksi, lalu cetak nomor tiket dan dapatkan link live tracking via WhatsApp.",
-    cta: "Buka Kiosk Cabang",
-    icon: "ticket",
-    iconTone: "bg-purple-50 text-[#7C3AED] border border-purple-100 group-hover:bg-[#7C3AED] group-hover:text-white",
-    tag: "Untuk Pengunjung",
-    spanClass: "lg:col-span-2",
-  },
-  {
-    href: "/loket",
-    title: "Loket Petugas",
-    description: "Panggil nomor antrian, verifikasi transaksi emas nasabah, dan selesaikan pelayanan dalam satu dasbor.",
-    cta: "Masuk Loket Kerja",
-    icon: "desktop",
-    iconTone: "bg-purple-100/60 text-[#190F2E] group-hover:bg-[#190F2E] group-hover:text-[#E5A93C]",
-    tag: "Teller & CS",
-    spanClass: "lg:col-span-2",
-  },
-  {
-    href: "/tv",
-    title: "Layar TV Antrian",
-    description: "Tampilan display nomor antrian layar besar lengkap dengan pemanggilan suara audio otomatis di galeri.",
-    cta: "Buka Display Layar TV",
-    icon: "chart",
-    iconTone: "bg-purple-50 text-[#7C3AED] border border-purple-100 group-hover:bg-[#7C3AED] group-hover:text-white",
-    tag: "Ruang Tunggu",
-    spanClass: "lg:col-span-2",
-  },
-  {
-    href: "/admin",
-    title: "Dashboard Analitik & Manajemen Cabang",
-    description: "Pantau performa layanan harian, kecepatan penanganan teller, waktu tunggu rata-rata, kuota booking, serta konfigurasi loket secara menyeluruh.",
-    cta: "Buka Panel Manajemen",
-    icon: "shield",
-    iconTone: "bg-purple-100/70 text-[#190F2E] group-hover:bg-[#190F2E] group-hover:text-[#E5A93C]",
-    tag: "Pengelola Cabang",
-    tagTone: "bg-[#190F2E] text-[#E5A93C] border-[#E5A93C]/30",
-    spanClass: "sm:col-span-2 lg:col-span-4",
-  },
-];
+import { useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { BrandLogo, BrandMark } from "@/components/public-shell";
+import { Icon } from "@/components/icon";
+import { Alert, Button, Field, Input, LoadingState } from "@/components/ui";
+import { api, clearAccessToken, getAccessToken, setAccessToken, setStoredUser } from "@/lib/api";
+import { errorMessage } from "@/lib/format";
+import type { User } from "@/lib/types";
 
-const steps = [
-  {
-    number: "01",
-    title: "Ambil / Booking Tiket",
-    description: "Gunakan layar kiosk di cabang atau booking jadwal kunjungan secara online langsung dari smartphone.",
-    badgeTone: "bg-purple-50 text-[#7C3AED] border-purple-200/80",
-    labelTone: "text-[#7C3AED]",
-  },
-  {
-    number: "02",
-    title: "Pantau Antrian Live",
-    description: "Buka link tiket digital untuk memantau sisa antrian di depan Anda dan estimasi waktu menit tersisa.",
-    badgeTone: "bg-amber-50 text-amber-700 border-amber-200/80",
-    labelTone: "text-amber-700",
-  },
-  {
-    number: "03",
-    title: "Menuju Loket Petugas",
-    description: "Saat nomor Anda dipanggil melalui audio & notifikasi, segera menuju ke loket untuk dilayani staf kami.",
-    badgeTone: "bg-[#190F2E] text-[#E5A93C] border-[#E5A93C]/60",
-    labelTone: "text-[#7C3AED]",
-  },
-];
+function roleHomePath(role: User["role"]): string {
+  if (role === "superadmin") return "/superadmin";
+  if (role === "admin") return "/admin";
+  return "/loket";
+}
 
 export default function HomePage() {
+  const router = useRouter();
+  const [checking, setChecking] = useState(true);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const token = getAccessToken();
+    if (!token) {
+      setChecking(false);
+      return;
+    }
+    api.me()
+      .then((user) => {
+        if (!user.active) throw new Error("Akun Anda tidak aktif.");
+        setStoredUser(user);
+        router.replace(roleHomePath(user.role));
+      })
+      .catch(() => {
+        clearAccessToken();
+        setChecking(false);
+      });
+  }, [router]);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!email.trim() || !password) {
+      setError("Masukkan email dan kata sandi.");
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      const result = await api.login(email.trim(), password);
+      if (!result.user.active) throw new Error("Akun Anda tidak aktif. Hubungi administrator.");
+      setAccessToken(result.access_token);
+      setStoredUser(result.user);
+      setPassword("");
+      router.replace(roleHomePath(result.user.role));
+    } catch (loginError) {
+      setError(errorMessage(loginError));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (checking) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center bg-[#120729] px-4 text-white">
+        <LoadingState label="Memeriksa sesi login..." />
+      </main>
+    );
+  }
+
   return (
-    <PublicShell>
-      <div className="bg-[#FBFBFE] text-slate-800">
-        <section className="relative overflow-hidden bg-gradient-to-b from-[#190F2E] via-[#1F1338] to-[#241442] pt-16 pb-24 text-white lg:pt-20 lg:pb-32">
-          <div className="pointer-events-none absolute -left-40 -top-40 h-96 w-96 rounded-full bg-purple-600/20 blur-3xl" />
-          <div className="pointer-events-none absolute right-0 top-1/3 h-[550px] w-[550px] rounded-full bg-[#7C3AED]/15 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-20 left-1/3 h-80 w-80 rounded-full bg-[#E5A93C]/10 blur-3xl" />
+    <main className="grid min-h-dvh w-full lg:grid-cols-2">
+      <section className="relative hidden flex-col justify-between overflow-hidden bg-[#120729] p-12 text-white xl:p-16 lg:flex">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            backgroundImage: [
+              "radial-gradient(circle at 82% 48%, rgba(229, 169, 60, 0.18), transparent 26rem)",
+              "radial-gradient(circle at 18% 14%, rgba(124, 58, 237, 0.34), transparent 32rem)",
+              "radial-gradient(circle at 75% 88%, rgba(91, 33, 182, 0.32), transparent 28rem)",
+              "linear-gradient(145deg, #100526 0%, #1d0f3f 48%, #2a145c 100%)",
+            ].join(", "),
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-10 top-1/2 h-[28rem] w-[28rem] -translate-y-1/2 bg-[url('/logo-rei-2.png')] bg-contain bg-right bg-no-repeat opacity-[0.14] drop-shadow-[0_0_45px_rgba(229,169,60,0.22)]"
+        />
+        <div className="relative flex items-center justify-between gap-4">
+          <BrandLogo />
+          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-extrabold text-emerald-300 backdrop-blur-md">
+            <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
+            Sistem Aktif
+          </span>
+        </div>
 
-          <div className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:gap-8 lg:px-8">
-            <div className="space-y-7 lg:col-span-7">
-              <div className="inline-flex items-center gap-2 rounded-full border border-purple-400/30 bg-purple-900/50 px-3.5 py-1.5 shadow-inner backdrop-blur-sm">
-                <span className="h-2 w-2 rounded-full bg-[#E5A93C]" />
-                <span className="text-xs font-semibold tracking-wide text-purple-100">Sistem Antrian Cerdas Raja Emas Indonesia</span>
-              </div>
+        <div className="relative my-10 max-w-lg space-y-6">
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#E5A93C]/35 bg-[#E5A93C]/10 px-3.5 py-1.5 text-xs font-extrabold text-[#FDE08B] backdrop-blur-md">
+            <Icon name="shield" className="text-[#E5A93C]" />
+            Portal Internal Terproteksi
+          </span>
+          <h1 className="text-4xl font-black leading-[1.12] tracking-tight xl:text-5xl">
+            Sistem Antrian<br />
+            <span className="bg-gradient-to-r from-[#E5A93C] via-[#FDE08B] to-[#E5A93C] bg-clip-text text-transparent">
+              Raja Emas Indonesia
+            </span>
+          </h1>
+          <p className="max-w-md text-sm font-semibold leading-relaxed text-purple-100/80 xl:text-base">
+            Masuk dengan akun petugas, admin cabang, atau superadmin untuk mengakses loket layanan, kiosk cabang, TV display, dan monitoring antrian.
+          </p>
 
-              <h1 className="text-4xl font-extrabold leading-[1.15] tracking-tight text-white sm:text-5xl lg:text-6xl">
-                Layanan Emas Lebih Nyaman.<br />
-                <span className="bg-gradient-to-r from-[#E5A93C] via-[#FDE08B] to-[#E5A93C] bg-clip-text text-transparent">
-                  Antri Tanpa Menunggu Lama.
-                </span>
-              </h1>
-
-              <p className="max-w-2xl text-base font-normal leading-relaxed text-purple-100/80 sm:text-lg">
-                Masukkan nomor HP &amp; nama di kiosk cabang, pilih transaksi, dan cetak nomor tiket. Link live tracking antrian otomatis dikirim ke WhatsApp Anda.
-              </p>
-
-              <div className="flex flex-wrap items-center gap-4 pt-2">
-                <Link
-                  href="/kiosk"
-                  className="inline-flex items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-[#E5A93C] via-amber-400 to-amber-500 px-7 py-4 text-sm font-bold text-[#190F2E] shadow-[0_10px_25px_-5px_rgba(229,169,60,0.35)] transition-all duration-200 hover:-translate-y-0.5 hover:from-amber-400 hover:to-[#E5A93C]"
-                >
-                  <Icon name="ticket" />
-                  Ambil Antrian Sekarang
-                </Link>
-              </div>
-
-              <div className="flex flex-wrap gap-x-6 gap-y-2 border-t border-purple-800/50 pt-4 text-xs font-medium text-purple-200/90 sm:text-sm">
-                <span className="inline-flex items-center gap-2">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">✓</span>
-                  Tanpa aplikasi tambahan
-                </span>
-                <span className="inline-flex items-center gap-2">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">✓</span>
-                  Update status real-time
-                </span>
-                <span className="inline-flex items-center gap-2">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">✓</span>
-                  Praktis langsung di WhatsApp/HP
-                </span>
-              </div>
+          <div className="grid grid-cols-3 gap-3 pt-2">
+            <div className="rounded-2xl border border-white/15 bg-white/[0.07] p-4 shadow-[0_16px_40px_-18px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-xl">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E5A93C]/15 text-[#E5A93C]"><Icon name="desktop" /></span>
+              <p className="mt-3 text-xs font-black text-white">Loket &amp; Kiosk</p>
+              <p className="mt-0.5 text-[11px] text-purple-200/70">Akses per cabang</p>
             </div>
-
-            <div className="flex justify-center lg:col-span-5">
-              <div className="relative w-full max-w-sm">
-                <div className="absolute inset-0 rotate-2 rounded-3xl bg-gradient-to-tr from-[#7C3AED]/30 via-purple-600/20 to-[#E5A93C]/20 blur-2xl" />
-                <Card className="relative rounded-3xl border border-purple-500/30 bg-gradient-to-b from-[#1C1236] to-[#140C27] p-6 text-white shadow-[0_25px_50px_-12px_rgba(18,10,34,0.45)] backdrop-blur-xl transition hover:shadow-2xl">
-                  <div className="flex items-center justify-between border-b border-purple-800/50 pb-4">
-                    <div className="flex items-center gap-2.5">
-                      <BrandMark className="h-9 w-9 rounded-lg border border-[#E5A93C]/40" priority />
-                      <div>
-                        <p className="text-xs font-bold uppercase tracking-wider text-white">Antrian REI</p>
-                        <p className="text-[10px] text-purple-200/60">Cabang Margonda Depok</p>
-                      </div>
-                    </div>
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-950/80 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-emerald-400">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                      Live Aktif
-                    </span>
-                  </div>
-
-                  <div className="py-6 text-center">
-                    <span className="mb-1 block text-xs font-semibold uppercase tracking-widest text-purple-200/70">Nomor Antrian Anda</span>
-                    <div className="py-1 font-mono text-6xl font-black tracking-tight text-[#E5A93C]">A-012</div>
-                    <div className="mt-2 inline-block rounded-lg border border-purple-700/50 bg-purple-900/60 px-3 py-1 text-xs font-medium text-purple-100">
-                      Layanan: <strong className="text-[#E5A93C]">A — Jual Emas Fisik</strong>
-                    </div>
-                  </div>
-
-                  <div className="relative my-2 flex items-center py-2">
-                    <div className="absolute -left-8.5 top-1/2 h-5 w-5 -translate-y-1/2 rounded-full bg-[#190F2E]" />
-                    <div className="absolute -right-8.5 top-1/2 h-5 w-5 -translate-y-1/2 rounded-full bg-[#190F2E]" />
-                    <div className="w-full border-t border-dashed border-purple-700/50" />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 pb-2 pt-3">
-                    <div className="rounded-2xl border border-purple-700/40 bg-purple-950/60 p-3 text-center">
-                      <span className="mb-0.5 block text-[11px] font-semibold text-purple-200/70">Sisa Giliran</span>
-                      <span className="text-lg font-bold text-white">3 Antrian</span>
-                    </div>
-                    <div className="rounded-2xl border border-purple-700/40 bg-purple-950/60 p-3 text-center">
-                      <span className="mb-0.5 block text-[11px] font-semibold text-purple-200/70">Estimasi Waktu</span>
-                      <span className="text-lg font-bold text-amber-300">± 12 Menit</span>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 flex items-center justify-between border-t border-purple-800/50 pt-3 text-xs text-purple-200/60">
-                    <span className="flex items-center gap-1.5">
-                      <Icon name="circleCheck" className="text-emerald-400" />
-                      Tiket Terkonfirmasi
-                    </span>
-                    <span className="font-mono text-[11px] text-purple-300/50">ID: REI-98421</span>
-                  </div>
-                </Card>
-
-                <div className="mt-3 flex items-center gap-3 rounded-2xl border border-purple-100 bg-white px-4 py-2.5 text-slate-900 shadow-xl sm:absolute sm:-bottom-6 sm:-right-4 sm:mt-0">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-purple-100 text-[#7C3AED]">
-                    <Icon name="bell" />
-                  </div>
-                  <div className="text-left">
-                    <p className="text-[11px] font-bold leading-tight text-slate-800">Pengingat Otomatis</p>
-                    <p className="text-[10px] text-slate-500">Notifikasi WA saat giliran tiba</p>
-                  </div>
-                </div>
-              </div>
+            <div className="rounded-2xl border border-white/15 bg-white/[0.07] p-4 shadow-[0_16px_40px_-18px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-xl">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#7C3AED]/30 text-purple-200"><Icon name="chart" /></span>
+              <p className="mt-3 text-xs font-black text-white">TV &amp; Analitik</p>
+              <p className="mt-0.5 text-[11px] text-purple-200/70">Pantau real-time</p>
+            </div>
+            <div className="rounded-2xl border border-white/15 bg-white/[0.07] p-4 shadow-[0_16px_40px_-18px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-xl">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300"><Icon name="lock" /></span>
+              <p className="mt-3 text-xs font-black text-white">Akses Terbatas</p>
+              <p className="mt-0.5 text-[11px] text-purple-200/70">Khusus internal</p>
             </div>
           </div>
-        </section>
+        </div>
 
-        <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-24" aria-labelledby="menu-title">
-          <div className="mb-12 flex flex-col justify-between gap-4 md:flex-row md:items-end">
-            <div>
-              <span className="mb-2 block text-xs font-extrabold uppercase tracking-widest text-[#7C3AED]">Akses Cepat</span>
-              <h2 id="menu-title" className="text-3xl font-extrabold tracking-tight text-[#1E1035] lg:text-4xl">Pilih Portal Layanan</h2>
-            </div>
-            <p className="max-w-md text-sm text-slate-600">
-              Akses praktis dan terintegrasi untuk nasabah pengunjung, petugas loket layanan, hingga pengelola cabang.
-            </p>
-          </div>
+        <div className="relative flex items-center justify-between border-t border-white/10 pt-6 text-xs font-bold text-purple-200/70">
+          <span className="flex items-center gap-2.5"><Icon name="lock" className="text-emerald-400" />Hanya staf &amp; administrator berwenang</span>
+          <span className="font-mono text-[11px] text-purple-300/50">RAJA EMAS INDONESIA</span>
+        </div>
+      </section>
 
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-6">
-            {portalMenus.map((menu) => (
-              <Link
-                key={menu.href}
-                href={menu.href}
-                className={`group flex flex-col justify-between rounded-2xl border border-purple-100 bg-white p-6 shadow-[0_4px_20px_-2px_rgba(30,16,53,0.05)] transition-all duration-300 hover:border-purple-300 hover:shadow-[0_10px_25px_-5px_rgba(124,58,237,0.25)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#7C3AED]/20 ${menu.spanClass ?? ""}`}
-              >
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className={`flex h-12 w-12 items-center justify-center rounded-xl transition-colors duration-200 ${menu.iconTone}`}>
-                      <Icon name={menu.icon} size="lg" />
-                    </div>
-                    <span className={`rounded-md border px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider ${menu.tagTone ?? "border-purple-100/80 bg-purple-50 text-purple-700"}`}>
-                      {menu.tag}
-                    </span>
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-bold text-[#1E1035] transition-colors group-hover:text-[#7C3AED]">{menu.title}</h3>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-500">{menu.description}</p>
-                  </div>
-                </div>
-                <div className="mt-6 flex items-center justify-between border-t border-purple-50 pt-4 text-xs font-bold text-[#7C3AED] group-hover:text-purple-800">
-                  <span>{menu.cta}</span>
-                  <Icon name="arrowRight" className="transition-transform group-hover:translate-x-1.5" />
-                </div>
-              </Link>
-            ))}
+      <section className="flex min-h-dvh items-center justify-center bg-[#FBFBFE] p-6 shadow-[-24px_0_60px_-30px_rgba(16,5,38,0.5)] sm:p-10 lg:p-16">
+        <div className="w-full max-w-md">
+          <div className="flex items-center gap-3 lg:hidden">
+            <BrandMark className="h-11 w-11 rounded-2xl" priority />
+            <div><p className="text-lg font-black text-ink">Antrian REI</p><p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-muted">Internal REI</p></div>
           </div>
-        </section>
-
-        <section className="border-y border-purple-100/70 bg-gradient-to-b from-purple-50/40 via-white to-purple-50/30 py-20" aria-labelledby="steps-title">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="mx-auto mb-16 max-w-2xl text-center">
-              <span className="mb-2 block text-xs font-extrabold uppercase tracking-widest text-[#7C3AED]">Sederhana &amp; Teratur</span>
-              <h2 id="steps-title" className="text-3xl font-extrabold tracking-tight text-[#1E1035]">Tiga Langkah Mudah, Bebas Ribet</h2>
-              <p className="mt-3 text-sm text-slate-600">
-                Alur praktis yang dirancang khusus untuk kenyamanan Anda bertransaksi emas dengan efisiensi waktu maksimal.
-              </p>
-            </div>
-            <div className="relative grid grid-cols-1 gap-8 md:grid-cols-3">
-              <div className="absolute left-[16%] right-[16%] top-12 z-0 hidden h-0.5 border-t-2 border-dashed border-purple-200 md:block" />
-              {steps.map((step) => (
-                <div key={step.number} className="relative z-10 flex flex-col items-center rounded-2xl border border-purple-100 bg-white p-6 text-center shadow-sm transition hover:shadow-md">
-                  <div className={`mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border-2 text-xl font-black shadow-sm ${step.badgeTone}`}>
-                    {step.number}
-                  </div>
-                  <span className={`mb-1 text-[11px] font-bold uppercase tracking-wider ${step.labelTone}`}>Langkah {step.number}</span>
-                  <h3 className="text-lg font-bold text-[#1E1035]">{step.title}</h3>
-                  <p className="mt-2 text-xs leading-relaxed text-slate-500">{step.description}</p>
-                </div>
-              ))}
-            </div>
+          <div className="mt-8 lg:mt-0">
+            <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-brand">Portal Login</p>
+            <h2 className="mt-2 text-3xl font-black tracking-tight text-ink">Masuk ke sistem antrian</h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted">Gunakan akun Anda untuk membuka dashboard admin cabang, loket petugas, atau pusat kendali superadmin.</p>
           </div>
-        </section>
-
-        <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-          <div className="relative overflow-hidden rounded-3xl border border-purple-400/30 bg-gradient-to-r from-[#1E1038] via-[#241344] to-[#2D1554] p-8 shadow-2xl sm:p-12">
-            <div className="pointer-events-none absolute -bottom-20 -right-20 h-80 w-80 rounded-full bg-[#7C3AED]/20 blur-3xl" />
-            <div className="pointer-events-none absolute right-1/4 top-0 h-60 w-60 rounded-full bg-[#E5A93C]/15 blur-3xl" />
-            <div className="relative z-10 flex flex-col items-center justify-between gap-8 lg:flex-row">
-              <div className="max-w-2xl space-y-3 text-center lg:text-left">
-                <span className="text-xs font-extrabold uppercase tracking-widest text-[#E5A93C]">Solusi Antrian Terpercaya</span>
-                <h2 className="text-2xl font-extrabold leading-snug tracking-tight text-white sm:text-3xl lg:text-4xl">
-                  Pengalaman Menunggu Lebih Pasti,<br className="hidden sm:inline" /> Pelayanan Jual Beli Emas Lebih Tertib.
-                </h2>
-                <p className="text-sm text-purple-200/80">
-                  Buka kiosk untuk melayani nasabah di gerai atau masuk ke loket petugas untuk memulai operasional hari ini.
-                </p>
-              </div>
-              <div className="flex w-full flex-col items-center gap-3.5 sm:w-auto sm:flex-row">
-                <Link
-                  href="/kiosk"
-                  className="w-full rounded-xl bg-[#E5A93C] px-6 py-3.5 text-center text-xs font-bold uppercase tracking-wider text-[#190F2E] shadow-[0_10px_25px_-5px_rgba(229,169,60,0.35)] transition duration-200 hover:bg-amber-400 sm:w-auto"
-                >
-                  Buka Kiosk Cabang
-                </Link>
-                <Link
-                  href="/loket"
-                  className="w-full rounded-xl border border-purple-400/40 bg-purple-950/80 px-6 py-3.5 text-center text-xs font-bold uppercase tracking-wider text-white transition duration-200 hover:border-[#E5A93C]/60 hover:bg-purple-900/90 sm:w-auto"
-                >
-                  Masuk Loket Petugas
-                </Link>
-              </div>
-            </div>
-          </div>
-        </section>
-      </div>
-    </PublicShell>
+          <form onSubmit={submit} className="mt-8 space-y-5" noValidate>
+            <Field label="Email" htmlFor="home-login-email" required>
+              <Input id="home-login-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="nama@rajaemasindonesia.co.id" autoComplete="username" required />
+            </Field>
+            <Field label="Kata sandi" htmlFor="home-login-password" required>
+              <Input id="home-login-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Masukkan kata sandi" autoComplete="current-password" required />
+            </Field>
+            {error ? <Alert tone="danger">{error}</Alert> : null}
+            <Button type="submit" size="lg" icon="lock" loading={submitting} className="w-full">Masuk</Button>
+          </form>
+        </div>
+      </section>
+    </main>
   );
 }

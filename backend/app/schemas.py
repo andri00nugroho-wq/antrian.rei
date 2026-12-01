@@ -89,6 +89,54 @@ class ReiBranchListResponse(BaseModel):
     items: list[ReiBranchRead]
 
 
+class BranchTrafficSummaryRead(BaseModel):
+    branch_id: uuid.UUID
+    branch_code: str
+    branch_name: str
+    active: bool
+    waiting_count: int
+    called_count: int
+    serving_count: int
+    completed_count: int
+    skipped_count: int
+    cancelled_count: int
+    total_today: int
+    active_queue_count: int
+    avg_wait_minutes: float | None = None
+
+
+class BranchTrafficServiceRead(BaseModel):
+    service_id: uuid.UUID
+    service_code: str
+    service_name: str
+    waiting_count: int
+    called_count: int
+    serving_count: int
+    completed_count: int
+    total_today: int
+
+
+class BranchTrafficTicketRead(BaseModel):
+    id: uuid.UUID
+    ticket_code: str
+    customer_name: str | None = None
+    phone: str | None = None
+    status: TicketStatus
+    service_code: str
+    service_name: str
+    counter_name: str | None = None
+    call_count: int
+    queued_at: datetime
+    called_at: datetime | None = None
+    started_at: datetime | None = None
+
+
+class BranchTrafficDetailRead(BaseModel):
+    summary: BranchTrafficSummaryRead
+    services: list[BranchTrafficServiceRead]
+    active_tickets: list[BranchTrafficTicketRead]
+
+
 class SuperadminDashboardRead(BaseModel):
     branches: int
     active_branches: int
@@ -96,6 +144,7 @@ class SuperadminDashboardRead(BaseModel):
     staff: int
     tickets_today: int
     pending_jobs: int
+    busiest_branches: list[BranchTrafficSummaryRead] = Field(default_factory=list)
 
 
 class MediaUploadRead(BaseModel):
