@@ -39,10 +39,24 @@ async def ticket_status(token: str, db: AsyncSession = Depends(get_db)):
             detail=detail,
         )
     position, estimate, waiting = await queue_metrics(db, ticket)
+    current_serving_result = await db.execute(
+        select(Ticket.ticket_code)
+        .where(
+            Ticket.branch_id == ticket.branch_id,
+            Ticket.ticket_date == ticket.ticket_date,
+            Ticket.service_id == ticket.service_id,
+            Ticket.status.in_([TicketStatus.CALLED, TicketStatus.SERVING]),
+        )
+        .order_by(Ticket.called_at.desc().nullslast(), Ticket.started_at.desc().nullslast(), Ticket.id.desc())
+        .limit(1)
+    )
+    current_serving_code = current_serving_result.scalar_one_or_none()
     detail = TicketDetail.model_validate(ticket)
     detail.position = position
     detail.estimate_minutes = estimate
     detail.waiting_count = waiting
+    detail.branch_name = ticket.branch.name if ticket.branch else None
+    detail.current_serving_code = current_serving_code
     return detail
 
 

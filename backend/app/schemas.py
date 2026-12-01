@@ -323,6 +323,8 @@ class TicketDetail(TicketRead):
     position: int = 0
     estimate_minutes: int = 0
     waiting_count: int = 0
+    branch_name: str | None = None
+    current_serving_code: str | None = None
 
 
 class BackupTicketCreate(BaseModel):

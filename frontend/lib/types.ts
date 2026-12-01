@@ -219,6 +219,8 @@ export interface TicketDetail extends Ticket {
   position: number;
   estimate_minutes: number;
   waiting_count: number;
+  branch_name?: string | null;
+  current_serving_code?: string | null;
 }
 
 export interface ActivityLog {
