@@ -12,7 +12,7 @@ engine_kwargs: dict = {"pool_pre_ping": True}
 if settings.database_url.startswith("sqlite"):
     engine_kwargs["connect_args"] = {"check_same_thread": False}
 else:
-    engine_kwargs.update(pool_size=10, max_overflow=20, pool_recycle=1800)
+    engine_kwargs.update(pool_size=20, max_overflow=30, pool_recycle=1800)
 
 engine = create_async_engine(settings.database_url, **engine_kwargs)
 SessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)

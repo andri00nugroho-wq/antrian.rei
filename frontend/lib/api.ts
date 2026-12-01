@@ -205,8 +205,22 @@ export const api = {
     request<KioskQr>(`/api/kiosk/qr${queryString({ kiosk_id: kioskId, branch })}`),
   kioskCustomerLookup: (phone: string, branch?: string) =>
     request<{ found: boolean; customer_name: string | null }>(`/api/kiosk/customer-lookup${queryString({ phone, branch })}`),
-  createKioskTicket: (serviceId: Id, branch?: string, customerName?: string, phone?: string) =>
-    post<KioskTicketReceipt>(`/api/kiosk/tickets${queryString({ branch })}`, { service_id: serviceId, customer_name: customerName, phone: phone }),
+  createKioskTicket: (
+    serviceId: Id,
+    branch?: string,
+    customerName?: string,
+    phone?: string,
+    idempotencyKey?: string,
+  ) =>
+    request<KioskTicketReceipt>(
+      `/api/kiosk/tickets${queryString({ branch })}`,
+      {
+        method: "POST",
+        body: JSON.stringify({ service_id: serviceId, customer_name: customerName, phone: phone }),
+        headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+      },
+      25000,
+    ),
   backupTicket: (serviceId: Id, customerName?: string, phone?: string) =>
     post<Ticket>("/api/tickets/backup", {
       service_id: serviceId,

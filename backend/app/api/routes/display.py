@@ -1,4 +1,5 @@
 import asyncio
+import json
 from functools import lru_cache
 from io import BytesIO
 
@@ -9,6 +10,7 @@ from ...database import get_db
 from ...schemas import DisplayRead
 from ...services.branch_service import get_branch
 from ...services.queue_service import get_display_payload
+from ...services.realtime import hub
 
 router = APIRouter(prefix="/display", tags=["Display"])
 
@@ -24,9 +26,30 @@ def _synthesize_tts_mp3(text: str) -> bytes:
 
 
 @router.get("", response_model=DisplayRead)
-async def display(branch: str | None = Query(default=None, min_length=2, max_length=24), db: AsyncSession = Depends(get_db)):
+async def display(
+    response: Response,
+    branch: str | None = Query(default=None, min_length=2, max_length=24),
+    db: AsyncSession = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "public, max-age=1, stale-while-revalidate=2"
+    branch_code = (branch or "PUSAT").strip().upper()
+    cache_key = f"antrian:cache:display:{branch_code}"
+    redis_client = hub.redis
+    if redis_client is not None:
+        try:
+            cached = await redis_client.get(cache_key)
+            if cached:
+                return DisplayRead.model_validate_json(cached)
+        except Exception:
+            pass
     branch_data = await get_branch(db, branch, active_only=True)
-    return DisplayRead.model_validate(await get_display_payload(db, branch_data))
+    payload = DisplayRead.model_validate(await get_display_payload(db, branch_data))
+    if redis_client is not None:
+        try:
+            await redis_client.setex(cache_key, 2, payload.model_dump_json())
+        except Exception:
+            pass
+    return payload
 
 
 @router.get("/tts")

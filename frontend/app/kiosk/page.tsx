@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BrandLogo } from "@/components/public-shell";
 import { Icon } from "@/components/icon";
 import { Alert, ErrorState, LoadingState, cx } from "@/components/ui";
@@ -53,6 +53,7 @@ export default function KioskPage() {
   const [lookupFound, setLookupFound] = useState(false);
   const [online, setOnline] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
+  const idempotencyKeyRef = useRef<string | null>(null);
 
   const loadServices = useCallback(async () => {
     setLoadingServices(true);
@@ -173,13 +174,21 @@ export default function KioskPage() {
     }
     setIssuing(true);
     setTicketError(null);
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
     try {
       const receipt = await api.createKioskTicket(
         selectedService.id,
         branchCode,
         trimmedName,
         trimmedPhone,
+        idempotencyKeyRef.current,
       );
+      idempotencyKeyRef.current = null;
       setIssuedEstimateMinutes(selectedService.avg_duration_minutes);
       setIssuedTicket(receipt);
     } catch (error) {
@@ -190,6 +199,7 @@ export default function KioskPage() {
   };
 
   const resetKiosk = () => {
+    idempotencyKeyRef.current = null;
     setIssuedTicket(null);
     setIssuedEstimateMinutes(null);
     setSelectedServiceId(null);

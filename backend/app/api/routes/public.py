@@ -1,6 +1,8 @@
+import json
 from datetime import time, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import TypeAdapter
 from sqlalchemy import func, select
 from sqlalchemy import text as sql_text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,14 +13,26 @@ from ...schemas import BookingCreate, BookingRead, PublicBranchRead
 from ...services.activity_service import record_activity
 from ...services.branch_service import get_branch
 from ...services.queue_service import business_today, enqueue_message, get_active_service
+from ...services.realtime import hub
 from ...services.rei_branches import fetch_rei_branches_cached
 from ...services.settings_service import get_setting, get_settings_map, render_template
 
 router = APIRouter(prefix="/public", tags=["Public"])
+_PUBLIC_BRANCH_LIST_ADAPTER = TypeAdapter(list[PublicBranchRead])
 
 
 @router.get("/branches", response_model=list[PublicBranchRead])
-async def list_public_branches(db: AsyncSession = Depends(get_db)):
+async def list_public_branches(response: Response, db: AsyncSession = Depends(get_db)):
+    response.headers["Cache-Control"] = "public, max-age=30, stale-while-revalidate=60"
+    cache_key = "antrian:cache:public:branches"
+    redis_client = hub.redis
+    if redis_client is not None:
+        try:
+            cached = await redis_client.get(cache_key)
+            if cached:
+                return _PUBLIC_BRANCH_LIST_ADAPTER.validate_json(cached)
+        except Exception:
+            pass
     result = await db.execute(select(Branch).where(Branch.active).order_by(Branch.name))
     branches = result.scalars().all()
     rei_branches = await fetch_rei_branches_cached()
@@ -42,6 +56,11 @@ async def list_public_branches(db: AsyncSession = Depends(get_db)):
                 longitude=meta.longitude if meta else None,
             )
         )
+    if redis_client is not None:
+        try:
+            await redis_client.setex(cache_key, 60, _PUBLIC_BRANCH_LIST_ADAPTER.dump_json(items))
+        except Exception:
+            pass
     return items
 
 

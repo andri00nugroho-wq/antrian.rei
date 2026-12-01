@@ -2,7 +2,7 @@ import secrets
 from datetime import timedelta
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +14,7 @@ from ...services.apico_id import ApiCoIdError, normalize_phone
 from ...services.branch_service import get_branch, resolve_branch_wa_config
 from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event
 from ...services.queue_service import create_ticket, enqueue_message, queue_metrics
+from ...services.realtime import hub
 from ...services.settings_service import get_setting, get_settings_map, render_template
 from ...state_machine import utcnow
 
@@ -77,10 +78,12 @@ async def get_qr(
 
 @router.get("/customer-lookup")
 async def lookup_customer(
+    response: Response,
     phone: str = Query(min_length=4, max_length=32),
     branch: str | None = Query(default=None, min_length=2, max_length=24),
     db: AsyncSession = Depends(get_db),
 ):
+    response.headers["Cache-Control"] = "private, no-store"
     branch_data = await get_branch(db, branch, active_only=True)
     clean_phone = "".join(ch for ch in phone if ch.isdigit())
     if len(clean_phone) < 6:
@@ -104,9 +107,20 @@ async def lookup_customer(
 async def create_kiosk_ticket(
     payload: KioskTicketCreate,
     branch: str | None = Query(default=None, min_length=2, max_length=24),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", max_length=128),
     db: AsyncSession = Depends(get_db),
 ):
     branch_data = await get_branch(db, branch, active_only=True)
+    clean_idem = idempotency_key.strip() if idempotency_key else None
+    idem_cache_key = f"antrian:idem:kiosk:{branch_data.code}:{clean_idem}" if clean_idem else None
+    redis_client = hub.redis
+    if idem_cache_key and redis_client is not None:
+        try:
+            cached_receipt = await redis_client.get(idem_cache_key)
+            if cached_receipt:
+                return KioskTicketReceipt.model_validate_json(cached_receipt)
+        except Exception:
+            pass
     wa_phone: str | None = None
     if payload.phone:
         try:
@@ -171,7 +185,7 @@ async def create_kiosk_ticket(
     )
     await db.commit()
     await db.refresh(ticket, ["service", "branch"])
-    return KioskTicketReceipt(
+    receipt = KioskTicketReceipt(
         ticket_code=ticket.ticket_code,
         service_name=ticket.service.name,
         branch_name=ticket.branch.name,
@@ -180,3 +194,9 @@ async def create_kiosk_ticket(
         customer_name=ticket.customer_name,
         phone=ticket.phone,
     )
+    if idem_cache_key and redis_client is not None:
+        try:
+            await redis_client.setex(idem_cache_key, 120, receipt.model_dump_json())
+        except Exception:
+            pass
+    return receipt

@@ -117,6 +117,9 @@ class RealtimeHub:
         if self.redis:
             payload = {"channel": channel, "event": event, "data": data}
             try:
+                if channel.startswith("display."):
+                    branch_code = channel.split(".", 1)[1].strip().upper()
+                    await self.redis.delete(f"antrian:cache:display:{branch_code}")
                 await self.redis.publish("antrian:events", json.dumps(payload, default=str))
                 return
             except RedisError:
