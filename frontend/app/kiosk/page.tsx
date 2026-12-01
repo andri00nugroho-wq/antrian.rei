@@ -356,9 +356,9 @@ export default function KioskPage() {
               />
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/emas-rei.jpg"
+                src="/kiosk-emas.png"
                 alt="Emas Raja Emas Indonesia"
-                className="relative h-44 w-auto rounded-2xl object-contain shadow-[0_16px_38px_-14px_rgba(150,110,14,0.38)]"
+                className="relative h-52 w-auto rounded-2xl object-contain drop-shadow-[0_16px_32px_rgba(150,110,14,0.28)]"
               />
             </div>
           </section>

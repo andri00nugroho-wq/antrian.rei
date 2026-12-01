@@ -2862,9 +2862,9 @@ function QueueAutomationEditorCard({ branches }: { branches: Array<{ branch_id: 
             <Icon name="clock" size="lg" />
           </span>
           <div>
-            <h2 className="text-base font-black text-ink">Otomasi Pengingat &amp; Masa Berlaku QR/Sesi</h2>
+            <h2 className="text-base font-black text-ink">Otomasi Pengingat &amp; Masa Berlaku Sesi</h2>
             <p className="mt-0.5 text-xs leading-relaxed text-muted">
-              Atur pengingat WhatsApp, ambang pengingat antrian, dan batas waktu QR/sesi untuk seluruh cabang atau cabang tertentu.
+              Atur pengingat WhatsApp, ambang pengingat antrian, dan batas waktu sesi untuk seluruh cabang atau cabang tertentu.
             </p>
           </div>
         </div>
@@ -2941,7 +2941,7 @@ function QueueAutomationEditorCard({ branches }: { branches: Array<{ branch_id: 
             </span>
           </label>
 
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Ambang pengingat" htmlFor="superadmin-reminder-threshold" required hint="1-20 antrian sebelum dipanggil.">
               <Input
                 id="superadmin-reminder-threshold"
@@ -2951,18 +2951,6 @@ function QueueAutomationEditorCard({ branches }: { branches: Array<{ branch_id: 
                 step={1}
                 value={reminderThreshold}
                 onChange={(event) => setReminderThreshold(event.target.value)}
-                required
-              />
-            </Field>
-            <Field label="Masa berlaku QR" htmlFor="superadmin-qr-ttl" required hint="30-3.600 detik.">
-              <Input
-                id="superadmin-qr-ttl"
-                type="number"
-                min={30}
-                max={3600}
-                step={1}
-                value={qrTtlSeconds}
-                onChange={(event) => setQrTtlSeconds(event.target.value)}
                 required
               />
             </Field>
@@ -3098,41 +3086,6 @@ function SuperadminSettingsSection() {
             </Card>
           ) : null}
 
-          <Card className="overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">
-              <div>
-                <h2 className="font-black text-ink">Penggunaan WhatsApp per Cabang</h2>
-                <p className="mt-0.5 text-xs text-muted">Statistik tiket dan pesan WhatsApp customer di tiap cabang.</p>
-              </div>
-              <Badge tone="info">{data.branches.length} cabang</Badge>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] border-collapse text-left">
-                <thead className="bg-slate-50">
-                  <tr>
-                    {["Cabang", "Tiket WA", "Sesi QR", "Terkirim", "Gagal", "Masuk"].map((col) => (
-                      <th key={col} scope="col" className="px-4 py-3 text-[10px] font-black uppercase tracking-wider text-muted">{col}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line text-sm">
-                  {data.branches.map((b) => (
-                    <tr key={b.branch_id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3.5">
-                        <p className="font-extrabold text-ink">{formatBranchDisplayName(b.branch_name)}</p>
-                        <p className="font-mono text-xs text-muted">{b.branch_code}</p>
-                      </td>
-                      <td className="px-4 py-3.5 font-mono font-black text-brand">{b.wa_tickets}</td>
-                      <td className="px-4 py-3.5 font-mono font-bold text-ink">{b.wa_sessions}</td>
-                      <td className="px-4 py-3.5 font-mono font-bold text-emerald-700">{b.outbound_sent}</td>
-                      <td className="px-4 py-3.5 font-mono font-bold text-red-600">{b.outbound_failed}</td>
-                      <td className="px-4 py-3.5 font-mono font-bold text-ink">{b.inbound_total}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Card>
         </>
       ) : null}
     </div>
