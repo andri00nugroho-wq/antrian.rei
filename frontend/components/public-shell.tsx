@@ -16,8 +16,8 @@ const navigation: Array<{ href: string; label: string; icon: IconName }> = [
 
 export function BrandMark({ className, priority = false }: { className?: string; priority?: boolean }) {
   return (
-    <span className={cx("relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-navy shadow-lg shadow-gold/10", className)}>
-      <Image src="/logo-rei-2.png" alt="Logo Raja Emas Indonesia" fill sizes="44px" className="object-contain p-1" priority={priority} />
+    <span className={cx("relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-transparent", className)}>
+      <Image src="/logo-rei-2.png" alt="Logo Raja Emas Indonesia" fill sizes="44px" className="object-contain p-0.5" priority={priority} />
     </span>
   );
 }

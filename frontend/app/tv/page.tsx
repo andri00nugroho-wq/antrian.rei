@@ -422,7 +422,7 @@ export default function TvPage() {
 
       <div id="tv-content" className="relative z-10 mx-auto flex w-full max-w-[1920px] flex-1 flex-col gap-2.5 px-4 py-2.5 sm:px-6 lg:min-h-0 lg:px-10 lg:py-3.5">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex items-center rounded-xl bg-navy px-3.5 py-1.5 shadow-sm">
+          <div className="inline-flex items-center">
             <BrandLogo className="h-8 w-auto max-w-[200px] sm:h-9 sm:max-w-[230px]" />
           </div>
 
