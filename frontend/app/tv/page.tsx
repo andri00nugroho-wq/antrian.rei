@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Brand, BrandMark } from "@/components/public-shell";
 import { GoldPrices } from "@/components/gold-prices";
 import { Icon } from "@/components/icon";
-import { Button, ConnectionBadge, ErrorState, LoadingState, cx } from "@/components/ui";
+import { ErrorState, LoadingState, cx } from "@/components/ui";
 import { api, mediaUrl } from "@/lib/api";
 import { errorMessage, formatClock, formatDate, formatTime } from "@/lib/format";
 import type { CalledTicket, DisplayData } from "@/lib/types";
@@ -144,7 +144,7 @@ export default function TvPage() {
     };
   }, [loadDisplay]);
 
-  const socketStatus = useQueueSocket<DisplayData>(
+  useQueueSocket<DisplayData>(
     `display.${branchCode}`,
     (message) => {
       if (["connected", "pong"].includes(message.event)) return;
@@ -440,16 +440,17 @@ export default function TvPage() {
                 Klik untuk aktifkan suara
               </button>
             ) : null}
-            <ConnectionBadge status={socketStatus} />
-            <button
-              type="button"
-              onClick={() => void toggleFullscreen()}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#d4d4d4] bg-white/70 text-[#525252] transition hover:bg-white"
-              aria-label={fullscreen ? "Keluar dari layar penuh" : "Tampilkan layar penuh"}
-              title={fullscreen ? "Keluar layar penuh" : "Layar penuh"}
-            >
-              <Icon name={fullscreen ? "compress" : "expand"} />
-            </button>
+            {!fullscreen ? (
+              <button
+                type="button"
+                onClick={() => void toggleFullscreen()}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#d4d4d4] bg-white/70 text-[#525252] transition hover:bg-white"
+                aria-label="Tampilkan layar penuh"
+                title="Layar penuh"
+              >
+                <Icon name="expand" />
+              </button>
+            ) : null}
             <p className="flex items-baseline gap-2.5 text-xs text-[#525252] sm:gap-3 sm:text-sm">
               <span>{now ? formatDate(now.toISOString(), { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Memuat tanggal"}</span>
               <span className="font-mono text-xl font-semibold tracking-tight text-[#0f052c] sm:text-2xl">
