@@ -281,7 +281,7 @@ export default function KioskPage() {
       {/* Glass Navbar */}
       <header className="sticky top-0 z-20 h-16 shrink-0 border-b border-white/60 bg-white/30 backdrop-blur-xl sm:h-20">
         <div className="mx-auto flex h-full w-full max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-8 lg:px-12">
-          <div className="inline-flex items-center">
+          <div className="inline-flex items-center rounded-xl bg-[#0f052c]/65 px-3 py-1.5 backdrop-blur-sm">
             <BrandLogo className="h-7 w-auto max-w-[180px] sm:h-8 sm:max-w-[215px]" />
           </div>
 
