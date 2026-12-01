@@ -344,51 +344,12 @@ export default function KioskPage() {
                     "radial-gradient(circle, rgba(225,193,98,0.38) 0%, rgba(225,193,98,0.12) 45%, rgba(225,193,98,0) 70%)",
                 }}
               />
-              <svg
-                aria-hidden="true"
-                width="240"
-                height="168"
-                viewBox="0 0 400 280"
-                className="relative block max-w-full"
-              >
-                <defs>
-                  <linearGradient id="panelBarTop" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" stopColor="#fbf7ec" />
-                    <stop offset="1" stopColor="#ead48e" />
-                  </linearGradient>
-                  <linearGradient id="panelBarFront" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stopColor="#ead48e" />
-                    <stop offset=".5" stopColor="#d4af37" />
-                    <stop offset="1" stopColor="#b78e1a" />
-                  </linearGradient>
-                  <linearGradient id="panelBarSheen" x1="0" y1="0" x2="1" y2="0">
-                    <stop offset="0" stopColor="#fff" stopOpacity="0" />
-                    <stop offset=".5" stopColor="#fff" stopOpacity=".55" />
-                    <stop offset="1" stopColor="#fff" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-                <ellipse cx="200" cy="262" rx="180" ry="10" fill="#966e0e" opacity=".14" />
-                <g stroke="#966e0e" strokeWidth="1.5" strokeLinejoin="round">
-                  <g transform="translate(16 172)">
-                    <polygon points="20,0 160,0 180,30 0,30" fill="url(#panelBarTop)" />
-                    <polygon points="0,30 180,30 186,80 -6,80" fill="url(#panelBarFront)" />
-                  </g>
-                  <g transform="translate(210 172)">
-                    <polygon points="20,0 160,0 180,30 0,30" fill="url(#panelBarTop)" />
-                    <polygon points="0,30 180,30 186,80 -6,80" fill="url(#panelBarFront)" />
-                  </g>
-                  <g transform="translate(113 92)">
-                    <polygon points="20,0 160,0 180,30 0,30" fill="url(#panelBarTop)" />
-                    <polygon points="0,30 180,30 186,80 -6,80" fill="url(#panelBarFront)" />
-                    <rect x="58" y="9" width="64" height="13" rx="3" fill="none" stroke="#b78e1a" />
-                  </g>
-                </g>
-                <rect x="128" y="128" width="150" height="6" rx="3" fill="url(#panelBarSheen)" />
-                <g fill="#d4af37">
-                  <path d="M330 40l5 13l13 5l-13 5l-5 13l-5 -13l-13 -5l13 -5z" />
-                  <path d="M70 60l3 8l8 3l-8 3l-3 8l-3 -8l-8 -3l8 -3z" opacity=".7" />
-                </g>
-              </svg>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/emas-rei.jpg"
+                alt="Emas Raja Emas Indonesia"
+                className="relative h-44 w-auto rounded-2xl object-contain shadow-[0_16px_38px_-14px_rgba(150,110,14,0.38)]"
+              />
             </div>
           </section>
 
