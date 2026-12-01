@@ -26,8 +26,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "ticket": "nama costumer: {nama}\nno hp : {hp}\njenis transaksi : {layanan}\nLink live tracing no antrian : {link}",
         "called": "*{nama}*, giliran Anda!\nSilakan menuju {loket} sekarang.",
         "reminder": "Halo {nama}, tinggal {posisi} antrian lagi untuk nomor *{kode}*. Mohon bersiap.",
-        "completed": "Terima kasih, nomor *{kode}* telah selesai. Beri penilaian di: {link}",
-        "survey": "Bagaimana pelayanan untuk nomor *{kode}*? Balas dengan angka 1 (sangat kurang) sampai 5 (sangat puas).",
+        "completed": "Terima kasih, layanan Anda telah selesai. Beri penilaian di: {link}",
+        "survey": "Bagaimana pelayanan kami? Balas dengan angka 1 (sangat kurang) sampai 5 (sangat puas).",
         "booking": "Booking Anda untuk *{layanan}* pada {tanggal} pukul {jam} telah tercatat. Nomor: {kode}.",
     },
     "wa_meta_templates": {
