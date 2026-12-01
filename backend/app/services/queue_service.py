@@ -43,6 +43,8 @@ TICKET_EXPIRE_MINUTES_AFTER_THIRD_CALL = 15
 def is_ticket_expired(ticket: Ticket, now: datetime | None = None) -> bool:
     if ticket.transaction_outcome == "expired":
         return True
+    if ticket.status in {TicketStatus.COMPLETED, TicketStatus.SKIPPED, TicketStatus.CANCELLED}:
+        return True
     if ticket.status == TicketStatus.CALLED and ticket.call_count >= 3 and ticket.called_at is not None:
         current_now = now or utcnow()
         return ensure_aware(ticket.called_at) + timedelta(minutes=TICKET_EXPIRE_MINUTES_AFTER_THIRD_CALL) <= current_now

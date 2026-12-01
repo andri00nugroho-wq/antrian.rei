@@ -9,7 +9,7 @@ from sqlalchemy.orm import selectinload
 from ...config import get_settings
 from ...database import get_db
 from ...models import Booking, BookingStatus, Branch, Counter, Service, Ticket, TicketStatus, User, UserRole
-from ...schemas import ActionResponse, BookingRead, CounterDashboard, FinishTicketRequest, TicketRead
+from ...schemas import ActionResponse, BookingRead, CounterDashboard, FinishTicketRequest, SkipTicketRequest, TicketRead
 from ...security import get_counter_user
 from ...services.activity_service import record_activity, record_ticket_activity
 from ...services.jobs import enqueue_branch_counter_updates, enqueue_job, enqueue_realtime_event
@@ -270,16 +270,24 @@ async def recall(ticket_id: uuid.UUID, user: User = Depends(get_counter_user), d
     return ActionResponse(ticket=TicketRead.model_validate(ticket), message=f"Nomor {ticket.ticket_code} dipanggil ulang")
 
 
-async def skip(ticket_id: uuid.UUID, user: User = Depends(get_counter_user), db: AsyncSession = Depends(get_db)):
+async def skip(
+    ticket_id: uuid.UUID,
+    payload: SkipTicketRequest | None = Body(default=None),
+    user: User = Depends(get_counter_user),
+    db: AsyncSession = Depends(get_db),
+):
     ticket = await load_ticket(db, ticket_id, branch_id=user.branch_id)
     authorize_ticket(user, ticket)
+    reason = (payload.reason or "").strip() if payload and payload.reason else ""
     transition(ticket, TicketStatus.SKIPPED)
+    summary = f"Tiket {ticket.ticket_code} dilewati ({reason})" if reason else f"Tiket {ticket.ticket_code} dilewati"
     await record_ticket_activity(
         db,
         ticket,
         actor=user,
         action="ticket.skipped",
-        summary=f"Tiket {ticket.ticket_code} dilewati",
+        summary=summary,
+        metadata={"reason": reason} if reason else None,
     )
     await enqueue_counter_update(db, ticket)
     await db.commit()

@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import PublicShell, { BrandMark } from "./public-shell";
 import { Icon } from "./icon";
-import { Alert, Button, ButtonLink, Card, ConfirmDialog, ConnectionBadge, EmptyState, ErrorState, Field, LoadingState, Textarea, TicketBadge, cx } from "./ui";
-import { api } from "@/lib/api";
+import { Alert, Button, Card, ConfirmDialog, ConnectionBadge, EmptyState, ErrorState, Field, LoadingState, Textarea, TicketBadge, cx } from "./ui";
+import { ApiError, api } from "@/lib/api";
 import { errorMessage, formatDateTime, minutesLabel } from "@/lib/format";
 import type { TicketDetail } from "@/lib/types";
 import { useQueueSocket } from "@/lib/ws";
@@ -42,6 +42,7 @@ export default function TicketStatus({ token }: { token: string }) {
       setComment(result.satisfaction_comment ?? "");
       setSurveySent(Boolean(result.satisfaction_rating));
     } catch (loadError) {
+      setTicket(null);
       setError(loadError);
     } finally {
       setLoading(false);
@@ -104,26 +105,32 @@ export default function TicketStatus({ token }: { token: string }) {
 
   const currentStep = ticket ? ticket.status === "completed" ? 4 : ticket.status === "serving" ? 3 : ticket.status === "called" ? 2 : ticket.status === "waiting" ? 1 : 0 : 0;
 
+  const isExpiredOrGone = error instanceof ApiError && error.status === 410
+    ? true
+    : Boolean(error) && (
+      errorMessage(error).toLowerCase().includes("hangus")
+      || errorMessage(error).toLowerCase().includes("kedaluwarsa")
+    );
+
   return (
-    <PublicShell>
+    <PublicShell trackingMode>
       <div className="public-pattern">
         <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
-          <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center"><ButtonLink href="/" variant="ghost" size="sm" icon="arrowLeft">Kembali ke beranda</ButtonLink><div className="flex flex-wrap items-center gap-2"><ConnectionBadge status={socketStatus} /><Button variant="outline" size="sm" icon="print" onClick={() => window.print()}>Cetak tiket</Button><Button variant="outline" size="sm" icon={copied ? "check" : "link"} onClick={() => void copyLink()}>{copied ? "Tautan disalin" : "Salin tautan"}</Button></div></div>
+          <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center"><span className="text-xs font-extrabold uppercase tracking-[0.16em] text-muted">Pantauan Antrian Pelanggan</span><div className="flex flex-wrap items-center gap-2"><ConnectionBadge status={socketStatus} />{ticket ? <><Button variant="outline" size="sm" icon="print" onClick={() => window.print()}>Cetak tiket</Button><Button variant="outline" size="sm" icon={copied ? "check" : "link"} onClick={() => void copyLink()}>{copied ? "Tautan disalin" : "Salin tautan"}</Button></> : null}</div></div>
 
           {loading ? <Card><LoadingState label="Mencari tiket Anda..." /></Card> : error ? (
-            errorMessage(error).toLowerCase().includes("kedaluwarsa") ? (
+            isExpiredOrGone ? (
               <Card>
                 <EmptyState
                   icon="clock"
-                  title="Tiket Sudah Kedaluwarsa"
+                  title="Link Tracking Sudah Hangus"
                   description={errorMessage(error)}
-                  action={<ButtonLink href="/kiosk" icon="ticket">Ambil Nomor Baru</ButtonLink>}
                 />
               </Card>
             ) : (
               <Card className="p-6"><ErrorState error={error} onRetry={() => void loadTicket()} /></Card>
             )
-          ) : !ticket ? <Card><EmptyState icon="ticket" title="Tiket tidak ditemukan" description="Periksa kembali tautan yang Anda buka atau ambil tiket baru melalui kiosk." action={<ButtonLink href="/kiosk" icon="ticket">Buka kiosk</ButtonLink>} /></Card> : (
+          ) : !ticket ? <Card><EmptyState icon="ticket" title="Tiket tidak ditemukan" description="Periksa kembali tautan yang Anda buka atau hubungi petugas di cabang." /></Card> : (
             <>
               <div className="print-ticket hidden rounded-2xl border border-ink bg-white p-8 text-center text-ink">
                 <div className="flex items-center justify-center gap-3 border-b border-dashed border-line pb-5"><BrandMark className="h-11 w-11 rounded-xl" /><div className="text-left"><p className="text-xl font-black">Raja Emas Indonesia</p><p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-muted">Tiket antrian</p></div></div>

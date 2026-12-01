@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Brand, BrandMark } from "@/components/public-shell";
 import { Icon } from "@/components/icon";
-import { Alert, Badge, Button, ButtonLink, Card, ConfirmDialog, ConnectionBadge, EmptyState, ErrorState, Field, Input, LoadingState, Modal, Select, TicketBadge } from "@/components/ui";
+import { Alert, Badge, Button, ButtonLink, Card, ConnectionBadge, EmptyState, ErrorState, Field, Input, LoadingState, Modal, Select, Textarea, TicketBadge } from "@/components/ui";
 import { api, clearAccessToken, getAccessToken, setAccessToken, setStoredUser } from "@/lib/api";
 import { elapsedMinutes, errorMessage, formatDate, formatTime, toDateInputValue } from "@/lib/format";
 import type { Counter, CounterDashboard, Service, Ticket, TicketActionResult, User } from "@/lib/types";
@@ -171,6 +171,8 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [skipOpen, setSkipOpen] = useState(false);
+  const [skipReason, setSkipReason] = useState("");
+  const [skipReasonError, setSkipReasonError] = useState<string | null>(null);
   const [finishOpen, setFinishOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
   const [services, setServices] = useState<Service[]>([]);
@@ -300,7 +302,7 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
           <div className="grid items-start gap-6 xl:grid-cols-[1.15fr_0.85fr]">
             <Card className="overflow-hidden border-white/10 bg-white text-ink">
               <div className="flex items-center justify-between gap-3 border-b border-line bg-slate-50 px-6 py-4"><div><p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-muted">Sedang dilayani</p><h2 className="mt-1 text-lg font-black">Tiket aktif</h2></div>{active ? <TicketBadge status={active.status} /> : <Badge>Standby</Badge>}</div>
-              {active ? <div><div className="bg-navy px-6 py-8 text-center text-white sm:px-8 sm:py-10"><p className="text-xs font-extrabold uppercase tracking-[0.2em] text-slate-400">Nomor antrian</p><p className="mt-1 text-7xl font-black tracking-tight text-gold sm:text-8xl">{active.ticket_code}</p><p className="mt-3 text-sm font-bold text-slate-300">{active.service.name}</p></div><div className="grid gap-px bg-line sm:grid-cols-3">{[{ label: "Pelanggan", value: active.customer_name || "Umum" }, { label: "Waktu ambil", value: formatTime(active.queued_at) }, { label: activeStatus === "serving" ? "Durasi layanan" : "Panggilan", value: activeStatus === "serving" ? `${Math.max(0, Math.floor((now - new Date(active.started_at ?? active.queued_at).getTime()) / 60000))} menit` : `${active.call_count} kali` }].map((item) => <div key={item.label} className="bg-white px-4 py-4 text-center"><p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">{item.label}</p><p className="mt-1 truncate text-sm font-extrabold text-ink" title={item.value}>{item.value}</p></div>)}</div><div className="p-5 sm:p-6"><div className="grid gap-2 sm:grid-cols-2"><Button variant="dark" size="lg" icon="bolt" loading={actionLoading === "call-next"} disabled={Boolean(active) || actionLoading !== null} onClick={() => void runAction("call-next")}>Panggil berikutnya</Button><Button variant="secondary" icon="bell" loading={actionLoading === "recall"} disabled={actionLoading !== null} onClick={() => void runAction("recall", active.id)}>Panggil ulang</Button><Button variant="primary" icon="play" loading={actionLoading === "start"} disabled={activeStatus !== "called" || actionLoading !== null} onClick={() => void runAction("start", active.id)}>Mulai layanan</Button><Button variant="gold" icon="flag" loading={actionLoading === "finish"} disabled={activeStatus !== "serving" || actionLoading !== null} onClick={() => setFinishOpen(true)}>Selesaikan</Button></div><Button variant="ghost" icon="forward" loading={actionLoading === "skip"} disabled={activeStatus !== "called" || actionLoading !== null} onClick={() => setSkipOpen(true)} className="mt-2 w-full text-amber-700 hover:bg-amber-50">Lewati tiket ini</Button></div></div> : <EmptyState icon="ticket" title="Siap menerima antrian" description="Belum ada tiket aktif. Panggil nomor berikutnya untuk memulai layanan." action={<Button size="lg" icon="bolt" loading={actionLoading === "call-next"} disabled={actionLoading !== null} onClick={() => void runAction("call-next")}>Panggil berikutnya</Button>} />}
+              {active ? <div><div className="bg-navy px-6 py-8 text-center text-white sm:px-8 sm:py-10"><p className="text-xs font-extrabold uppercase tracking-[0.2em] text-slate-400">Nomor antrian</p><p className="mt-1 text-7xl font-black tracking-tight text-gold sm:text-8xl">{active.ticket_code}</p><p className="mt-3 text-sm font-bold text-slate-300">{active.service.name}</p></div><div className="grid gap-px bg-line sm:grid-cols-3">{[{ label: "Pelanggan", value: active.customer_name || "Umum" }, { label: "Waktu ambil", value: formatTime(active.queued_at) }, { label: activeStatus === "serving" ? "Durasi layanan" : "Panggilan", value: activeStatus === "serving" ? `${Math.max(0, Math.floor((now - new Date(active.started_at ?? active.queued_at).getTime()) / 60000))} menit` : `${active.call_count} kali` }].map((item) => <div key={item.label} className="bg-white px-4 py-4 text-center"><p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">{item.label}</p><p className="mt-1 truncate text-sm font-extrabold text-ink" title={item.value}>{item.value}</p></div>)}</div><div className="p-5 sm:p-6"><div className="grid gap-2 sm:grid-cols-2"><Button variant="dark" size="lg" icon="bolt" loading={actionLoading === "call-next"} disabled={Boolean(active) || actionLoading !== null} onClick={() => void runAction("call-next")}>Panggil berikutnya</Button><Button variant="secondary" icon="bell" loading={actionLoading === "recall"} disabled={actionLoading !== null} onClick={() => void runAction("recall", active.id)}>Panggil ulang</Button><Button variant="primary" icon="play" loading={actionLoading === "start"} disabled={activeStatus !== "called" || actionLoading !== null} onClick={() => void runAction("start", active.id)}>Mulai layanan</Button><Button variant="gold" icon="flag" loading={actionLoading === "finish"} disabled={activeStatus !== "serving" || actionLoading !== null} onClick={() => setFinishOpen(true)}>Selesaikan</Button></div><Button variant="ghost" icon="forward" loading={actionLoading === "skip"} disabled={activeStatus !== "called" || actionLoading !== null} onClick={() => { setSkipReason(""); setSkipReasonError(null); setSkipOpen(true); }} className="mt-2 w-full text-amber-700 hover:bg-amber-50">Lewati tiket ini</Button></div></div> : <EmptyState icon="ticket" title="Siap menerima antrian" description="Belum ada tiket aktif. Panggil nomor berikutnya untuk memulai layanan." action={<Button size="lg" icon="bolt" loading={actionLoading === "call-next"} disabled={actionLoading !== null} onClick={() => void runAction("call-next")}>Panggil berikutnya</Button>} />}
             </Card>
             <Card className="overflow-hidden text-ink"><div className="flex items-center justify-between border-b border-line px-5 py-4"><div><h2 className="font-black">Daftar tunggu</h2><p className="mt-0.5 text-xs text-muted">Diperbarui secara otomatis</p></div><span className="rounded-full bg-brand-soft px-3 py-1.5 text-xs font-black text-brand">{dashboard.waiting.length} tiket</span></div>{dashboard.waiting.length ? <ol className="max-h-[620px] divide-y divide-line overflow-y-auto">{dashboard.waiting.map((ticket, index) => <li key={ticket.id} className="flex items-center gap-3 px-5 py-4"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xs font-black text-muted">{index + 1}</span><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><p className="font-black text-ink">{ticket.ticket_code}</p>{ticket.call_count > 0 ? <Icon name="rotateLeft" className="text-amber-500" title="Telah dipanggil sebelumnya" /> : null}</div><p className="truncate text-xs font-semibold text-muted">{ticket.customer_name || "Pelanggan umum"} · {ticket.service.code}</p></div><div className="text-right"><p className="text-xs font-extrabold text-ink">{formatTime(ticket.queued_at)}</p><p className="mt-0.5 text-[10px] text-muted">{elapsedMinutes(ticket.queued_at)} menit lalu</p></div></li>)}</ol> : <EmptyState icon="users" title="Daftar tunggu kosong" description="Semua tiket telah dipanggil atau tidak ada antrian baru untuk layanan ini." />}</Card>
           </div>
@@ -308,7 +310,50 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
 
         <p className="mt-6 text-center text-[11px] font-semibold text-slate-500">Daftar antrean diperbarui secara otomatis.</p>
       </div>
-      <ConfirmDialog open={skipOpen} onClose={() => { if (!actionLoading) setSkipOpen(false); }} onConfirm={() => active && void runAction("skip", active.id)} title="Lewati tiket aktif?" description={`Nomor ${active?.ticket_code ?? ""} akan dilewati dan kembali mengikuti aturan antrian.`} confirmLabel="Ya, lewati" loading={actionLoading === "skip"} />
+      <Modal
+        open={skipOpen}
+        onClose={() => { if (!actionLoading) setSkipOpen(false); }}
+        title={`Lewati tiket ${active?.ticket_code ?? ""}?`}
+        description="Masukkan keterangan alasan melewati tiket. Setelah klik Yakin, tiket dilewati dan link tracking pelanggan akan langsung hangus."
+        size="sm"
+      >
+        <div className="space-y-4">
+          <Field label="Keterangan" htmlFor="skip-reason" required>
+            <Textarea
+              id="skip-reason"
+              value={skipReason}
+              onChange={(event) => {
+                setSkipReason(event.target.value);
+                if (skipReasonError) setSkipReasonError(null);
+              }}
+              maxLength={500}
+              placeholder="Contoh: Customer tidak ada di tempat setelah dipanggil"
+            />
+          </Field>
+          {skipReasonError ? <Alert tone="danger">{skipReasonError}</Alert> : null}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setSkipOpen(false)} disabled={actionLoading !== null}>
+              Batal
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              loading={actionLoading === "skip"}
+              disabled={actionLoading !== null}
+              onClick={() => {
+                const reason = skipReason.trim();
+                if (!reason) {
+                  setSkipReasonError("Keterangan wajib diisi sebelum melewati tiket.");
+                  return;
+                }
+                if (active) void runAction("skip", active.id, { reason });
+              }}
+            >
+              Yakin
+            </Button>
+          </div>
+        </div>
+      </Modal>
       <Modal
         open={finishOpen}
         onClose={() => { if (!actionLoading) setFinishOpen(false); }}

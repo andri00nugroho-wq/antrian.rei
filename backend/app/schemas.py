@@ -503,6 +503,10 @@ class FinishTicketRequest(BaseModel):
     transaction_outcome: Literal["transacted", "no_transaction"] = "transacted"
 
 
+class SkipTicketRequest(BaseModel):
+    reason: str | None = Field(default=None, max_length=500)
+
+
 class XrfUpdate(BaseModel):
     xrf_reference: str | None = Field(default=None, max_length=160)
     xrf_result: str | None = Field(default=None, max_length=5000)

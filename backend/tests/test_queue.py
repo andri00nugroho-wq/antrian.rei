@@ -348,7 +348,13 @@ async def test_daily_close_only_cancels_waiting_and_skipped(client, clean_db):
         await db.commit()
     async with SessionLocal() as db:
         await process_day_close(db, {"date": business_today().isoformat()}, clean_db.branch.id)
-    statuses = [(await client.get(f"/api/tickets/{item['token']}")).json()["status"] for item in created]
+    async with SessionLocal() as db:
+        from app.models import Ticket
+
+        statuses = [
+            (await db.get(Ticket, uuid.UUID(item["id"]))).status.value
+            for item in created
+        ]
     assert statuses == ["cancelled", "cancelled", "called"]
 
 
@@ -411,3 +417,37 @@ async def test_booking_validation_and_creation(client, clean_db):
     assert future.status_code == 201
     too_early = await client.post(f"/api/admin/bookings/{future.json()['id']}/convert")
     assert too_early.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_tracking_link_expires_on_finish_and_skip_with_reason(client, clean_db):
+    use_user(clean_db.staff)
+    service_id = clean_db.services["A"].id
+    counter_id = clean_db.counter_a.id
+
+    t1 = (await client.post("/api/tickets/backup", json={"service_id": str(service_id)})).json()
+    t2 = (await client.post("/api/tickets/backup", json={"service_id": str(service_id)})).json()
+
+    assert (await client.get(f"/api/tickets/{t1['token']}")).status_code == 200
+    assert (await client.post(f"/api/counters/{counter_id}/call-next")).status_code == 200
+    assert (await client.post(f"/api/tickets/{t1['id']}/start")).status_code == 200
+    assert (await client.post(f"/api/tickets/{t1['id']}/finish", json={"transaction_outcome": "transacted"})).status_code == 200
+
+    finished_track = await client.get(f"/api/tickets/{t1['token']}")
+    assert finished_track.status_code == 410
+    assert "hangus" in finished_track.json()["detail"].lower()
+
+    assert (await client.post(f"/api/counters/{counter_id}/call-next")).status_code == 200
+    skipped = await client.post(f"/api/tickets/{t2['id']}/skip", json={"reason": "Customer tidak ada di tempat"})
+    assert skipped.status_code == 200
+    assert skipped.json()["ticket"]["status"] == "skipped"
+
+    skipped_track = await client.get(f"/api/tickets/{t2['token']}")
+    assert skipped_track.status_code == 410
+    assert "hangus" in skipped_track.json()["detail"].lower()
+
+    async with SessionLocal() as db:
+        from app.models import ActivityLog
+
+        logs = (await db.execute(select(ActivityLog).where(ActivityLog.ticket_id == uuid.UUID(t2["id"])))).scalars().all()
+        assert any(log.action == "ticket.skipped" and "Customer tidak ada di tempat" in log.summary for log in logs)

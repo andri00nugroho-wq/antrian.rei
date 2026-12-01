@@ -25,9 +25,17 @@ async def ticket_status(token: str, db: AsyncSession = Depends(get_db)):
     if await expire_ticket_if_needed(db, ticket):
         await db.commit()
     if is_ticket_expired(ticket):
+        if ticket.status == TicketStatus.COMPLETED:
+            detail = "Link tracking sudah hangus karena transaksi atau layanan Anda telah selesai."
+        elif ticket.status == TicketStatus.SKIPPED:
+            detail = "Link tracking sudah hangus karena nomor antrian Anda telah dilewati."
+        elif ticket.status == TicketStatus.CANCELLED and ticket.transaction_outcome != "expired":
+            detail = "Link tracking sudah hangus karena tiket antrian telah dibatalkan."
+        else:
+            detail = "Tiket Anda sudah kedaluwarsa (melebihi batas 15 menit setelah panggilan ke-3). Silakan ambil nomor antrian baru dari awal."
         raise HTTPException(
             status_code=status.HTTP_410_GONE,
-            detail="Tiket Anda sudah kedaluwarsa (melebihi batas 15 menit setelah panggilan ke-3). Silakan ambil nomor antrian baru dari awal.",
+            detail=detail,
         )
     position, estimate, waiting = await queue_metrics(db, ticket)
     detail = TicketDetail.model_validate(ticket)
