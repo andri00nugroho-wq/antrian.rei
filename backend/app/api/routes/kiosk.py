@@ -127,7 +127,7 @@ async def create_kiosk_ticket(
         if wa_config:
             settings = await get_settings_map(db, branch_id=branch_data.id)
             position, estimate, _ = await queue_metrics(db, ticket)
-            tracking_link = f"{get_settings().public_base_url.rstrip('/')}/antrian/{ticket.token}"
+            tracking_link = f"{get_settings().effective_tracking_base_url}/t/{ticket.token}"
             wa_text = render_template(
                 settings["wa_templates"]["ticket"],
                 {

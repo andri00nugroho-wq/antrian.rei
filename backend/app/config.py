@@ -30,7 +30,12 @@ class Settings(BaseSettings):
     rei_branch_api_url: str = "https://rei-api.rajaemas.dev/api/branches.php"
     rei_branch_api_key: SecretStr = SecretStr("")
     public_base_url: str = "http://localhost:3000"
+    tracking_base_url: str = ""
     business_timezone: str = "Asia/Jakarta"
+
+    @property
+    def effective_tracking_base_url(self) -> str:
+        return (self.tracking_base_url or self.public_base_url).rstrip("/")
     media_dir: str = ""
     media_max_bytes: int = 104_857_600
 

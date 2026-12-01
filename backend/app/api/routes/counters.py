@@ -335,7 +335,7 @@ async def finish(
         settings = await get_settings_map(db, branch_id=ticket.branch_id)
         text = render_template(
             settings["wa_templates"]["completed"],
-            {"kode": ticket.ticket_code, "link": f"{get_settings().public_base_url.rstrip('/')}/antrian/{ticket.token}"},
+            {"kode": ticket.ticket_code, "link": f"{get_settings().effective_tracking_base_url}/t/{ticket.token}"},
         )
         await enqueue_message(
             db,

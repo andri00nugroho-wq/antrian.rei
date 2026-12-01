@@ -250,7 +250,14 @@ export default function KioskPage() {
                         Ambil nomor lagi
                       </Button>
                     </div>
-                    <Link href={`/antrian/${encodeURIComponent(issuedTicket.token)}`} className="mt-3 text-xs font-extrabold text-brand underline underline-offset-2">
+                    <Link
+                      href={
+                        process.env.NEXT_PUBLIC_TRACKING_BASE_URL
+                          ? `${process.env.NEXT_PUBLIC_TRACKING_BASE_URL.replace(/\/+$/, "")}/t/${encodeURIComponent(issuedTicket.token)}`
+                          : `/t/${encodeURIComponent(issuedTicket.token)}`
+                      }
+                      className="mt-3 text-xs font-extrabold text-brand underline underline-offset-2"
+                    >
                       Buka live tracking antrian
                     </Link>
                   </div>

@@ -316,7 +316,7 @@ async def update_service_average(db: AsyncSession, service_id: uuid.UUID) -> Non
 
 
 def public_ticket_url(token: str) -> str:
-    return f"{get_settings().public_base_url.rstrip('/')}/antrian/{token}"
+    return f"{get_settings().effective_tracking_base_url}/t/{token}"
 
 
 async def enqueue_message(

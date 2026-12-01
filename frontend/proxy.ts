@@ -1,7 +1,59 @@
 import { NextRequest, NextResponse } from "next/server";
 
+function getTrackingHosts(): Set<string> {
+  const hosts = new Set<string>();
+  const raw = process.env.TRACKING_HOSTS ?? "";
+  for (const part of raw.split(",")) {
+    const clean = part.trim().toLowerCase().split(":")[0];
+    if (clean) hosts.add(clean);
+  }
+  const trackingUrl = process.env.NEXT_PUBLIC_TRACKING_BASE_URL ?? "";
+  if (trackingUrl) {
+    try {
+      const parsed = new URL(trackingUrl);
+      if (parsed.hostname) hosts.add(parsed.hostname.toLowerCase());
+    } catch {
+      // Ignore invalid URL in env.
+    }
+  }
+  return hosts;
+}
+
+function isTrackingHost(request: NextRequest): boolean {
+  const host = (request.headers.get("x-forwarded-host") || request.headers.get("host") || "")
+    .split(",")[0]
+    .trim()
+    .split(":")[0]
+    .toLowerCase();
+  if (!host) return false;
+  const configured = getTrackingHosts();
+  if (configured.has(host)) return true;
+  return host.startsWith("track.");
+}
+
+function isAllowedTrackingPath(pathname: string, method: string): boolean {
+  if (pathname.startsWith("/t/") || pathname.startsWith("/antrian/")) return true;
+  if (pathname.startsWith("/_next/") || pathname === "/logo-rei-2.png" || pathname === "/favicon.ico") return true;
+  if (pathname.startsWith("/api/ws/") || pathname.startsWith("/ws/")) return true;
+  if (pathname.startsWith("/api/tickets/")) {
+    const rest = pathname.slice("/api/tickets/".length);
+    if (!rest || rest === "backup") return false;
+    const parts = rest.split("/").filter(Boolean);
+    if (parts.length === 1 && method === "GET") return true;
+    if (parts.length === 2 && method === "POST" && (parts[1] === "cancel" || parts[1] === "survey")) return true;
+    return false;
+  }
+  return false;
+}
+
 export default function proxy(request: NextRequest) {
-  if (!request.nextUrl.pathname.startsWith("/api/") && !request.nextUrl.pathname.startsWith("/ws/")) {
+  const { pathname } = request.nextUrl;
+
+  if (isTrackingHost(request) && !isAllowedTrackingPath(pathname, request.method)) {
+    return new NextResponse("Not Found", { status: 404 });
+  }
+
+  if (!pathname.startsWith("/api/") && !pathname.startsWith("/ws/")) {
     return NextResponse.next();
   }
 
