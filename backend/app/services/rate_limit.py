@@ -56,7 +56,7 @@ def policy_for(method: str, path: str) -> RatePolicy | None:
         return _POLICIES[1]
     if method == "POST" and path == "/api/tickets/backup":
         return _POLICIES[2]
-    if method == "POST" and path == "/api/webhooks/apico-id":
+    if method == "POST" and path in {"/api/webhooks/apico-id", "/api/webhooks/whatsapp"}:
         return _POLICIES[3]
     if method == "POST" and path == "/api/realtime/ticket":
         return _POLICIES[4]
