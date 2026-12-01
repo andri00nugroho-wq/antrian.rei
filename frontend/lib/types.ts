@@ -158,6 +158,7 @@ export interface ManagedUserInput {
   branch_id: Id | null;
   counter_id: Id | null;
   active: boolean;
+  password_change_count?: number;
 }
 
 export interface MediaUploadRead {
@@ -308,6 +309,7 @@ export interface User {
   role: UserRole;
   counter_id: Id | null;
   active: boolean;
+  password_change_count?: number;
 }
 
 export interface AdminStaff extends User {

@@ -4,8 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...database import get_db
 from ...models import User
-from ...schemas import LoginRequest, TokenResponse, UserRead
-from ...security import create_access_token, get_current_user, verify_password
+from ...schemas import ChangePasswordRequest, LoginRequest, TokenResponse, UserRead
+from ...security import create_access_token, get_current_user, hash_password, verify_password
 from ...services.activity_service import record_activity
 from ...services.rate_limit import (
     clear_failed_login,
@@ -17,6 +17,7 @@ from ...services.rate_limit import (
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 MAX_LOGIN_FAILURES = 5
+MAX_PASSWORD_CHANGES = 3
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -75,4 +76,41 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
 
 @router.get("/me", response_model=UserRead)
 async def me(user: User = Depends(get_current_user)):
+    return user
+
+
+@router.post("/change-password", response_model=UserRead)
+async def change_password(
+    payload: ChangePasswordRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if user.password_change_count >= MAX_PASSWORD_CHANGES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Batas maksimal 3 kali ubah password sudah tercapai. Hubungi Admin IT untuk mengubah password.",
+        )
+    if not verify_password(user.password_hash, payload.current_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password saat ini salah.",
+        )
+    if payload.current_password == payload.new_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password baru harus berbeda dari password saat ini.",
+        )
+    user.password_hash = hash_password(payload.new_password)
+    user.password_change_count += 1
+    await record_activity(
+        db,
+        actor=user,
+        branch_id=user.branch_id,
+        action="auth.password_changed",
+        entity_type="auth",
+        entity_id=user.id,
+        summary=f"{user.name} mengubah password ({user.password_change_count}/{MAX_PASSWORD_CHANGES})",
+    )
+    await db.commit()
+    await db.refresh(user)
     return user

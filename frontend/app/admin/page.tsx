@@ -26,7 +26,7 @@ import {
   cx,
 } from "@/components/ui";
 import { api, clearAccessToken, getAccessToken, setAccessToken, setStoredUser } from "@/lib/api";
-import { errorMessage, formatBranchDisplayName, formatDate, formatTime } from "@/lib/format";
+import { errorMessage, formatBranchDisplayName, formatDate, formatDateTime, formatTime } from "@/lib/format";
 import type {
   AdminDashboard,
   AdminStaff,
@@ -470,7 +470,7 @@ function AdminShell({ session, onLogout }: { session: User; onLogout: () => void
           {section === "layanan" ? <ServicesSection /> : null}
           {section === "loket" ? <CountersSection currentUser={session} /> : null}
           {section === "staf" ? <StaffSection currentUser={session} /> : null}
-          {section === "pengaturan" ? <SettingsSection branch={session.branch} /> : null}
+          {section === "pengaturan" ? <SettingsSection branch={session.branch} currentUser={session} /> : null}
         </main>
         <footer className="border-t border-line bg-white/70 px-4 py-5 text-center text-xs font-bold text-muted sm:px-6 lg:px-8">© 2026 Raja Emas Indonesia | Sistem Antrian</footer>
       </div>
@@ -607,7 +607,7 @@ function TicketsSection() {
   const [date, setDate] = useState(businessDateInputValue);
   const [status, setStatus] = useState<"" | TicketStatus>("");
   const [serviceId, setServiceId] = useState("");
-  const [xrfTicket, setXrfTicket] = useState<Ticket | null>(null);
+  const [detailTicket, setDetailTicket] = useState<Ticket | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const services = useRemoteData<Service[]>(() => api.adminServices(), []);
   const resource = useRemoteData<AdminTicketList>(
@@ -618,7 +618,7 @@ function TicketsSection() {
 
   return (
     <div>
-      <PageHeader eyebrow="Riwayat layanan" title="Tiket" description="Telusuri tiket berdasarkan tanggal, status, dan layanan, lalu lengkapi data XRF." actions={<RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} />} />
+      <PageHeader eyebrow="Riwayat layanan" title="Tiket" description="Telusuri tiket berdasarkan tanggal, status, dan layanan." actions={<RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} />} />
       {notice ? <NoticeAlert notice={notice} onDismiss={() => setNotice(null)} /> : null}
       <Card className="mb-5 p-4 sm:p-5">
         <div className="grid gap-4 md:grid-cols-3">
@@ -649,9 +649,9 @@ function TicketsSection() {
             {tickets.items.length ? (
               <>
                 <div className="hidden overflow-x-auto md:block">
-                  <table className="w-full min-w-[1050px] border-collapse">
+                  <table className="w-full min-w-[920px] border-collapse">
                     <caption className="sr-only">Daftar tiket administrasi</caption>
-                    <thead className="bg-slate-50"><tr>{["Tiket", "Pelanggan", "Layanan", "Waktu ambil", "Loket", "Status", "XRF", "Aksi"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr></thead>
+                    <thead className="bg-slate-50"><tr>{["Tiket", "Pelanggan", "Layanan", "Waktu ambil", "Loket", "Status", "Aksi"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr></thead>
                     <tbody className="divide-y divide-line">
                       {tickets.items.map((ticket) => (
                         <tr key={ticket.id} className="hover:bg-slate-50/70">
@@ -661,8 +661,7 @@ function TicketsSection() {
                           <td className={TABLE_CELL}><p className="font-bold">{formatTime(ticket.queued_at)}</p><p className="text-xs text-muted">{formatDate(ticket.ticket_date)}</p></td>
                           <td className={TABLE_CELL}>{ticket.counter?.name ?? "-"}</td>
                           <td className={TABLE_CELL}><TicketBadge status={ticket.status} /></td>
-                          <td className={TABLE_CELL}><p className="max-w-40 truncate font-bold" title={ticket.xrf_reference ?? undefined}>{ticket.xrf_reference || "-"}</p>{ticket.xrf_result ? <p className="max-w-40 truncate text-xs text-muted" title={ticket.xrf_result}>{ticket.xrf_result}</p> : null}</td>
-                          <td className={TABLE_CELL}><Button type="button" variant="outline" size="sm" icon="edit" onClick={() => setXrfTicket(ticket)}>Edit XRF</Button></td>
+                          <td className={TABLE_CELL}><Button type="button" variant="outline" size="sm" icon="circleInfo" onClick={() => setDetailTicket(ticket)}>Lihat detail</Button></td>
                         </tr>
                       ))}
                     </tbody>
@@ -672,8 +671,8 @@ function TicketsSection() {
                   {tickets.items.map((ticket) => (
                     <article key={ticket.id} className="space-y-4 p-5">
                       <div className="flex items-start justify-between gap-3"><div><p className="text-xl font-black text-navy">{ticket.ticket_code}</p><p className="text-xs font-bold text-muted">{ticket.service.code} · {ticket.service.name}</p></div><TicketBadge status={ticket.status} /></div>
-                      <dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className="text-xs text-muted">Pelanggan</dt><dd className="font-bold">{ticket.customer_name || "Pelanggan umum"}</dd><dd className="text-xs text-muted">{ticket.phone || "-"}</dd></div><div><dt className="text-xs text-muted">Waktu</dt><dd className="font-bold">{formatTime(ticket.queued_at)}</dd></div><div><dt className="text-xs text-muted">Loket</dt><dd className="font-bold">{ticket.counter?.name ?? "-"}</dd></div><div><dt className="text-xs text-muted">Referensi XRF</dt><dd className="truncate font-bold">{ticket.xrf_reference || "-"}</dd></div></dl>
-                      <Button type="button" variant="outline" size="sm" icon="edit" onClick={() => setXrfTicket(ticket)} className="w-full">Edit XRF</Button>
+                      <dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className="text-xs text-muted">Pelanggan</dt><dd className="font-bold">{ticket.customer_name || "Pelanggan umum"}</dd><dd className="text-xs text-muted">{ticket.phone || "-"}</dd></div><div><dt className="text-xs text-muted">Waktu</dt><dd className="font-bold">{formatTime(ticket.queued_at)}</dd></div><div><dt className="text-xs text-muted">Loket</dt><dd className="font-bold">{ticket.counter?.name ?? "-"}</dd></div></dl>
+                      <Button type="button" variant="outline" size="sm" icon="circleInfo" onClick={() => setDetailTicket(ticket)} className="w-full">Lihat detail</Button>
                     </article>
                   ))}
                 </div>
@@ -682,7 +681,7 @@ function TicketsSection() {
           </>
         ) : <EmptyState icon="ticket" title="Belum ada data tiket" description="Tiket akan tampil di sini setelah tersedia." />}
       </Card>
-      {xrfTicket ? <XrfModal ticket={xrfTicket} onClose={() => setXrfTicket(null)} onSaved={(message) => { setXrfTicket(null); setNotice({ tone: "success", message }); void resource.reload(true); }} /> : null}
+      {detailTicket ? <TicketDetailModal ticket={detailTicket} onClose={() => setDetailTicket(null)} /> : null}
     </div>
   );
 }
@@ -781,7 +780,7 @@ function CustomersSection({ branch }: { branch?: BranchIdentity | null }) {
                     <caption className="sr-only">Daftar detail pelanggan cabang</caption>
                     <thead className="bg-slate-50">
                       <tr>
-                        {["Nama", "No. HP", "No. Tiket", "Layanan", "Waktu", "Status antrean", "Status transaksi"].map((label) => (
+                        {["Nama", "No. HP", "No. Tiket", "Layanan", "Waktu", "Status antrean"].map((label) => (
                           <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>
                         ))}
                       </tr>
@@ -801,7 +800,6 @@ function CustomersSection({ branch }: { branch?: BranchIdentity | null }) {
                             <p className="text-xs text-muted">{formatDate(ticket.ticket_date)}</p>
                           </td>
                           <td className={TABLE_CELL}><TicketBadge status={ticket.status} /></td>
-                          <td className={TABLE_CELL}><TransactionBadge status={ticket.status} outcome={ticket.transaction_outcome} /></td>
                         </tr>
                       ))}
                     </tbody>
@@ -815,12 +813,11 @@ function CustomersSection({ branch }: { branch?: BranchIdentity | null }) {
                           <p className="font-black text-ink">{ticket.customer_name?.trim() || ticket.phone?.trim() || "Pelanggan umum"}</p>
                           <p className="font-mono text-xs font-bold text-muted">{ticket.phone?.trim() || "-"}</p>
                         </div>
-                        <TransactionBadge status={ticket.status} outcome={ticket.transaction_outcome} />
+                        <TicketBadge status={ticket.status} />
                       </div>
                       <dl className="grid grid-cols-2 gap-3 text-sm">
                         <div><dt className="text-xs text-muted">No. Tiket</dt><dd className="font-black text-navy">{ticket.ticket_code}</dd></div>
                         <div><dt className="text-xs text-muted">Layanan</dt><dd className="font-bold">{ticket.service.name} ({ticket.service.code})</dd></div>
-                        <div><dt className="text-xs text-muted">Status antrean</dt><dd><TicketBadge status={ticket.status} /></dd></div>
                         <div><dt className="text-xs text-muted">Waktu</dt><dd className="font-bold">{formatTime(ticket.queued_at)} · {formatDate(ticket.ticket_date)}</dd></div>
                       </dl>
                     </article>
@@ -842,51 +839,60 @@ function CustomersSection({ branch }: { branch?: BranchIdentity | null }) {
   );
 }
 
-function XrfModal({ ticket, onClose, onSaved }: { ticket: Ticket; onClose: () => void; onSaved: (message: string) => void }) {
-  const [reference, setReference] = useState(ticket.xrf_reference ?? "");
-  const [result, setResult] = useState(ticket.xrf_result ?? "");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+function formatServiceDuration(ticket: Ticket): string {
+  if (ticket.started_at && ticket.completed_at) {
+    const startMs = new Date(ticket.started_at).getTime();
+    const endMs = new Date(ticket.completed_at).getTime();
+    if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs) {
+      const totalSeconds = Math.round((endMs - startMs) / 1000);
+      const mins = Math.floor(totalSeconds / 60);
+      const secs = totalSeconds % 60;
+      if (mins === 0) return `${secs} detik`;
+      return secs > 0 ? `${mins} menit ${secs} detik` : `${mins} menit`;
+    }
+  }
+  if (ticket.started_at && ticket.status === "serving") {
+    return `Sedang dilayani (mulai ${formatTime(ticket.started_at)})`;
+  }
+  return `± ${ticket.service.avg_duration_minutes} menit (estimasi)`;
+}
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (reference.length > 160 || result.length > 5000) {
-      setError("Referensi maksimal 160 karakter dan hasil maksimal 5.000 karakter.");
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    try {
-      await api.updateXrf(ticket.id, reference.trim(), result.trim());
-      onSaved(`Data XRF tiket ${ticket.ticket_code} berhasil disimpan.`);
-    } catch (saveError) {
-      setError(errorMessage(saveError));
-    } finally {
-      setSaving(false);
-    }
-  };
+function TicketDetailModal({ ticket, onClose }: { ticket: Ticket; onClose: () => void }) {
+  const details: Array<{ label: string; value: React.ReactNode }> = [
+    { label: "Nama customer", value: ticket.customer_name || "Pelanggan umum" },
+    { label: "Jenis layanan", value: `${ticket.service.code} · ${ticket.service.name}` },
+    { label: "No tiket", value: <span className="font-black text-navy">{ticket.ticket_code}</span> },
+    { label: "No HP", value: <span className="font-mono">{ticket.phone || "-"}</span> },
+    { label: "Waktu ambil tiket", value: formatDateTime(ticket.queued_at) },
+    { label: "Durasi pelayanan", value: formatServiceDuration(ticket) },
+    { label: "Status", value: <TicketBadge status={ticket.status} /> },
+  ];
 
   return (
-    <Modal open onClose={() => { if (!saving) onClose(); }} title={`Edit XRF · ${ticket.ticket_code}`} description={`${ticket.service.name} · ${ticket.customer_name || "Pelanggan umum"}`} size="lg" footer={<><Button type="button" variant="outline" onClick={onClose} disabled={saving}>Batal</Button><Button type="submit" form="xrf-form" icon="check" loading={saving}>Simpan XRF</Button></>}>
-      <form id="xrf-form" onSubmit={submit} className="space-y-5">
-        {error ? <Alert tone="danger">{error}</Alert> : null}
-        <Field label="Referensi XRF" htmlFor="xrf-reference" hint="Maksimal 160 karakter. Kosongkan untuk menghapus nilai.">
-          <Input id="xrf-reference" value={reference} onChange={(event) => setReference(event.target.value)} maxLength={160} placeholder="Nomor referensi pemeriksaan" />
-        </Field>
-        <Field label="Hasil XRF" htmlFor="xrf-result" hint="Maksimal 5.000 karakter. Kosongkan untuk menghapus nilai.">
-          <Textarea id="xrf-result" value={result} onChange={(event) => setResult(event.target.value)} maxLength={5000} rows={7} placeholder="Catatan hasil pemeriksaan XRF" />
-        </Field>
-      </form>
+    <Modal
+      open
+      onClose={onClose}
+      title={`Detail Tiket · ${ticket.ticket_code}`}
+      description={ticket.counter?.name ? `Dilayani di ${ticket.counter.name}` : "Informasi lengkap tiket antrian"}
+      footer={<Button type="button" onClick={onClose}>Tutup</Button>}
+    >
+      <dl className="divide-y divide-line text-sm">
+        {details.map((item) => (
+          <div key={item.label} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+            <dt className="shrink-0 text-muted">{item.label}</dt>
+            <dd className="text-right font-bold text-ink">{item.value}</dd>
+          </div>
+        ))}
+      </dl>
     </Modal>
   );
 }
 
-type ServiceDraft = { duration: string; sortOrder: string; active: boolean };
+type ServiceDraft = { duration: string; active: boolean };
 
 function serviceDraft(service: Service): ServiceDraft {
   return {
     duration: String(service.avg_duration_minutes),
-    sortOrder: String(service.sort_order),
     active: service.active,
   };
 }
@@ -898,7 +904,7 @@ function ServicesSection() {
 
   return (
     <div>
-      <PageHeader eyebrow="Katalog pelayanan" title="Layanan" description="Empat layanan standar REI. Atur estimasi durasi, urutan tampil, dan ketersediaan tanpa mengubah kode atau nama." actions={<RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} />} />
+      <PageHeader eyebrow="Katalog pelayanan" title="Layanan" description="Empat layanan standar REI. Atur estimasi durasi dan ketersediaan tanpa mengubah kode atau nama." actions={<RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} />} />
       {notice ? <NoticeAlert notice={notice} onDismiss={() => setNotice(null)} /> : null}
       <Alert tone="info" className="mb-5">Katalog dikunci pada BELI, JUAL, CEK BARANG, dan TANYA HARGA. Layanan nonaktif tidak muncul di kiosk maupun WhatsApp.</Alert>
       <Card className="overflow-hidden">
@@ -908,15 +914,14 @@ function ServicesSection() {
             {resource.data.length ? (
               <>
                 <div className="hidden overflow-x-auto md:block">
-                  <table className="w-full min-w-[680px] border-collapse">
+                  <table className="w-full min-w-[600px] border-collapse">
                     <caption className="sr-only">Daftar layanan standar</caption>
-                    <thead className="bg-slate-50"><tr>{["Kode", "Nama layanan", "Durasi", "Urutan", "Status", "Aksi"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr></thead>
+                    <thead className="bg-slate-50"><tr>{["Kode", "Nama layanan", "Durasi", "Status", "Aksi"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr></thead>
                     <tbody className="divide-y divide-line">{resource.data.map((service) => (
                       <tr key={service.id} className="hover:bg-slate-50/70">
                         <td className={TABLE_CELL}><Badge tone="gold">{service.code}</Badge></td>
                         <td className={cx(TABLE_CELL, "font-extrabold")}>{service.name}</td>
                         <td className={TABLE_CELL}>{service.avg_duration_minutes} menit</td>
-                        <td className={TABLE_CELL}>{service.sort_order}</td>
                         <td className={TABLE_CELL}><ActiveBadge active={service.active} /></td>
                         <td className={TABLE_CELL}><Button type="button" variant="outline" size="sm" icon="edit" onClick={() => setEditing(service)}>Atur layanan</Button></td>
                       </tr>
@@ -926,7 +931,7 @@ function ServicesSection() {
                 <div className="divide-y divide-line md:hidden">{resource.data.map((service) => (
                   <article key={service.id} className="space-y-4 p-5">
                     <div className="flex items-start justify-between gap-3"><div><Badge tone="gold">{service.code}</Badge><h3 className="mt-2 font-black">{service.name}</h3></div><ActiveBadge active={service.active} /></div>
-                    <div className="grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-muted">Estimasi durasi</p><p className="font-bold">{service.avg_duration_minutes} menit</p></div><div><p className="text-xs text-muted">Urutan tampil</p><p className="font-bold">{service.sort_order}</p></div></div>
+                    <div className="text-sm"><p className="text-xs text-muted">Estimasi durasi</p><p className="font-bold">{service.avg_duration_minutes} menit</p></div>
                     <Button type="button" variant="outline" size="sm" icon="edit" onClick={() => setEditing(service)} className="w-full">Atur layanan</Button>
                   </article>
                 ))}</div>
@@ -948,19 +953,14 @@ function ServiceFormModal({ service, onClose, onSaved }: { service: Service; onC
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const duration = Number(draft.duration);
-    const sortOrder = Number(draft.sortOrder);
     if (!Number.isInteger(duration) || duration < 1 || duration > 240) {
       setError("Durasi harus berupa angka bulat 1-240 menit.");
-      return;
-    }
-    if (!Number.isInteger(sortOrder)) {
-      setError("Urutan tampil harus berupa angka bulat.");
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      await api.updateService(service.id, { avg_duration_minutes: duration, sort_order: sortOrder, active: draft.active });
+      await api.updateService(service.id, { avg_duration_minutes: duration, active: draft.active });
       onSaved(`Layanan ${service.name} berhasil diperbarui.`);
     } catch (failure) {
       setError(errorMessage(failure));
@@ -973,10 +973,7 @@ function ServiceFormModal({ service, onClose, onSaved }: { service: Service; onC
     <Modal open onClose={() => { if (!saving) onClose(); }} title={`Atur ${service.name}`} description={`${service.code} · Nama dan kode mengikuti katalog standar REI.`} footer={<><Button type="button" variant="outline" onClick={onClose} disabled={saving}>Batal</Button><Button type="submit" form="service-form" icon="check" loading={saving}>Simpan layanan</Button></>}>
       <form id="service-form" onSubmit={submit} className="space-y-5">
         {error ? <Alert tone="danger">{error}</Alert> : null}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Durasi rata-rata" htmlFor="service-duration" required hint="1-240 menit"><Input id="service-duration" type="number" min={1} max={240} step={1} value={draft.duration} onChange={(event) => setDraft((current) => ({ ...current, duration: event.target.value }))} required /></Field>
-          <Field label="Urutan tampil" htmlFor="service-order" required hint="Angka lebih kecil tampil lebih awal."><Input id="service-order" type="number" step={1} value={draft.sortOrder} onChange={(event) => setDraft((current) => ({ ...current, sortOrder: event.target.value }))} required /></Field>
-        </div>
+        <Field label="Durasi rata-rata" htmlFor="service-duration" required hint="1-240 menit"><Input id="service-duration" type="number" min={1} max={240} step={1} value={draft.duration} onChange={(event) => setDraft((current) => ({ ...current, duration: event.target.value }))} required /></Field>
         <Checkbox id="service-active" checked={draft.active} onChange={(active) => setDraft((current) => ({ ...current, active }))} label="Layanan aktif" description="Layanan nonaktif tidak dapat dipilih pelanggan, tetapi riwayatnya tetap tersimpan." />
       </form>
     </Modal>
@@ -1328,13 +1325,29 @@ function settingsDraft(settings: Setting[]): SettingsDraft {
   };
 }
 
-function SettingsSection({ branch }: { branch?: BranchIdentity | null }) {
+function SettingsSection({ branch, currentUser }: { branch?: BranchIdentity | null; currentUser: User }) {
   const resource = useRemoteData<Setting[]>(() => api.adminSettings(), []);
   const [draft, setDraft] = useState<SettingsDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const dirtyRef = useRef(false);
+
+  const [passwordChangeCount, setPasswordChangeCount] = useState<number>(currentUser.password_change_count ?? 0);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordNotice, setPasswordNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPasswordChangeCount(currentUser.password_change_count ?? 0);
+  }, [currentUser.password_change_count]);
+
+  const maxPasswordChanges = 3;
+  const remainingPasswordChanges = Math.max(0, maxPasswordChanges - passwordChangeCount);
+  const passwordLimitReached = passwordChangeCount >= maxPasswordChanges;
 
   useEffect(() => {
     if (!resource.data) return;
@@ -1349,11 +1362,6 @@ function SettingsSection({ branch }: { branch?: BranchIdentity | null }) {
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!draft) return;
-    const capacity = Number(draft.booking_slot_capacity);
-    if (!Number.isInteger(capacity) || capacity < 1 || capacity > 100) {
-      setError("Kapasitas slot booking harus berupa angka bulat 1-100.");
-      return;
-    }
     if (!/^\d{2}:\d{2}$/.test(draft.opening_time) || !/^\d{2}:\d{2}$/.test(draft.closing_time)) {
       setError("Jam buka dan jam tutup harus menggunakan format HH:MM.");
       return;
@@ -1370,7 +1378,6 @@ function SettingsSection({ branch }: { branch?: BranchIdentity | null }) {
       business_address: draft.business_address.trim(),
       opening_time: draft.opening_time,
       closing_time: draft.closing_time,
-      booking_slot_capacity: capacity,
     };
     try {
       const result = await api.updateSettings(payload);
@@ -1385,9 +1392,48 @@ function SettingsSection({ branch }: { branch?: BranchIdentity | null }) {
     }
   };
 
+  const submitPasswordChange = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (passwordLimitReached) return;
+    if (!currentPassword) {
+      setPasswordError("Masukkan password saat ini.");
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPasswordError("Password baru minimal 8 karakter.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("Konfirmasi password baru tidak sama.");
+      return;
+    }
+    setChangingPassword(true);
+    setPasswordError(null);
+    setPasswordNotice(null);
+    try {
+      const updatedUser = await api.changePassword(currentPassword, newPassword);
+      setStoredUser(updatedUser);
+      const nextCount = updatedUser.password_change_count ?? passwordChangeCount + 1;
+      setPasswordChangeCount(nextCount);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      const sisa = Math.max(0, maxPasswordChanges - nextCount);
+      setPasswordNotice(
+        sisa > 0
+          ? `Password berhasil diubah. Sisa kesempatan ubah password: ${sisa} dari ${maxPasswordChanges} kali.`
+          : "Password berhasil diubah. Batas 3 kali ubah password kini telah tercapai.",
+      );
+    } catch (failure) {
+      setPasswordError(errorMessage(failure));
+    } finally {
+      setChangingPassword(false);
+    }
+  };
+
   return (
-    <div>
-      <PageHeader eyebrow="Konfigurasi sistem" title="Pengaturan" description="Atur identitas cabang, jam operasional, dan batas kapasitas antrian." actions={<RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} />} />
+    <div className="space-y-6">
+      <PageHeader eyebrow="Konfigurasi sistem" title="Pengaturan" description="Atur identitas cabang, jam operasional, dan keamanan password akun." actions={<RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} />} />
       {notice ? <NoticeAlert notice={notice} onDismiss={() => setNotice(null)} /> : null}
       {resource.loading ? <Card><LoadingState label="Memuat pengaturan..." /></Card> : resource.error && !draft ? <Card className="p-6"><ErrorState error={resource.error} onRetry={() => void resource.reload()} /></Card> : draft ? (
         <form onSubmit={save} className="space-y-5">
@@ -1402,18 +1448,53 @@ function SettingsSection({ branch }: { branch?: BranchIdentity | null }) {
               <Field label="Jam tutup" htmlFor="setting-closing" required hint="Harus setelah jam buka."><Input id="setting-closing" type="time" value={draft.closing_time} onChange={(event) => update("closing_time", event.target.value)} required /></Field>
             </div>
           </Card>
-          <Card className="p-5 sm:p-6">
-            <div className="mb-5 flex items-start gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><Icon name="clock" size="lg" /></span><div><h2 className="font-black">Kapasitas booking</h2><p className="mt-1 text-xs text-muted">Sesuaikan kuota booking per slot waktu untuk cabang ini.</p></div></div>
-            <div className="max-w-xs">
-              <Field label="Kapasitas slot booking" htmlFor="setting-booking-capacity" required hint="1-100 booking per slot."><Input id="setting-booking-capacity" type="number" min={1} max={100} step={1} value={draft.booking_slot_capacity} onChange={(event) => update("booking_slot_capacity", event.target.value)} required /></Field>
-            </div>
-          </Card>
           <div className="sticky bottom-4 z-20 flex flex-col gap-3 rounded-2xl border border-line bg-white/95 p-4 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs font-semibold text-muted">Simpan pengaturan operasional cabang.</p>
             <Button type="submit" icon="check" loading={saving} disabled={resource.loading} className="sm:min-w-44">Simpan pengaturan</Button>
           </div>
         </form>
       ) : null}
+
+      <Card className="p-5 sm:p-6">
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700"><Icon name="lock" size="lg" /></span>
+            <div>
+              <h2 className="font-black">Ubah Password</h2>
+              <p className="mt-1 text-xs text-muted">Maksimal 3 kali perubahan password mandiri. Setelah 3 kali, hubungi Admin IT untuk mengubah password.</p>
+            </div>
+          </div>
+          <Badge tone={passwordLimitReached ? "danger" : "info"}>
+            {passwordLimitReached ? `Batas tercapai (${maxPasswordChanges}/${maxPasswordChanges})` : `Sisa ${remainingPasswordChanges} dari ${maxPasswordChanges} kali`}
+          </Badge>
+        </div>
+
+        {passwordNotice ? <Alert tone="success" className="mb-4">{passwordNotice}</Alert> : null}
+        {passwordError ? <Alert tone="danger" className="mb-4">{passwordError}</Alert> : null}
+
+        {passwordLimitReached ? (
+          <Alert tone="warning" title="Batas ubah password tercapai">
+            Anda sudah mengubah password sebanyak 3 kali. Jika ingin mengubah password lebih dari 3 kali, silakan hubungi Admin IT untuk membuka batas atau mereset password Anda.
+          </Alert>
+        ) : (
+          <form onSubmit={submitPasswordChange} className="space-y-4">
+            <div className="grid gap-4 lg:grid-cols-3">
+              <Field label="Password saat ini" htmlFor="current-password" required>
+                <Input id="current-password" type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} autoComplete="current-password" placeholder="Masukkan password saat ini" required />
+              </Field>
+              <Field label="Password baru" htmlFor="new-password" required hint="Minimal 8 karakter.">
+                <Input id="new-password" type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} autoComplete="new-password" placeholder="Masukkan password baru" required />
+              </Field>
+              <Field label="Konfirmasi password baru" htmlFor="confirm-password" required>
+                <Input id="confirm-password" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" placeholder="Ulangi password baru" required />
+              </Field>
+            </div>
+            <div className="flex justify-end">
+              <Button type="submit" icon="lock" loading={changingPassword}>Ubah password</Button>
+            </div>
+          </form>
+        )}
+      </Card>
     </div>
   );
 }

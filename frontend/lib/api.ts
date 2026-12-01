@@ -225,6 +225,8 @@ export const api = {
     post<Booking>("/api/public/bookings", body),
   login: (email: string, password: string) => post<LoginResponse>("/api/auth/login", { email, password }),
   me: () => request<User>("/api/auth/me"),
+  changePassword: (current_password: string, new_password: string) =>
+    post<User>("/api/auth/change-password", { current_password, new_password }),
   realtimeTicket: (channel: string) =>
     post<{ ticket: string; expires_in: number }>("/api/realtime/ticket", { channel }),
   counterMine: (counterId?: Id, serviceId?: Id, allServices?: boolean) =>

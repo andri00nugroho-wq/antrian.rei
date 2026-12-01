@@ -839,6 +839,7 @@ async def update_user(
     password_changed = "password" in values
     if password_changed:
         values["password_hash"] = hash_password(values.pop("password"))
+        values["password_change_count"] = 0
     for key, value in values.items():
         setattr(user, key, value.strip() if isinstance(value, str) else value)
     await record_activity(

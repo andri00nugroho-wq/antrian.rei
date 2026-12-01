@@ -171,6 +171,7 @@ class User(Base):
     role: Mapped[UserRole] = mapped_column(SAEnum(UserRole, native_enum=False, values_callable=enum_values), nullable=False)
     counter_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("counters.id", ondelete="SET NULL"))
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    password_change_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     branch: Mapped[Branch | None] = relationship(lazy="selectin")

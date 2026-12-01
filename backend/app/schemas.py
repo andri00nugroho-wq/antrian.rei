@@ -162,7 +162,13 @@ class UserRead(ORMModel):
     role: UserRole
     counter_id: uuid.UUID | None
     active: bool
+    password_change_count: int = 0
     branch: BranchIdentity | None = None
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=200)
+    new_password: str = Field(min_length=8, max_length=200)
 
 
 class UserCreate(BaseModel):
