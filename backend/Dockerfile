@@ -16,7 +16,9 @@ COPY migrations ./migrations
 COPY alembic.ini ./
 
 RUN pip install . \
-    && useradd --create-home --uid 10001 appuser
+    && useradd --create-home --uid 10001 appuser \
+    && mkdir -p /data/media \
+    && chown -R 10001:10001 /data/media
 
 USER appuser
 
