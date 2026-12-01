@@ -137,6 +137,7 @@ async def create_kiosk_ticket(
                     "estimasi": estimate,
                     "link": tracking_link,
                     "nama": ticket.customer_name or wa_phone,
+                    "hp": wa_phone,
                 },
             )
             await enqueue_message(

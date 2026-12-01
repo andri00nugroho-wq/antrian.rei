@@ -73,20 +73,14 @@ const WA_TEMPLATE_FIELDS = [
   {
     key: "ticket",
     label: "Tiket diterbitkan",
-    description: "Berisi nomor antrian, posisi, estimasi, dan tautan pantauan.",
-    variables: ["kode", "layanan", "posisi", "estimasi", "link", "nama"],
+    description: "Berisi nama customer, no HP, jenis transaksi, dan link live tracking.",
+    variables: ["nama", "hp", "layanan", "link", "kode"],
   },
   {
     key: "called",
     label: "Nomor dipanggil",
-    description: "Menginformasikan nomor antrian dan loket tujuan.",
-    variables: ["kode", "loket"],
-  },
-  {
-    key: "reminder",
-    label: "Pengingat antrian",
-    description: "Dikirim sebelum nomor pelanggan dipanggil.",
-    variables: ["nama", "posisi", "kode"],
+    description: "Menginformasikan nama customer dan loket tujuan.",
+    variables: ["nama", "loket", "kode"],
   },
   {
     key: "completed",
@@ -99,12 +93,6 @@ const WA_TEMPLATE_FIELDS = [
     label: "Survei kepuasan",
     description: "Meminta pelanggan memberi penilaian 1 sampai 5.",
     variables: ["kode"],
-  },
-  {
-    key: "booking",
-    label: "Booking tercatat",
-    description: "Mengonfirmasi jadwal, layanan, dan nomor booking.",
-    variables: ["layanan", "tanggal", "jam", "kode"],
   },
 ] as const;
 
@@ -2449,7 +2437,7 @@ function WaTemplatesEditorCard({ branches }: { branches: Array<{ branch_id: Id; 
                     <span className="text-[11px] font-semibold text-muted">Tanpa variabel</span>
                   )}
                 </div>
-                {field.key === "ticket" || field.key === "called" || field.key === "reminder" || field.key === "completed" ? (
+                {field.key === "ticket" || field.key === "called" || field.key === "completed" ? (
                   <div className="mt-3 border-t border-line/70 pt-3">
                     <Field
                       label="Nama Template Meta (api.co.id)"

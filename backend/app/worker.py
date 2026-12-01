@@ -234,6 +234,7 @@ async def handle_inbound(db, data: dict[str, Any], branch_id: uuid.UUID) -> None
                 "estimasi": estimate,
                 "link": link,
                 "nama": phone,
+                "hp": phone,
             },
         )
         await enqueue_message(

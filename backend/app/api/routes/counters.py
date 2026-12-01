@@ -204,7 +204,11 @@ async def call_next(
         settings = await get_settings_map(db, branch_id=ticket.branch_id)
         text = render_template(
             settings["wa_templates"]["called"],
-            {"kode": ticket.ticket_code, "loket": counter.name},
+            {
+                "kode": ticket.ticket_code,
+                "nama": ticket.customer_name or ticket.phone or ticket.ticket_code,
+                "loket": counter.name,
+            },
         )
         await enqueue_message(
             db,
@@ -248,7 +252,14 @@ async def recall(ticket_id: uuid.UUID, user: User = Depends(get_counter_user), d
     )
     if ticket.phone:
         settings = await get_settings_map(db, branch_id=ticket.branch_id)
-        text = render_template(settings["wa_templates"]["called"], {"kode": ticket.ticket_code, "loket": ticket.counter.name if ticket.counter else "loket"})
+        text = render_template(
+            settings["wa_templates"]["called"],
+            {
+                "kode": ticket.ticket_code,
+                "nama": ticket.customer_name or ticket.phone or ticket.ticket_code,
+                "loket": ticket.counter.name if ticket.counter else "loket",
+            },
+        )
         await enqueue_message(
             db,
             branch_id=ticket.branch_id,
@@ -425,6 +436,7 @@ async def convert_counter_booking(
             "estimasi": estimate,
             "link": public_ticket_url(ticket.token),
             "nama": booking.customer_name,
+            "hp": booking.phone,
         },
     )
     await enqueue_message(

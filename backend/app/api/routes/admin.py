@@ -794,6 +794,7 @@ async def convert_booking(
             "estimasi": estimate,
             "link": public_ticket_url(ticket.token),
             "nama": booking.customer_name,
+            "hp": booking.phone,
         },
     )
     await enqueue_message(
