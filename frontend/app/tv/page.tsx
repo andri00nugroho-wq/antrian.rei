@@ -36,10 +36,11 @@ function getYouTubeEmbedUrl(id: string): string {
     mute: "1",
     loop: "1",
     playlist: id,
-    controls: "1",
+    controls: "0",
     playsinline: "1",
     enablejsapi: "1",
     rel: "0",
+    iv_load_policy: "3",
   });
   return `https://www.youtube-nocookie.com/embed/${id}?${params.toString()}`;
 }
@@ -419,16 +420,16 @@ export default function TvPage() {
 
       <a href="#tv-content" className="skip-link">Lewati ke informasi antrian</a>
 
-      <div id="tv-content" className="relative z-10 mx-auto flex w-full max-w-[1920px] flex-1 flex-col gap-4 px-4 py-4 sm:px-8 lg:min-h-0 lg:px-14 lg:py-6">
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <BrandMark className="h-11 w-11 rounded-xl shadow-sm" priority />
-            <span className="text-base font-bold tracking-[0.02em] text-[#966E0E] sm:text-xl">
+      <div id="tv-content" className="relative z-10 mx-auto flex w-full max-w-[1920px] flex-1 flex-col gap-2.5 px-4 py-2.5 sm:px-6 lg:min-h-0 lg:px-10 lg:py-3.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <BrandMark className="h-10 w-10 rounded-xl shadow-sm" priority />
+            <span className="text-base font-bold tracking-[0.02em] text-[#966E0E] sm:text-lg">
               RAJA EMAS INDONESIA
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-3 sm:gap-4">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 sm:gap-3.5">
             {audioBlocked ? (
               <button
                 type="button"
@@ -449,9 +450,9 @@ export default function TvPage() {
             >
               <Icon name={fullscreen ? "compress" : "expand"} />
             </button>
-            <p className="flex items-baseline gap-3 text-sm text-[#525252] sm:gap-4 sm:text-base">
+            <p className="flex items-baseline gap-2.5 text-xs text-[#525252] sm:gap-3 sm:text-sm">
               <span>{now ? formatDate(now.toISOString(), { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Memuat tanggal"}</span>
-              <span className="font-mono text-2xl font-medium tracking-tight text-[#0f052c] sm:text-[2rem]">
+              <span className="font-mono text-xl font-semibold tracking-tight text-[#0f052c] sm:text-2xl">
                 {now ? formatClock(now).slice(0, 5).replace(":", ".") : "--.--"}
               </span>
             </p>
@@ -468,22 +469,22 @@ export default function TvPage() {
         ) : (
           <>
             {error ? (
-              <div className="shrink-0 rounded-xl border border-amber-300/70 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800" role="status">
+              <div className="shrink-0 rounded-xl border border-amber-300/70 bg-amber-50 px-4 py-1.5 text-xs font-bold text-amber-800" role="status">
                 Menampilkan data terakhir. {errorMessage(error)}
               </div>
             ) : null}
             {speechError ? (
-              <div className="shrink-0 rounded-xl border border-amber-300/70 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800" role="status">
+              <div className="shrink-0 rounded-xl border border-amber-300/70 bg-amber-50 px-4 py-1.5 text-xs font-bold text-amber-800" role="status">
                 {speechError}
               </div>
             ) : null}
 
             <div className="shrink-0 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h1 className="text-2xl font-bold tracking-tight text-[#371f76] sm:text-[1.75rem]">
+                <h1 className="text-xl font-bold tracking-tight text-[#371f76] sm:text-2xl">
                   Selamat datang di Raja Emas Indonesia
                 </h1>
-                <p className="mt-1 flex items-center gap-2 text-sm text-[#525252] sm:text-base">
+                <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#525252] sm:text-sm">
                   <Icon name="location" className="text-[#525252]" />
                   <span>{display?.branch?.name ?? branchCode}</span>
                 </p>
@@ -495,58 +496,58 @@ export default function TvPage() {
               ) : null}
             </div>
 
-            <div className="grid flex-1 gap-5 lg:min-h-0 lg:grid-cols-[minmax(360px,540px)_minmax(0,1fr)]">
+            <div className="grid flex-1 gap-4 lg:min-h-0 lg:grid-cols-[minmax(330px,460px)_minmax(0,1fr)]">
               {/* LEFT COLUMN: Antrian + Harga Jual */}
-              <div className="flex flex-col gap-4 lg:min-h-0">
+              <div className="flex flex-col gap-3.5 lg:min-h-0">
                 <section
                   aria-label="Antrian"
                   aria-live="polite"
                   className={cx(
-                    "relative flex shrink-0 flex-col gap-4 overflow-hidden rounded-[1.75rem] border border-[#dfd8fb] bg-gradient-to-b from-white via-white to-[#f7f4ff] px-6 py-5 shadow-[0_22px_50px_-18px_rgba(55,31,118,0.22),0_4px_12px_rgba(15,5,44,0.05),inset_0_1px_0_#ffffff] sm:px-7 sm:py-6",
+                    "relative flex shrink-0 flex-col gap-3.5 overflow-hidden rounded-[1.5rem] border border-[#dfd8fb] bg-gradient-to-b from-white via-white to-[#f7f4ff] px-5 py-4 shadow-[0_20px_44px_-18px_rgba(55,31,118,0.22),0_4px_12px_rgba(15,5,44,0.05),inset_0_1px_0_#ffffff] sm:px-6",
                     callFlash && "tv-v1-ring border-[#b78e1a]"
                   )}
                 >
                   <div className="flex flex-col items-center text-center">
-                    <span className="inline-flex items-center rounded-full border border-[#eceafe] bg-[#f6f6ff] px-3.5 py-1 text-xs font-bold uppercase tracking-[0.14em] text-[#5436aa] sm:text-sm">
+                    <span className="inline-flex items-center rounded-full border border-[#eceafe] bg-[#f6f6ff] px-3 py-0.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#5436aa] sm:text-xs">
                       Nomor antrian
                     </span>
                     <p
                       key={activeCall ? `${activeCall.id}-${activeCall.call_count}` : "empty"}
                       className={cx(
-                        "mt-2 font-mono text-7xl font-bold leading-none tracking-[-0.04em] text-[#371f76] drop-shadow-[0_6px_18px_rgba(55,31,118,0.16)] sm:text-[7.25rem] xl:text-[8rem]",
+                        "mt-1.5 font-mono text-6xl font-bold leading-none tracking-[-0.04em] text-[#371f76] drop-shadow-[0_6px_18px_rgba(55,31,118,0.16)] sm:text-[5.5rem] xl:text-[6.25rem]",
                         callFlash && "tv-v1-call"
                       )}
                     >
                       {activeCall ? activeCall.ticket_code : "—"}
                     </p>
-                    <p className={cx("mt-3 inline-flex items-center gap-3 rounded-full border border-[#ead48e]/70 bg-gradient-to-r from-[#fbf7ec] to-[#f6efd9] px-5 py-1.5 text-2xl font-bold text-[#724f10] shadow-sm sm:text-[2rem]", callFlash && "tv-v1-call")}>
-                      <span aria-hidden="true" className="h-[3px] w-6 rounded-full bg-[#966E0E]" />
+                    <p className={cx("mt-2 inline-flex items-center gap-2.5 rounded-full border border-[#ead48e]/70 bg-gradient-to-r from-[#fbf7ec] to-[#f6efd9] px-4 py-1 text-xl font-bold text-[#724f10] shadow-sm sm:text-2xl", callFlash && "tv-v1-call")}>
+                      <span aria-hidden="true" className="h-[2.5px] w-5 rounded-full bg-[#966E0E]" />
                       <span>{activeCall ? activeCall.counter_name || "Loket" : "Menunggu"}</span>
-                      <span aria-hidden="true" className="h-[3px] w-6 rounded-full bg-[#966E0E]" />
+                      <span aria-hidden="true" className="h-[2.5px] w-5 rounded-full bg-[#966E0E]" />
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-[145px_minmax(0,1fr)] gap-4 rounded-2xl border border-[#eceafe] bg-[#f8f7fe] px-4 py-3.5 shadow-[inset_0_1px_2px_rgba(15,5,44,0.04)]">
+                  <div className="grid grid-cols-[130px_minmax(0,1fr)] gap-3.5 rounded-2xl border border-[#eceafe] bg-[#f8f7fe] px-4 py-2.5 shadow-[inset_0_1px_2px_rgba(15,5,44,0.04)]">
                     <div className="flex flex-col gap-0.5">
-                      <h2 className="text-xs font-medium text-[#525252] sm:text-sm">Antrian berikutnya</h2>
-                      <p className="font-mono text-2xl font-semibold text-[#0f052c] sm:text-[1.85rem]">
+                      <h2 className="text-[11px] font-medium text-[#525252] sm:text-xs">Antrian berikutnya</h2>
+                      <p className="font-mono text-xl font-semibold text-[#0f052c] sm:text-2xl">
                         {nextTicket?.ticket_code || "—"}
                       </p>
                     </div>
-                    <div className="flex flex-col gap-0.5 border-l border-[#e3dffb] pl-4">
-                      <h2 className="text-xs font-medium text-[#525252] sm:text-sm">Panggilan terakhir</h2>
-                      <ul className="flex flex-wrap items-stretch gap-3.5">
+                    <div className="flex flex-col gap-0.5 border-l border-[#e3dffb] pl-3.5">
+                      <h2 className="text-[11px] font-medium text-[#525252] sm:text-xs">Panggilan terakhir</h2>
+                      <ul className="flex flex-wrap items-stretch gap-3">
                         {recentCalls.length ? (
                           recentCalls.map((item, idx) => (
-                            <li key={item.id} className="flex items-stretch gap-3.5">
+                            <li key={item.id} className="flex items-stretch gap-3">
                               {idx > 0 ? <span role="presentation" aria-hidden="true" className="w-px self-stretch bg-[#dcd7fa]" /> : null}
-                              <span className="whitespace-nowrap font-mono text-2xl font-semibold text-[#0f052c] sm:text-[1.85rem]">
+                              <span className="whitespace-nowrap font-mono text-xl font-semibold text-[#0f052c] sm:text-2xl">
                                 {item.ticket_code}
                               </span>
                             </li>
                           ))
                         ) : (
-                          <li className="font-mono text-2xl font-semibold text-[#a3a3a3] sm:text-[1.85rem]">—</li>
+                          <li className="font-mono text-xl font-semibold text-[#a3a3a3] sm:text-2xl">—</li>
                         )}
                       </ul>
                     </div>
@@ -555,21 +556,21 @@ export default function TvPage() {
 
                 <section
                   aria-label="Harga jual per gram"
-                  className="tv-v1-glass flex flex-1 flex-col gap-2.5 rounded-[1.5rem] border border-white/90 px-6 py-4 shadow-[0_18px_42px_-18px_rgba(39,19,88,0.16),0_2px_8px_rgba(15,5,44,0.04)] sm:px-7 sm:py-5 lg:min-h-0"
+                  className="tv-v1-glass flex flex-1 flex-col justify-between gap-1.5 rounded-[1.5rem] border border-white/90 px-5 py-3.5 shadow-[0_18px_42px_-18px_rgba(39,19,88,0.16),0_2px_8px_rgba(15,5,44,0.04)] sm:px-6 sm:py-4 lg:min-h-0"
                 >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h2 className="text-lg font-bold text-[#0f052c] sm:text-xl">
-                      Harga jual <span className="text-xs font-normal text-[#737373] sm:text-sm">(per gram)</span>
+                  <div className="flex shrink-0 items-baseline justify-between gap-2">
+                    <h2 className="text-base font-bold text-[#0f052c] sm:text-lg">
+                      Harga jual <span className="text-xs font-normal text-[#737373]">(per gram)</span>
                     </h2>
                   </div>
                   {buybackItems.length ? (
-                    <ul className="flex flex-1 flex-col justify-between divide-y divide-[#eceafe]">
+                    <ul className="flex flex-1 flex-col justify-evenly divide-y divide-[#eceafe]">
                       {buybackItems.map((row, idx) => (
-                        <li key={`${row.produk}-${idx}`} className="flex items-baseline justify-between gap-3 py-2 first:pt-1 last:pb-0">
-                          <span className="truncate text-base font-medium text-[#525252] sm:text-[1.0625rem]" title={row.produk}>
+                        <li key={`${row.produk}-${idx}`} className="flex items-baseline justify-between gap-3 py-1">
+                          <span className="truncate text-sm font-medium text-[#525252] sm:text-[0.9375rem]" title={row.produk}>
                             {row.produk.replace(/\s*\([^)]*\)/g, "")}
                           </span>
-                          <span className="shrink-0 font-mono text-base font-bold text-[#0f052c] sm:text-lg">
+                          <span className="shrink-0 font-mono text-sm font-bold text-[#0f052c] sm:text-base">
                             {formatRpPrice(row.harga_format, row.harga)}
                           </span>
                         </li>
@@ -583,11 +584,11 @@ export default function TvPage() {
                 </section>
               </div>
 
-              {/* RIGHT COLUMN: Video Perusahaan (Besar & Pas Rasio) + Harga Emas Per Karat */}
-              <div className="flex min-w-0 flex-col gap-4 lg:min-h-0">
+              {/* RIGHT COLUMN: Video Perusahaan + Harga Emas Per Karat */}
+              <div className="flex min-w-0 flex-col gap-3.5 lg:min-h-0">
                 <section
                   aria-label="Video perusahaan"
-                  className="relative flex min-h-[300px] flex-1 items-center justify-center overflow-hidden rounded-[1.75rem] border border-[#4c2e8a]/35 bg-gradient-to-br from-[#2b155e] via-[#210f4a] to-[#160836] text-[#eceafe] shadow-[0_24px_56px_-18px_rgba(39,19,88,0.5),inset_0_1px_0_rgba(255,255,255,0.18)] lg:min-h-0"
+                  className="relative flex min-h-[260px] flex-1 items-center justify-center overflow-hidden rounded-[1.5rem] border border-[#4c2e8a]/35 bg-[#120729] text-[#eceafe] shadow-[0_22px_50px_-18px_rgba(39,19,88,0.48),inset_0_1px_0_rgba(255,255,255,0.16)] lg:min-h-0"
                 >
                   {display && hasVideo ? (
                     youtubeEmbedUrl ? (
@@ -624,12 +625,12 @@ export default function TvPage() {
                           }
                         }}
                         id={`tv-video-${videoUrl}`}
-                        className="h-full w-full bg-[#160836] object-contain"
+                        className="h-full w-full bg-[#120729] object-contain"
                       />
                     )
                   ) : (
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-3.5 px-6 text-center text-[#eceafe]">
-                      <span className="flex h-[78px] w-[78px] items-center justify-center rounded-full border border-white/30 bg-white/[0.14] text-white shadow-[0_10px_30px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.3)] backdrop-blur-md">
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-3.5 bg-gradient-to-br from-[#2b155e] via-[#210f4a] to-[#160836] px-6 text-center text-[#eceafe]">
+                      <span className="flex h-[74px] w-[74px] items-center justify-center rounded-full border border-white/30 bg-white/[0.14] text-white shadow-[0_10px_30px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.3)] backdrop-blur-md">
                         <Icon name="play" size="lg" />
                       </span>
                       <p className="text-base font-medium tracking-wide text-purple-100/90 sm:text-lg">Video perusahaan</p>
@@ -639,14 +640,14 @@ export default function TvPage() {
 
                 <section
                   aria-label="Harga emas per karat"
-                  className="tv-v1-glass flex shrink-0 flex-col gap-2.5 rounded-[1.5rem] border border-white/90 px-6 py-4 shadow-[0_18px_42px_-18px_rgba(39,19,88,0.16),0_2px_8px_rgba(15,5,44,0.04)] sm:px-7"
+                  className="tv-v1-glass flex shrink-0 flex-col gap-2 rounded-[1.5rem] border border-white/90 px-5 py-3.5 shadow-[0_18px_42px_-18px_rgba(39,19,88,0.16),0_2px_8px_rgba(15,5,44,0.04)] sm:px-6 sm:py-4"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="text-lg font-bold text-[#0f052c] sm:text-xl">
-                      Harga emas per karat <span className="text-xs font-normal text-[#737373] sm:text-sm">(Rupiah per gram)</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-base font-bold text-[#0f052c] sm:text-lg">
+                      Harga emas per karat <span className="text-xs font-normal text-[#737373]">(Rupiah per gram)</span>
                     </h2>
                     {display?.gold_prices?.diperbarui ? (
-                      <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#ead48e] bg-gradient-to-r from-[#fbf7ec] to-[#f6efd9] px-3 text-xs font-semibold text-[#4a2f0c] shadow-sm sm:text-sm">
+                      <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#ead48e] bg-gradient-to-r from-[#fbf7ec] to-[#f6efd9] px-3 text-xs font-semibold text-[#4a2f0c] shadow-sm">
                         <Icon name="refresh" className="text-[#966E0E]" />
                         Diperbarui {formatTime(display.gold_prices.diperbarui).replace(":", ".")}
                       </span>
@@ -657,30 +658,30 @@ export default function TvPage() {
                     <div className="flex flex-col">
                       {karatRows.map((rowGroup, rowIdx) => (
                         <div key={`karat-row-${rowIdx}`} className="flex flex-col">
-                          {rowIdx > 0 ? <div role="presentation" aria-hidden="true" className="my-1.5 h-px bg-[#eceafe]" /> : null}
-                          <div className="grid grid-cols-3 gap-x-4 gap-y-2 sm:grid-cols-4 lg:grid-cols-7">
+                          {rowIdx > 0 ? <div role="presentation" aria-hidden="true" className="my-1 h-px bg-[#eceafe]" /> : null}
+                          <div className="grid grid-cols-3 gap-x-3 gap-y-1.5 sm:grid-cols-4 lg:grid-cols-7">
                             {rowGroup.map((row, idx) => {
                               const isFirst = rowIdx === 0 && idx === 0;
                               return (
                                 <div
                                   key={`${row.produk}-${idx}`}
                                   className={cx(
-                                    "flex min-w-0 flex-col justify-center rounded-xl px-2.5 py-1.5",
+                                    "flex min-w-0 flex-col justify-center rounded-xl border px-2.5 py-1",
                                     isFirst
-                                      ? "border border-[#ead48e] bg-gradient-to-br from-[#fbf7ec] to-[#f6efd9] shadow-[0_6px_16px_-10px_rgba(150,110,14,0.45)]"
-                                      : "bg-white/45"
+                                      ? "border-[#ead48e] bg-gradient-to-br from-[#fbf7ec] to-[#f6efd9] shadow-[0_4px_12px_-8px_rgba(150,110,14,0.45)]"
+                                      : "border-transparent bg-white/45"
                                   )}
                                 >
                                   <span
                                     className={cx(
-                                      "truncate text-sm sm:text-[0.9375rem]",
+                                      "truncate text-xs sm:text-[0.8125rem]",
                                       isFirst ? "font-bold text-[#966E0E]" : "font-medium text-[#525252]"
                                     )}
                                     title={row.produk}
                                   >
                                     {row.produk.replace(/\s*\([^)]*\)/g, "")}
                                   </span>
-                                  <span className="whitespace-nowrap font-mono text-base font-bold text-[#0f052c] sm:text-lg">
+                                  <span className="whitespace-nowrap font-mono text-sm font-bold text-[#0f052c] sm:text-[0.9375rem]">
                                     {formatKaratPrice(row.harga_format || goldCurrency.format(row.harga))}
                                   </span>
                                 </div>
@@ -691,7 +692,7 @@ export default function TvPage() {
                       ))}
                     </div>
                   ) : (
-                    <p className="py-4 text-center text-sm font-semibold text-[#737373]">
+                    <p className="py-3 text-center text-sm font-semibold text-[#737373]">
                       Data harga emas per karat belum tersedia.
                     </p>
                   )}
