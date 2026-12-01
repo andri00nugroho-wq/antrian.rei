@@ -71,18 +71,6 @@ const NAVIGATION: Array<{ id: SuperadminSection; label: string; icon: IconName }
 
 const WA_TEMPLATE_FIELDS = [
   {
-    key: "services",
-    label: "Pilihan layanan",
-    description: "Dikirim saat pelanggan memilih layanan melalui WhatsApp.",
-    variables: ["nama", "daftar_layanan"],
-  },
-  {
-    key: "expired",
-    label: "Sesi kedaluwarsa",
-    description: "Dikirim ketika sesi pemilihan layanan telah berakhir.",
-    variables: [],
-  },
-  {
     key: "ticket",
     label: "Tiket diterbitkan",
     description: "Berisi nomor antrian, posisi, estimasi, dan tautan pantauan.",
