@@ -107,12 +107,9 @@ export default function TvPage() {
     setNow(new Date());
     const timer = setInterval(() => setNow(new Date(Date.now() + serverOffset.current)), 1000);
     const refreshTimer = setInterval(() => void loadDisplay(true), 300000);
-    const storedMute = window.localStorage.getItem("antrian_tv_muted");
-    if (storedMute === "true" || storedMute === "false") {
-      const nextMuted = storedMute === "true";
-      mutedRef.current = nextMuted;
-      setMuted(nextMuted);
-    }
+    window.localStorage.removeItem("antrian_tv_muted");
+    mutedRef.current = false;
+    setMuted(false);
     const loadVoices = () => { voicesRef.current = window.speechSynthesis?.getVoices() ?? []; };
     loadVoices();
     window.speechSynthesis?.addEventListener("voiceschanged", loadVoices);
@@ -323,18 +320,24 @@ export default function TvPage() {
     }
   }, [youtubeEmbedUrl, loadedYouTubeUrl, effectiveVideoMuted]);
 
-  const toggleMute = () => {
-    const next = audioBlocked ? false : !muted;
-    mutedRef.current = next;
-    setMuted(next);
+  const ensureAudioEnabled = () => {
+    mutedRef.current = false;
+    setMuted(false);
     setAudioBlocked(false);
-    window.localStorage.setItem("antrian_tv_muted", String(next));
     setSpeechError(null);
-    if (next) {
-      if (speakTimer.current) window.clearTimeout(speakTimer.current);
-      setIsSpeaking(false);
-      window.speechSynthesis?.cancel();
-    } else if (display?.called.length) {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        if (!audioCtxRef.current) audioCtxRef.current = new AudioCtx();
+        if (audioCtxRef.current.state === "suspended") void audioCtxRef.current.resume();
+      }
+      if ("speechSynthesis" in window && window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
+    } catch {
+      // Ignore unlock errors.
+    }
+    if (display?.called.length) {
       speakCalls(display.called.slice(0, 1));
     } else {
       void playCallChime();
@@ -416,8 +419,8 @@ export default function TvPage() {
 
       <a href="#tv-content" className="skip-link">Lewati ke informasi antrian</a>
 
-      <header className="tv-v1-navbar relative z-10 shrink-0 border-b border-white/70">
-        <div className="mx-auto flex max-w-[1920px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8 lg:px-14">
+      <div id="tv-content" className="relative z-10 mx-auto flex w-full max-w-[1920px] flex-1 flex-col gap-4 px-4 py-4 sm:px-8 lg:min-h-0 lg:px-14 lg:py-6">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <BrandMark className="h-11 w-11 rounded-xl shadow-sm" priority />
             <span className="text-base font-bold tracking-[0.02em] text-[#966E0E] sm:text-xl">
@@ -425,34 +428,27 @@ export default function TvPage() {
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-3 sm:gap-5">
-            <div className="flex items-center gap-2">
-              <ConnectionBadge status={socketStatus} />
+          <div className="flex flex-wrap items-center justify-end gap-3 sm:gap-4">
+            {audioBlocked ? (
               <button
                 type="button"
-                onClick={toggleMute}
-                className={cx(
-                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold transition",
-                  audioBlocked && !muted
-                    ? "animate-pulse border-amber-400 bg-amber-50 text-amber-800"
-                    : "border-[#d4d4d4] bg-white/70 text-[#525252] hover:bg-white"
-                )}
-                aria-label={muted ? "Aktifkan pengumuman suara" : audioBlocked ? "Izinkan suara panggilan" : "Bisukan pengumuman suara"}
+                onClick={ensureAudioEnabled}
+                className="inline-flex animate-pulse items-center gap-1.5 rounded-full border border-amber-400 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 transition hover:bg-amber-100"
               >
-                <Icon name={muted ? "volumeOff" : "volume"} />
-                <span className="hidden sm:inline">{muted ? "Suara mati" : audioBlocked ? "Aktifkan suara" : "Suara aktif"}</span>
+                <Icon name="volume" />
+                Klik untuk aktifkan suara
               </button>
-              <button
-                type="button"
-                onClick={() => void toggleFullscreen()}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#d4d4d4] bg-white/70 text-[#525252] transition hover:bg-white"
-                aria-label={fullscreen ? "Keluar dari layar penuh" : "Tampilkan layar penuh"}
-                title={fullscreen ? "Keluar layar penuh" : "Layar penuh"}
-              >
-                <Icon name={fullscreen ? "compress" : "expand"} />
-              </button>
-            </div>
-
+            ) : null}
+            <ConnectionBadge status={socketStatus} />
+            <button
+              type="button"
+              onClick={() => void toggleFullscreen()}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#d4d4d4] bg-white/70 text-[#525252] transition hover:bg-white"
+              aria-label={fullscreen ? "Keluar dari layar penuh" : "Tampilkan layar penuh"}
+              title={fullscreen ? "Keluar layar penuh" : "Layar penuh"}
+            >
+              <Icon name={fullscreen ? "compress" : "expand"} />
+            </button>
             <p className="flex items-baseline gap-3 text-sm text-[#525252] sm:gap-4 sm:text-base">
               <span>{now ? formatDate(now.toISOString(), { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Memuat tanggal"}</span>
               <span className="font-mono text-2xl font-medium tracking-tight text-[#0f052c] sm:text-[2rem]">
@@ -461,9 +457,6 @@ export default function TvPage() {
             </p>
           </div>
         </div>
-      </header>
-
-      <div id="tv-content" className="relative z-10 mx-auto flex w-full max-w-[1920px] flex-1 flex-col gap-4 px-4 py-4 sm:px-8 lg:min-h-0 lg:px-14 lg:py-6">
         {loading ? (
           <div className="flex flex-1 items-center justify-center">
             <LoadingState label="Menghubungkan ke layanan antrian..." />
