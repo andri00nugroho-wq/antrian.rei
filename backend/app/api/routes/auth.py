@@ -16,7 +16,7 @@ from ...services.rate_limit import (
 )
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
-MAX_LOGIN_FAILURES = 10
+MAX_LOGIN_FAILURES = 5
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -34,7 +34,7 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
     if not user.active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Akun Anda tidak aktif atau diblokir. Hubungi administrator.",
+            detail="Akun Anda tidak aktif atau diblokir. Hubungi Admin IT untuk membuka blokir.",
             headers=merged_headers,
         )
     if not verify_password(user.password_hash, payload.password):
@@ -54,7 +54,7 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
             await clear_failed_login(str(user.id))
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Akun diblokir karena 10 kali percobaan login gagal. Hubungi administrator untuk mengaktifkan kembali.",
+                detail=f"Akun diblokir karena {MAX_LOGIN_FAILURES} kali percobaan login gagal. Hubungi Admin IT untuk membuka blokir.",
                 headers=merged_headers,
             )
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Email atau password salah", headers=merged_headers)
