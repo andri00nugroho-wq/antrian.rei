@@ -548,6 +548,18 @@ class SurveyCreate(BaseModel):
     comment: str | None = Field(default=None, max_length=1000)
 
 
+class TicketRatingInfoRead(BaseModel):
+    ticket_code: str
+    status: TicketStatus
+    branch_name: str
+    service_name: str
+    counter_name: str | None = None
+    staff_name: str | None = None
+    completed_at: datetime | None = None
+    satisfaction_rating: int | None = None
+    satisfaction_comment: str | None = None
+
+
 class FinishTicketRequest(BaseModel):
     transaction_outcome: Literal["transacted", "no_transaction"] = "transacted"
 

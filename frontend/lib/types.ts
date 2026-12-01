@@ -128,6 +128,18 @@ export interface BranchTrafficDetail {
   active_tickets: BranchTrafficTicket[];
 }
 
+export interface TicketRatingInfo {
+  ticket_code: string;
+  status: TicketStatus;
+  branch_name: string;
+  service_name: string;
+  counter_name?: string | null;
+  staff_name?: string | null;
+  completed_at?: string | null;
+  satisfaction_rating?: number | null;
+  satisfaction_comment?: string | null;
+}
+
 export interface SuperadminDashboard {
   branches: number;
   active_branches: number;

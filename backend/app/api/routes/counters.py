@@ -205,6 +205,7 @@ async def call_next(
         text = render_template(
             settings["wa_templates"]["called"],
             {
+                "nomor_antrian": ticket.ticket_code,
                 "kode": ticket.ticket_code,
                 "nama": ticket.customer_name or ticket.phone or ticket.ticket_code,
                 "loket": counter.name,
@@ -255,6 +256,7 @@ async def recall(ticket_id: uuid.UUID, user: User = Depends(get_counter_user), d
         text = render_template(
             settings["wa_templates"]["called"],
             {
+                "nomor_antrian": ticket.ticket_code,
                 "kode": ticket.ticket_code,
                 "nama": ticket.customer_name or ticket.phone or ticket.ticket_code,
                 "loket": ticket.counter.name if ticket.counter else "loket",
@@ -344,9 +346,15 @@ async def finish(
     await update_service_average(db, ticket.service_id)
     if ticket.phone:
         settings = await get_settings_map(db, branch_id=ticket.branch_id)
+        rating_link = f"{get_settings().effective_tracking_base_url}/r/{ticket.token}"
         text = render_template(
             settings["wa_templates"]["completed"],
-            {"kode": ticket.ticket_code, "link": f"{get_settings().effective_tracking_base_url}/t/{ticket.token}"},
+            {
+                "nomor_antrian": ticket.ticket_code,
+                "kode": ticket.ticket_code,
+                "link_penilaian": rating_link,
+                "link": rating_link,
+            },
         )
         await enqueue_message(
             db,
@@ -356,14 +364,6 @@ async def finish(
             kind="completed",
             ticket_id=ticket.id,
             unique_key=f"completed:{ticket.id}",
-        )
-        await enqueue_job(
-            db,
-            "ticket.survey",
-            {"ticket_id": str(ticket.id)},
-            branch_id=ticket.branch_id,
-            unique_key=f"survey-job:{ticket.id}",
-            delay_seconds=600,
         )
     await enqueue_counter_update(db, ticket)
     await db.commit()

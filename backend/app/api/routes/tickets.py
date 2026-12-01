@@ -1,10 +1,11 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...database import get_db
 from ...models import TicketStatus, User
-from ...schemas import ActionResponse, BackupTicketCreate, SurveyCreate, TicketDetail, TicketRead
+from ...schemas import ActionResponse, BackupTicketCreate, SurveyCreate, TicketDetail, TicketRatingInfoRead, TicketRead
 from ...security import get_counter_user
 from ...services.activity_service import record_ticket_activity
 from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event
@@ -122,6 +123,35 @@ async def cancel_ticket(token: str, db: AsyncSession = Depends(get_db)):
     )
     await db.commit()
     return ActionResponse(ticket=TicketRead.model_validate(ticket), message="Tiket berhasil dibatalkan")
+
+
+@router.get("/{token}/rating", response_model=TicketRatingInfoRead)
+async def ticket_rating_info(token: str, db: AsyncSession = Depends(get_db)):
+    ticket = await get_ticket_by_token(db, token)
+    if ticket.status != TicketStatus.COMPLETED:
+        if ticket.status in {TicketStatus.SKIPPED, TicketStatus.CANCELLED} or is_ticket_expired(ticket):
+            raise HTTPException(
+                status_code=status.HTTP_410_GONE,
+                detail="Tautan penilaian tidak tersedia karena nomor antrian telah dilewati atau dibatalkan.",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Halaman penilaian hanya tersedia setelah pelayanan selesai.",
+        )
+    staff_name = None
+    if ticket.served_by is not None:
+        staff_name = await db.scalar(select(User.name).where(User.id == ticket.served_by))
+    return TicketRatingInfoRead(
+        ticket_code=ticket.ticket_code,
+        status=ticket.status,
+        branch_name=ticket.branch.name if ticket.branch else "-",
+        service_name=ticket.service.name if ticket.service else "-",
+        counter_name=ticket.counter.name if ticket.counter else None,
+        staff_name=staff_name,
+        completed_at=ticket.completed_at,
+        satisfaction_rating=ticket.satisfaction_rating,
+        satisfaction_comment=ticket.satisfaction_comment,
+    )
 
 
 @router.post("/{token}/survey", response_model=TicketRead)

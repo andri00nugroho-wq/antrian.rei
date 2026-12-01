@@ -73,26 +73,20 @@ const WA_TEMPLATE_FIELDS = [
   {
     key: "ticket",
     label: "Tiket diterbitkan",
-    description: "Berisi nama customer, no HP, jenis transaksi, dan link live tracking.",
-    variables: ["nama", "hp", "layanan", "link"],
+    description: "Berisi nomor antrian, nama customer, no HP, jenis transaksi, dan link live tracking.",
+    variables: ["nomor_antrian", "nama", "hp", "layanan", "link"],
   },
   {
     key: "called",
     label: "Nomor dipanggil",
-    description: "Menginformasikan nama customer dan loket tujuan.",
-    variables: ["nama", "loket"],
+    description: "Menginformasikan nomor antrian dan loket tujuan.",
+    variables: ["nomor_antrian", "loket"],
   },
   {
     key: "completed",
     label: "Layanan selesai",
-    description: "Mengirim ucapan terima kasih dan tautan penilaian.",
-    variables: ["link"],
-  },
-  {
-    key: "survey",
-    label: "Survei kepuasan",
-    description: "Meminta pelanggan memberi penilaian 1 sampai 5.",
-    variables: [],
+    description: "Mengirim informasi layanan selesai dan tautan halaman penilaian.",
+    variables: ["nomor_antrian", "link_penilaian"],
   },
 ] as const;
 

@@ -131,6 +131,7 @@ async def create_kiosk_ticket(
             wa_text = render_template(
                 settings["wa_templates"]["ticket"],
                 {
+                    "nomor_antrian": ticket.ticket_code,
                     "kode": ticket.ticket_code,
                     "layanan": ticket.service.name,
                     "posisi": position,

@@ -32,7 +32,7 @@ function isTrackingHost(request: NextRequest): boolean {
 }
 
 function isAllowedTrackingPath(pathname: string, method: string): boolean {
-  if (pathname.startsWith("/t/") || pathname.startsWith("/antrian/")) return true;
+  if (pathname.startsWith("/t/") || pathname.startsWith("/r/") || pathname.startsWith("/antrian/")) return true;
   if (pathname.startsWith("/_next/") || pathname === "/logo-rei-2.png" || pathname === "/favicon.ico") return true;
   if (pathname.startsWith("/api/ws/") || pathname.startsWith("/ws/")) return true;
   if (pathname.startsWith("/api/tickets/")) {
@@ -40,6 +40,7 @@ function isAllowedTrackingPath(pathname: string, method: string): boolean {
     if (!rest || rest === "backup") return false;
     const parts = rest.split("/").filter(Boolean);
     if (parts.length === 1 && method === "GET") return true;
+    if (parts.length === 2 && method === "GET" && parts[1] === "rating") return true;
     if (parts.length === 2 && method === "POST" && (parts[1] === "cancel" || parts[1] === "survey")) return true;
     return false;
   }

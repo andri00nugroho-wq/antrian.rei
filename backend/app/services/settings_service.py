@@ -23,10 +23,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "wa_templates": {
         "services": "Halo {nama}! Silakan pilih layanan dengan membalas kode atau nomor:\n\n{daftar_layanan}",
         "expired": "Sesi pilihan layanan telah kedaluwarsa. Silakan scan QR terbaru di kiosk.",
-        "ticket": "nama costumer: {nama}\nno hp : {hp}\njenis transaksi : {layanan}\nLink live tracing no antrian : {link}",
-        "called": "*{nama}*, giliran Anda!\nSilakan menuju {loket} sekarang.",
+        "ticket": "Nomor antrian: {nomor_antrian}\nNama customer: {nama}\nNomor HP: {hp}\nJenis transaksi: {layanan}\nLink live tracing nomor antrian: {link}",
+        "called": "Nomor antrian *{nomor_antrian}*, giliran Anda!\nSilakan menuju {loket} sekarang.",
         "reminder": "Halo {nama}, tinggal {posisi} antrian lagi untuk nomor *{kode}*. Mohon bersiap.",
-        "completed": "Terima kasih, layanan Anda telah selesai. Beri penilaian di: {link}",
+        "completed": "Nomor antrian *{nomor_antrian}* telah selesai dilayani.\nMohon berikan penilaian Anda melalui tautan berikut: {link_penilaian}",
         "survey": "Bagaimana pelayanan kami? Balas dengan angka 1 (sangat kurang) sampai 5 (sangat puas).",
         "booking": "Booking Anda untuk *{layanan}* pada {tanggal} pukul {jam} telah tercatat. Nomor: {kode}.",
     },

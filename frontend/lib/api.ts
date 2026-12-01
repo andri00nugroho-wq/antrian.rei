@@ -51,6 +51,7 @@ import type {
   Ticket,
   TicketActionResult,
   TicketDetail,
+  TicketRatingInfo,
   TicketStatus,
   SuperadminDashboard,
   User,
@@ -213,6 +214,7 @@ export const api = {
       phone: phone || undefined,
     }),
   ticket: (token: string) => request<TicketDetail>(`/api/tickets/${encodeURIComponent(token)}`),
+  ticketRatingInfo: (token: string) => request<TicketRatingInfo>(`/api/tickets/${encodeURIComponent(token)}/rating`),
   cancelTicket: (token: string) => post<TicketActionResult>(`/api/tickets/${encodeURIComponent(token)}/cancel`),
   surveyTicket: (token: string, rating: number, comment?: string) =>
     post<Ticket>(`/api/tickets/${encodeURIComponent(token)}/survey`, { rating, comment: comment || undefined }),
