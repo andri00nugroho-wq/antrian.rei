@@ -11,11 +11,17 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml ./
+RUN mkdir -p app && touch app/__init__.py \
+    && pip install hatchling \
+    && pip install --no-build-isolation . \
+    && pip uninstall -y sistem-antrian \
+    && rm -rf app
+
 COPY app ./app
 COPY migrations ./migrations
 COPY alembic.ini ./
 
-RUN pip install . \
+RUN pip install --no-deps --no-build-isolation . \
     && useradd --create-home --uid 10001 appuser \
     && mkdir -p /data/media \
     && chown -R 10001:10001 /data/media

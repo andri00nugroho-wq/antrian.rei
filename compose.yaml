@@ -75,6 +75,7 @@ services:
     logging: *default-logging
 
   backend:
+    image: antrian-backend:local
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -101,9 +102,7 @@ services:
     logging: *default-logging
 
   worker:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    image: antrian-backend:local
     command: ["python", "-m", "app.worker"]
     restart: unless-stopped
     mem_limit: 128m
