@@ -86,6 +86,42 @@ let branchesCache: { at: number; data: BranchListResponse } | null = null;
 let branchesInFlight: Promise<BranchListResponse> | null = null;
 const BRANCHES_CACHE_TTL_MS = 30_000;
 
+const readCache = new Map<string, { at: number; data: unknown }>();
+const readInFlight = new Map<string, Promise<unknown>>();
+
+function cachedGet<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
+  const now = Date.now();
+  const hit = readCache.get(key);
+  if (hit && now - hit.at < ttlMs) {
+    return Promise.resolve(hit.data as T);
+  }
+  const pending = readInFlight.get(key);
+  if (pending) {
+    return pending as Promise<T>;
+  }
+  const req = loader()
+    .then((data) => {
+      readCache.set(key, { at: Date.now(), data });
+      return data;
+    })
+    .finally(() => {
+      readInFlight.delete(key);
+    });
+  readInFlight.set(key, req);
+  return req;
+}
+
+export function invalidateReadCache(prefix?: string): void {
+  if (!prefix) {
+    readCache.clear();
+    readInFlight.clear();
+    return;
+  }
+  for (const k of Array.from(readCache.keys())) {
+    if (k.startsWith(prefix)) readCache.delete(k);
+  }
+}
+
 export function invalidateSuperadminBranchesCache(): void {
   branchesCache = null;
   branchesInFlight = null;
@@ -93,6 +129,7 @@ export function invalidateSuperadminBranchesCache(): void {
 
 export function clearAccessToken(): void {
   invalidateSuperadminBranchesCache();
+  invalidateReadCache();
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(TOKEN_KEY);
   window.localStorage.removeItem(USER_KEY);
@@ -243,8 +280,10 @@ export const api = {
   surveyTicket: (token: string, rating: number, comment?: string) =>
     post<Ticket>(`/api/tickets/${encodeURIComponent(token)}/survey`, { rating, comment: comment || undefined }),
   display: (branch?: string) => request<DisplayData>(`/api/display${queryString({ branch })}`),
-  prices: (branch?: string, allRegions?: boolean) =>
-    request<GoldPriceData>(`/api/prices${queryString({ branch, all_regions: allRegions ? "true" : undefined })}`),
+  prices: (branch?: string, allRegions?: boolean) => {
+    const url = `/api/prices${queryString({ branch, all_regions: allRegions ? "true" : undefined })}`;
+    return cachedGet<GoldPriceData>(`prices:${url}`, 30_000, () => request<GoldPriceData>(url));
+  },
   createBooking: (body: { service_id: Id; branch_code?: string; customer_name: string; phone: string; booking_date: string; booking_time: string }) =>
     post<Booking>("/api/public/bookings", body),
   login: (email: string, password: string) => post<LoginResponse>("/api/auth/login", { email, password }),
@@ -268,23 +307,43 @@ export const api = {
     return request<MediaUploadRead>("/api/admin/media", { method: "POST", body }, 300000);
   },
   adminDashboard: (date: string) => request<AdminDashboard>(`/api/admin/dashboard${queryString({ date })}`),
-  adminServices: () => request<Service[]>("/api/admin/services"),
-  createService: (body: Omit<Service, "id" | "branch_id">) => post<Service>("/api/admin/services", body),
-  updateService: (id: Id, body: Partial<Omit<Service, "id" | "branch_id">>) => patch<Service>(`/api/admin/services/${encodeURIComponent(String(id))}`, body),
-  deleteService: (id: Id) => remove<unknown>(`/api/admin/services/${encodeURIComponent(String(id))}`),
-  adminCounters: () => request<Counter[]>("/api/admin/counters"),
-  createCounter: (body: Omit<Counter, "id" | "branch_id" | "service">) => post<Counter>("/api/admin/counters", body),
-  updateCounter: (id: Id, body: Partial<Omit<Counter, "id" | "branch_id" | "service">>) =>
-    patch<Counter>(`/api/admin/counters/${encodeURIComponent(String(id))}`, body),
-  deleteCounter: (id: Id) => remove<unknown>(`/api/admin/counters/${encodeURIComponent(String(id))}`),
+  adminServices: () => cachedGet<Service[]>("admin:services", 15_000, () => request<Service[]>("/api/admin/services")),
+  createService: (body: Omit<Service, "id" | "branch_id">) => {
+    invalidateReadCache("admin:services");
+    return post<Service>("/api/admin/services", body);
+  },
+  updateService: (id: Id, body: Partial<Omit<Service, "id" | "branch_id">>) => {
+    invalidateReadCache("admin:services");
+    return patch<Service>(`/api/admin/services/${encodeURIComponent(String(id))}`, body);
+  },
+  deleteService: (id: Id) => {
+    invalidateReadCache("admin:services");
+    return remove<unknown>(`/api/admin/services/${encodeURIComponent(String(id))}`);
+  },
+  adminCounters: () => cachedGet<Counter[]>("admin:counters", 15_000, () => request<Counter[]>("/api/admin/counters")),
+  createCounter: (body: Omit<Counter, "id" | "branch_id" | "service">) => {
+    invalidateReadCache("admin:counters");
+    return post<Counter>("/api/admin/counters", body);
+  },
+  updateCounter: (id: Id, body: Partial<Omit<Counter, "id" | "branch_id" | "service">>) => {
+    invalidateReadCache("admin:counters");
+    return patch<Counter>(`/api/admin/counters/${encodeURIComponent(String(id))}`, body);
+  },
+  deleteCounter: (id: Id) => {
+    invalidateReadCache("admin:counters");
+    return remove<unknown>(`/api/admin/counters/${encodeURIComponent(String(id))}`);
+  },
   adminStaff: () => request<AdminStaff[]>("/api/admin/staff"),
   createStaff: (body: { name: string; email: string; password: string; role: string; counter_id: Id | null; active: boolean }) =>
     post<AdminStaff>("/api/admin/staff", body),
   updateStaff: (id: Id, body: Partial<{ name: string; password: string; role: string; counter_id: Id | null; active: boolean }>) =>
     patch<AdminStaff>(`/api/admin/staff/${encodeURIComponent(String(id))}`, body),
   deleteStaff: (id: Id) => remove<unknown>(`/api/admin/staff/${encodeURIComponent(String(id))}`),
-  adminSettings: () => request<Setting[]>("/api/admin/settings"),
-  updateSettings: (settings: Record<string, unknown>) => put<Setting[]>("/api/admin/settings", { settings }),
+  adminSettings: () => cachedGet<Setting[]>("admin:settings", 15_000, () => request<Setting[]>("/api/admin/settings")),
+  updateSettings: (settings: Record<string, unknown>) => {
+    invalidateReadCache("admin:settings");
+    return put<Setting[]>("/api/admin/settings", { settings });
+  },
   adminTickets: (filters: { date?: string; status?: TicketStatus; service_id?: Id; search?: string; limit?: number }) =>
     request<AdminTicketList>(`/api/admin/tickets${queryString({ ...filters, limit: filters.limit ?? 100 })}`),
   updateXrf: (id: Id, xrfReference: string, xrfResult: string) =>
@@ -299,7 +358,7 @@ export const api = {
   adminJobs: (status?: JobStatus, limit = 200) =>
     request<AdminJobList>(`/api/admin/jobs${queryString({ status, limit })}`),
   retryJob: (id: Id) => post<AdminJob>(`/api/admin/jobs/${encodeURIComponent(String(id))}/retry`),
-  superadminDashboard: () => request<SuperadminDashboard>("/api/superadmin/dashboard"),
+  superadminDashboard: () => cachedGet<SuperadminDashboard>("superadmin:dashboard", 5_000, () => request<SuperadminDashboard>("/api/superadmin/dashboard")),
   superadminBranchTraffic: (branchId: Id) => request<BranchTrafficDetail>(`/api/superadmin/branches/${branchId}/traffic`),
   superadminBranches: (force = false) => {
     const now = Date.now();

@@ -90,7 +90,7 @@ services:
         fi
         /opt/venv/bin/alembic upgrade head
         /opt/venv/bin/python -m app.bootstrap
-        exec /opt/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
+        exec /opt/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4
     depends_on:
       postgres:
         condition: service_healthy
@@ -156,11 +156,16 @@ services:
           npm ci --include=dev --no-audit --no-fund
           echo "$$LOCK_HASH" > /app/node_modules/.deps_hash
         fi
-        npm run build
-        rm -rf /app/.next/standalone/.next/static /app/.next/standalone/public
-        mkdir -p /app/.next/standalone/.next
-        cp -r /app/.next/static /app/.next/standalone/.next/static
-        cp -r /app/public /app/.next/standalone/public
+        SRC_HASH=$$(find /app/app /app/components /app/lib /app/public -type f -exec sha256sum {} + | sort | sha256sum | cut -d' ' -f1)
+        CUR_SRC_HASH=$$(cat /app/.next/.src_hash 2>/dev/null || true)
+        if [ ! -f /app/.next/standalone/server.js ] || [ "$$SRC_HASH" != "$$CUR_SRC_HASH" ]; then
+          npm run build
+          rm -rf /app/.next/standalone/.next/static /app/.next/standalone/public
+          mkdir -p /app/.next/standalone/.next
+          cp -r /app/.next/static /app/.next/standalone/.next/static
+          cp -r /app/public /app/.next/standalone/public
+          echo "$$SRC_HASH" > /app/.next/.src_hash
+        fi
         NODE_ENV=production exec node /app/.next/standalone/server.js
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
