@@ -1,5 +1,5 @@
 {$SITE_ADDRESS:localhost} {
-	encode zstd br gzip
+	encode zstd gzip
 
 	@media_upload path /api/admin/media /api/superadmin/media
 	handle @media_upload {

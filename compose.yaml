@@ -157,7 +157,11 @@ services:
           echo "$$LOCK_HASH" > /app/node_modules/.deps_hash
         fi
         npm run build
-        NODE_ENV=production exec npm run start
+        rm -rf /app/.next/standalone/.next/static /app/.next/standalone/public
+        mkdir -p /app/.next/standalone/.next
+        cp -r /app/.next/static /app/.next/standalone/.next/static
+        cp -r /app/public /app/.next/standalone/public
+        NODE_ENV=production exec node /app/.next/standalone/server.js
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
