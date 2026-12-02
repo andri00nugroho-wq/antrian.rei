@@ -1,5 +1,10 @@
+{
+	cache
+	order cache before rewrite
+}
+
 {$SITE_ADDRESS:localhost} {
-	encode zstd gzip
+	encode zstd br gzip
 
 	@media_upload path /api/admin/media /api/superadmin/media
 	handle @media_upload {
@@ -7,6 +12,18 @@
 			max_size 105MB
 		}
 		header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+		reverse_proxy backend:8000
+	}
+
+	@prices {
+		method GET
+		path /api/prices
+	}
+	handle @prices {
+		header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+		cache {
+			ttl 300s
+		}
 		reverse_proxy backend:8000
 	}
 
