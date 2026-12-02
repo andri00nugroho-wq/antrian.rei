@@ -258,6 +258,23 @@ export interface ActivityLogListResponse {
   total: number;
 }
 
+export interface DialIdWebhookEvent {
+  id: string;
+  event_type: string;
+  provider_event_id: string;
+  created_at: string;
+  message_id: string | null;
+  customer_phone: string | null;
+  content: string | null;
+}
+
+export interface DialIdWebhookEventListResponse {
+  items: DialIdWebhookEvent[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export interface SuperadminTicketFilters {
   branch_id?: Id;
   date?: string;

@@ -622,6 +622,23 @@ class ActivityLogListResponse(BaseModel):
     total: int
 
 
+class DialIdWebhookEventRead(BaseModel):
+    id: uuid.UUID
+    event_type: str
+    provider_event_id: str
+    created_at: datetime
+    message_id: str | None = None
+    customer_phone: str | None = None
+    content: str | None = None
+
+
+class DialIdWebhookEventListResponse(BaseModel):
+    items: list[DialIdWebhookEventRead]
+    total: int
+    limit: int
+    offset: int
+
+
 class GlobalTicketDetail(GlobalTicketRead):
     activities: list[ActivityLogRead] = []
 

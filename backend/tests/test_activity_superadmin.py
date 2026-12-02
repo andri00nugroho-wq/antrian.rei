@@ -8,10 +8,55 @@ from sqlalchemy import select
 from test_branch_superadmin import create_second_branch, create_superadmin
 
 from app.database import SessionLocal
-from app.models import ActivityLog, Service, User, UserRole, WaSession
+from app.models import ActivityLog, Service, User, UserRole, WaSession, WebhookEvent
 from app.services.queue_service import business_today, create_ticket
 from app.state_machine import utcnow
 from app.worker import handle_inbound, process_day_close, process_session_expire, process_session_reminder
+
+
+@pytest.mark.asyncio
+async def test_dial_id_webhook_log_is_superadmin_only_and_paged(client, clean_db) -> None:
+    async with SessionLocal() as db:
+        db.add_all(
+            [
+                WebhookEvent(
+                    branch_id=clean_db.branch.id,
+                    provider_event_id="dial-id:message.received:test-001",
+                    event_type="dial-id.message.received",
+                    payload={
+                        "event_type": "message.received",
+                        "data": {
+                            "message_id": "msg-test-001",
+                            "customer_phone": "6281234567890",
+                            "content": "Halo",
+                            "private_marker": "must not be exposed",
+                        },
+                    },
+                ),
+                WebhookEvent(
+                    branch_id=clean_db.branch.id,
+                    provider_event_id="dial-id:customer.updated:test-002",
+                    event_type="dial-id.customer.updated",
+                    payload={"event_type": "customer.updated", "data": {"customer_id": "customer-002"}},
+                ),
+            ]
+        )
+        await db.commit()
+
+    use_user(clean_db.admin)
+    assert (await client.get("/api/superadmin/webhooks/dial-id")).status_code == 403
+
+    superadmin = await create_superadmin()
+    use_user(superadmin)
+    response = await client.get("/api/superadmin/webhooks/dial-id", params={"limit": 1})
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["total"] == 2
+    assert result["limit"] == 1
+    assert len(result["items"]) == 1
+    assert result["items"][0]["event_type"].startswith("dial-id.")
+    assert "payload" not in result["items"][0]
+    assert "private_marker" not in response.text
 
 
 @pytest.mark.asyncio

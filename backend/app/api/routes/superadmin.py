@@ -33,6 +33,7 @@ from ...models import (
     UserRole,
     WaMessage,
     WaSession,
+    WebhookEvent,
 )
 from ...schemas import (
     ActivityLogListResponse,
@@ -53,6 +54,8 @@ from ...schemas import (
     CustomerApiConfigUpdate,
     CustomerListResponse,
     CustomerRecordRead,
+    DialIdWebhookEventListResponse,
+    DialIdWebhookEventRead,
     GlobalTicketDetail,
     GlobalTicketListResponse,
     GlobalTicketRead,
@@ -463,6 +466,44 @@ async def list_global_activity(
         query.order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc()).limit(limit).offset(offset)
     )
     return ActivityLogListResponse(items=result.scalars().all(), total=total)
+
+
+@router.get("/webhooks/dial-id", response_model=DialIdWebhookEventListResponse)
+async def list_dial_id_webhook_events(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    _user: User = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_db),
+):
+    filters = (WebhookEvent.event_type.like("dial-id.%"),)
+    total = int(await db.scalar(select(func.count()).select_from(WebhookEvent).where(*filters)) or 0)
+    result = await db.execute(
+        select(WebhookEvent)
+        .where(*filters)
+        .order_by(WebhookEvent.created_at.desc(), WebhookEvent.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    events = result.scalars().all()
+    items = []
+    for event in events:
+        data = event.payload.get("data")
+        data = data if isinstance(data, dict) else {}
+        message_id = data.get("message_id")
+        customer_phone = data.get("customer_phone")
+        content = data.get("content")
+        items.append(
+            DialIdWebhookEventRead(
+                id=event.id,
+                event_type=event.event_type,
+                provider_event_id=event.provider_event_id,
+                created_at=event.created_at,
+                message_id=str(message_id)[:160] if isinstance(message_id, (str, int)) else None,
+                customer_phone=str(customer_phone)[:32] if isinstance(customer_phone, (str, int)) else None,
+                content=content[:500] if isinstance(content, str) else None,
+            )
+        )
+    return DialIdWebhookEventListResponse(items=items, total=total, limit=limit, offset=offset)
 
 
 @router.get("/branches", response_model=BranchListResponse)

@@ -22,6 +22,7 @@ import type {
   CustomerApiConfig,
   CustomerApiConfigUpdate,
   CustomerListResponse,
+  DialIdWebhookEventListResponse,
   SuperadminWaOverview,
   SuperadminTvVideo,
   SuperadminTvVideoUpdate,
@@ -384,6 +385,8 @@ export const api = {
     request<GlobalTicketDetail>(`/api/superadmin/tickets/${encodeURIComponent(String(ticketId))}`),
   superadminActivity: (filters: SuperadminActivityFilters = {}) =>
     request<ActivityLogListResponse>(`/api/superadmin/activity${queryString({ ...filters, limit: filters.limit ?? 50, offset: filters.offset ?? 0 })}`),
+  superadminDialIdWebhooks: (filters: { limit?: number; offset?: number } = {}) =>
+    request<DialIdWebhookEventListResponse>(`/api/superadmin/webhooks/dial-id${queryString({ limit: filters.limit ?? 50, offset: filters.offset ?? 0 })}`),
   superadminReiBranches: () => request<ReiBranchListResponse>("/api/superadmin/rei-branches"),
   createBranch: (body: BranchInput) => {
     invalidateSuperadminBranchesCache();
