@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 
-from pydantic import EmailStr, SecretStr, TypeAdapter, field_validator, model_validator
+from pydantic import AliasChoices, EmailStr, Field, SecretStr, TypeAdapter, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -27,7 +27,14 @@ class Settings(BaseSettings):
     apico_id_wa_number: str = ""
     apico_id_phone_number_id: str = ""
     apico_id_webhook_secret: SecretStr = SecretStr("")
-    dial_id_webhook_secret: SecretStr = SecretStr("")
+    dial_id_webhook_secret: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices(
+            "DIAL_WEBHOOK_SECRET",
+            "DIAL_ID_WEBHOOK_SECRET",
+            "dial_id_webhook_secret",
+        ),
+    )
     rei_branch_api_url: str = "https://rei-api.rajaemas.dev/api/branches.php"
     rei_branch_api_key: SecretStr = SecretStr("")
     public_base_url: str = "http://localhost:3000"
@@ -85,7 +92,7 @@ class Settings(BaseSettings):
             raise ValueError("ADMIN_PASSWORD minimal 10 karakter")
         dial_id_secret = self.dial_id_webhook_secret.get_secret_value()
         if dial_id_secret and len(dial_id_secret) < 32:
-            raise ValueError("DIAL_ID_WEBHOOK_SECRET minimal 32 karakter")
+            raise ValueError("DIAL_WEBHOOK_SECRET minimal 32 karakter")
         if self.apico_id_enabled:
             missing = [
                 name

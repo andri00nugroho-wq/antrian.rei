@@ -156,20 +156,31 @@ async def test_dial_id_webhook_authenticates_and_stores_json(client, clean_db, m
     )
     payload = {"event_id": "event-001", "event_type": "customer.updated", "data": {"customer_id": 123}}
     body = json.dumps(payload, separators=(",", ":")).encode()
-    headers = {"Content-Type": "application/json", "X-Webhook-Secret": secret}
+    signature = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    headers = {"Content-Type": "application/json", "X-Webhook-Signature": signature}
 
     rejected = await client.post(
         "/api/webhooks/dial-id",
         content=body,
-        headers={**headers, "X-Webhook-Secret": "wrong-secret"},
+        headers={**headers, "X-Webhook-Signature": "wrong-signature"},
     )
     assert rejected.status_code == 403
+    missing_signature = await client.post(
+        "/api/webhooks/dial-id",
+        content=body,
+        headers={"Content-Type": "application/json"},
+    )
+    assert missing_signature.status_code == 403
 
     accepted = await client.post("/api/webhooks/dial-id", content=body, headers=headers)
     assert accepted.status_code == 200
     assert accepted.json() == {"received": True, "accepted": 1}
 
-    duplicate = await client.post("/api/webhooks/dial-id", content=body, headers=headers)
+    duplicate = await client.post(
+        "/api/webhooks/dial-id",
+        content=body,
+        headers={**headers, "X-Webhook-Signature": f"sha256={signature.upper()}"},
+    )
     assert duplicate.status_code == 200
     assert duplicate.json() == {"received": True, "accepted": 0}
 

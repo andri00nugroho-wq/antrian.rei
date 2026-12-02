@@ -46,5 +46,16 @@ def test_production_requires_webhook_secret() -> None:
 
 
 def test_dial_id_webhook_secret_requires_at_least_32_characters() -> None:
-    with pytest.raises(ValidationError, match="DIAL_ID_WEBHOOK_SECRET"):
+    with pytest.raises(ValidationError, match="DIAL_WEBHOOK_SECRET"):
         settings_with(dial_id_webhook_secret="too-short")
+
+
+def test_dial_webhook_secret_accepts_new_and_legacy_environment_names() -> None:
+    secret = "configuration-test-webhook-secret"
+    assert settings_with(DIAL_WEBHOOK_SECRET=secret).dial_id_webhook_secret.get_secret_value() == secret
+    legacy_settings = Settings(
+        secret_key="configuration-test-secret-with-at-least-32-characters",
+        DIAL_ID_WEBHOOK_SECRET=secret,
+        _env_file=None,
+    )
+    assert legacy_settings.dial_id_webhook_secret.get_secret_value() == secret

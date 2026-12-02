@@ -34,6 +34,7 @@ def verify_signature(raw_body: bytes, signature: str, secret: str) -> bool:
     clean_sig = signature.strip()
     if clean_sig.lower().startswith("sha256="):
         clean_sig = clean_sig[7:].strip()
+    clean_sig = clean_sig.lower()
     expected = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, clean_sig)
 
@@ -224,9 +225,6 @@ async def dial_id_webhook(request: Request, db: AsyncSession = Depends(get_db)) 
     secret = get_settings().dial_id_webhook_secret.get_secret_value()
     if not secret:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Webhook Dial ID belum dikonfigurasi")
-    supplied = request.headers.get("X-Webhook-Secret", "")
-    if not hmac.compare_digest(supplied.encode(), secret.encode()):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Webhook secret tidak valid")
 
     content_type = request.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
     if content_type != "application/json":
@@ -235,6 +233,9 @@ async def dial_id_webhook(request: Request, db: AsyncSession = Depends(get_db)) 
     raw_body = await request.body()
     if len(raw_body) > 1_048_576:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Payload webhook terlalu besar")
+    supplied = request.headers.get("X-Webhook-Signature", "")
+    if not verify_signature(raw_body, supplied, secret):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Signature webhook tidak valid")
     try:
         payload = json.loads(raw_body)
     except (ValueError, UnicodeDecodeError):

@@ -49,7 +49,7 @@ Aplikasi sistem antrian multi-cabang untuk **Raja Emas Indonesia (REI)** dengan 
    - Isolasi data per cabang + sinkronisasi data cabang & staf.
    - Pemantauan status koneksi WhatsApp (`apico.id`), statistik penggunaan WhatsApp per cabang, dan pengaturan template pesan WhatsApp (global maupun per cabang).
    - Audit trail / log aktivitas seluruh aksi penting.
-   - Webhook Dial ID menerima dan mencatat JSON ke `POST /api/webhooks/dial-id`, diamankan dengan `DIAL_ID_WEBHOOK_SECRET` melalui header `X-Webhook-Secret`.
+   - Webhook Dial.id menerima dan mencatat JSON ke `POST /api/webhooks/dial-id`, memvalidasi HMAC-SHA256 payload mentah melalui header `X-Webhook-Signature` dengan secret `DIAL_WEBHOOK_SECRET`.
 
 5. **Keamanan & Proteksi Brute-Force**
    - **Proteksi percobaan login**: setelah 5 kegagalan, login ditahan 5 menit; setelah 3 kegagalan tambahan, ditahan 10 menit; kegagalan berikutnya memblokir login akun sampai Super Admin membuka blokir. Perubahan dicatat ke log aktivitas.
