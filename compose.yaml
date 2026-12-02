@@ -123,8 +123,8 @@ services:
       args:
         BACKEND_API_URL: http://backend:8000
         NEXT_PUBLIC_TRACKING_BASE_URL: ${NEXT_PUBLIC_TRACKING_BASE_URL:-}
-    mem_limit: 384m
-    cpus: "0.75"
+    mem_limit: 768m
+    cpus: "2.0"
     environment:
       BACKEND_API_URL: http://backend:8000
       NEXT_PUBLIC_API_URL: ""
@@ -133,6 +133,7 @@ services:
       NEXT_TELEMETRY_DISABLED: "1"
       PORT: "3000"
       HOSTNAME: "0.0.0.0"
+      WEB_CONCURRENCY: "2"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
