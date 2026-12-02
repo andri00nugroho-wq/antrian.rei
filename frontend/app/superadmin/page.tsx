@@ -71,7 +71,7 @@ const NAVIGATION: Array<{ id: SuperadminSection; label: string; icon: IconName }
   { id: "antrian", label: "Antrian", icon: "ticket" },
   { id: "aktivitas", label: "Log Aktivitas", icon: "clockRotate" },
   { id: "api_customer", label: "API", icon: "lock" },
-  { id: "pengaturan", label: "Pengaturan", icon: "whatsapp" },
+  { id: "pengaturan", label: "Pengaturan", icon: "gear" },
 ];
 
 const WA_TEMPLATE_FIELDS = [
