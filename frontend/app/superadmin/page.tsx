@@ -1,9 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { BrandMark } from "@/components/public-shell";
-import { GoldPrices } from "@/components/gold-prices";
 import { Icon, type IconName } from "@/components/icon";
 import {
   Alert,
@@ -53,6 +53,11 @@ import type {
   TicketStatus,
   User,
 } from "@/lib/types";
+
+const GoldPrices = dynamic(
+  () => import("@/components/gold-prices").then((mod) => mod.GoldPrices),
+  { loading: () => <LoadingState label="Memuat harga emas..." /> },
+);
 
 type SuperadminSection = "ringkasan" | "harga" | "cabang" | "layanan" | "pengguna" | "antrian" | "aktivitas" | "api_customer" | "pengaturan";
 type Notice = { tone: "success" | "danger"; message: string };

@@ -489,3 +489,24 @@ async def test_websocket_ticket_rejects_expired_token(clean_db) -> None:
         algorithm="HS256",
     )
     assert not await authorize_channel(channel, expired)
+
+
+def test_rate_limit_policies_cover_all_api_groups() -> None:
+    from app.services.rate_limit import policy_for
+
+    expected = [
+        ("GET", "/api/auth/me", "auth-me"),
+        ("POST", "/api/auth/change-password", "auth-password"),
+        ("GET", "/api/prices", "prices"),
+        ("GET", "/api/display", "display"),
+        ("GET", "/api/superadmin/branches", "superadmin"),
+        ("GET", "/api/admin/dashboard", "admin"),
+        ("GET", "/api/counters/mine", "counters"),
+        ("GET", "/api/tickets/abc", "tickets"),
+        ("GET", "/api/kiosk/customer-lookup", "kiosk-lookup"),
+        ("GET", "/api/public/branches", "public"),
+    ]
+    for method, path, category in expected:
+        policy = policy_for(method, path)
+        assert policy is not None, f"Missing rate-limit policy for {method} {path}"
+        assert policy.category == category

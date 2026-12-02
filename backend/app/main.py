@@ -126,14 +126,18 @@ async def request_guards(request: Request, call_next):
         if request.url.path not in {"/api/admin/media", "/api/superadmin/media"} and content_length > 1_048_576:
             return JSONResponse(status_code=413, content={"detail": "Ukuran request terlalu besar"})
     policy = policy_for(request.method, request.url.path)
+    rl_headers: dict[str, str] = {}
     if policy:
-        await enforce_rate_limit(
+        rl_headers = await enforce_rate_limit(
             policy.category,
             request_device_identity(request, policy.category),
             policy.limit,
             policy.window_seconds,
         )
-    return await call_next(request)
+    response = await call_next(request)
+    for k, v in rl_headers.items():
+        response.headers.setdefault(k, v)
+    return response
 
 
 @app.middleware("http")

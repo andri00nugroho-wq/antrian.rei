@@ -1,6 +1,8 @@
-import type { SizeProp } from "@fortawesome/fontawesome-svg-core";
+import { config, type SizeProp } from "@fortawesome/fontawesome-svg-core";
 import { faWhatsapp } from "@fortawesome/free-brands-svg-icons/faWhatsapp";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+
+config.autoAddCss = false;
 import {
   faArrowLeft,
   faArrowRight,

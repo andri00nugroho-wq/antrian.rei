@@ -47,6 +47,33 @@ function isAllowedTrackingPath(pathname: string, method: string): boolean {
   return false;
 }
 
+function generateNonce(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+function buildCspHeader(nonce: string): string {
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data:",
+    "connect-src 'self' ws: wss: https:",
+    "media-src 'self' blob: https:",
+    "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'self'",
+  ].join("; ");
+}
+
 export default function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -54,11 +81,31 @@ export default function proxy(request: NextRequest) {
     return new NextResponse("Not Found", { status: 404 });
   }
 
-  if (!pathname.startsWith("/api/") && !pathname.startsWith("/ws/")) {
+  if (pathname.startsWith("/api/") || pathname.startsWith("/ws/")) {
+    const headers = new Headers(request.headers);
+    headers.delete("origin");
+    return NextResponse.next({ request: { headers } });
+  }
+
+  if (
+    pathname.startsWith("/_next/") ||
+    pathname === "/favicon.ico" ||
+    pathname === "/robots.txt" ||
+    pathname === "/manifest.webmanifest" ||
+    pathname.startsWith("/logo-rei") ||
+    pathname === "/kiosk-emas.png" ||
+    pathname === "/emas-rei.jpg"
+  ) {
     return NextResponse.next();
   }
 
-  const headers = new Headers(request.headers);
-  headers.delete("origin");
-  return NextResponse.next({ request: { headers } });
+  const nonce = generateNonce();
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-nonce", nonce);
+
+  const response = NextResponse.next({
+    request: { headers: requestHeaders },
+  });
+  response.headers.set("Content-Security-Policy", buildCspHeader(nonce));
+  return response;
 }

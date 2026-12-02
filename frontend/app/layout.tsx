@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Nunito } from "next/font/google";
+import { headers } from "next/headers";
 import "@fortawesome/fontawesome-svg-core/styles.css";
 import "./globals.css";
 
@@ -27,9 +28,10 @@ export const viewport: Viewport = {
   themeColor: "#371f76",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
-    <html lang="id" className={nunito.variable} data-scroll-behavior="smooth" suppressHydrationWarning>
+    <html lang="id" className={nunito.variable} data-scroll-behavior="smooth" data-csp-nonce={nonce} suppressHydrationWarning>
       <body className="min-h-dvh antialiased">{children}</body>
     </html>
   );

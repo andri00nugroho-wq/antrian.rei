@@ -6,6 +6,7 @@
 		request_body {
 			max_size 105MB
 		}
+		header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
 		reverse_proxy backend:8000
 	}
 
@@ -14,6 +15,7 @@
 		request_body {
 			max_size 1MB
 		}
+		header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
 		reverse_proxy backend:8000
 	}
 
@@ -31,7 +33,7 @@
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		Permissions-Policy "camera=(self), microphone=(), geolocation=(self)"
 		Cross-Origin-Opener-Policy "same-origin"
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ws: wss: https:; media-src 'self' blob: https:; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+		Cross-Origin-Resource-Policy "same-origin"
 		-Server
 		-X-Powered-By
 	}

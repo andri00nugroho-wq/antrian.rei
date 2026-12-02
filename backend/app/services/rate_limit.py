@@ -34,6 +34,16 @@ _POLICIES = (
     RatePolicy("webhook", 240, 60),
     RatePolicy("socket-ticket", 120, 60),
     RatePolicy("kiosk-ticket", 120, 60),
+    RatePolicy("kiosk-lookup", 60, 60),
+    RatePolicy("auth-me", 120, 60),
+    RatePolicy("auth-password", 10, 300),
+    RatePolicy("prices", 120, 60),
+    RatePolicy("display", 240, 60),
+    RatePolicy("superadmin", 180, 60),
+    RatePolicy("admin", 180, 60),
+    RatePolicy("counters", 180, 60),
+    RatePolicy("tickets", 180, 60),
+    RatePolicy("public", 120, 60),
 )
 
 
@@ -52,6 +62,8 @@ def policy_for(method: str, path: str) -> RatePolicy | None:
         return _POLICIES[0]
     if method == "POST" and path == "/api/kiosk/tickets":
         return _POLICIES[5]
+    if method == "GET" and path == "/api/kiosk/customer-lookup":
+        return _POLICIES[6]
     if method == "POST" and path == "/api/public/bookings":
         return _POLICIES[1]
     if method == "POST" and path == "/api/tickets/backup":
@@ -60,6 +72,24 @@ def policy_for(method: str, path: str) -> RatePolicy | None:
         return _POLICIES[3]
     if method == "POST" and path == "/api/realtime/ticket":
         return _POLICIES[4]
+    if path == "/api/auth/me":
+        return _POLICIES[7]
+    if method == "POST" and path == "/api/auth/change-password":
+        return _POLICIES[8]
+    if path == "/api/prices":
+        return _POLICIES[9]
+    if path.startswith("/api/display"):
+        return _POLICIES[10]
+    if path.startswith("/api/superadmin"):
+        return _POLICIES[11]
+    if path.startswith("/api/admin"):
+        return _POLICIES[12]
+    if path.startswith("/api/counters"):
+        return _POLICIES[13]
+    if path.startswith("/api/tickets"):
+        return _POLICIES[14]
+    if path.startswith("/api/public"):
+        return _POLICIES[15]
     return None
 
 
