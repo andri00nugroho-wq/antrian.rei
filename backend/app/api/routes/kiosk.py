@@ -10,7 +10,7 @@ from ...config import get_settings
 from ...database import get_db
 from ...models import QrToken, Ticket
 from ...schemas import KioskTicketCreate, KioskTicketReceipt, QrRead
-from ...services.apico_id import ApiCoIdError, normalize_phone
+from ...services.whatsapp import WaGatewayError, normalize_phone
 from ...services.branch_service import get_branch, resolve_branch_wa_config
 from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event
 from ...services.queue_service import create_ticket, enqueue_message, queue_metrics
@@ -125,7 +125,7 @@ async def create_kiosk_ticket(
     if payload.phone:
         try:
             wa_phone = normalize_phone(payload.phone)
-        except ApiCoIdError:
+        except WaGatewayError:
             wa_phone = None
 
     ticket = await create_ticket(

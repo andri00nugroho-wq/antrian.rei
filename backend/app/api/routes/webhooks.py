@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...config import get_settings
 from ...database import get_db
 from ...models import Branch, QrToken, SessionStatus, Ticket, TicketStatus, WaMessage, WaSession, WebhookEvent
-from ...services.apico_id import extract_phone, extract_provider_message_id, extract_text
+from ...services.whatsapp import extract_phone, extract_provider_message_id, extract_text
 from ...services.branch_service import DEFAULT_BRANCH_CODE, get_branch
 from ...services.jobs import enqueue_job
 from ...services.secrets import decrypt_secret
@@ -149,11 +149,6 @@ async def process_apico_id_webhook(
             branch = fallback
             secret = decrypt_secret(fallback.apico_id_webhook_secret)
             wa_enabled = fallback.apico_id_enabled
-        if not wa_enabled or not secret:
-            settings = get_settings()
-            if settings.apico_id_enabled and settings.apico_id_webhook_secret:
-                secret = settings.apico_id_webhook_secret
-                wa_enabled = True
     if not wa_enabled or not secret:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="WhatsApp cabang belum dikonfigurasi")
     raw_body = await request.body()
@@ -208,15 +203,13 @@ async def process_apico_id_webhook(
     return {"received": True, "accepted": accepted}
 
 
-@router.post("/apico-id/{branch_code}")
 @router.post("/whatsapp/{branch_code}")
-async def apico_id_webhook(branch_code: str, request: Request, db: AsyncSession = Depends(get_db)):
+async def whatsapp_webhook(branch_code: str, request: Request, db: AsyncSession = Depends(get_db)):
     return await process_apico_id_webhook(request, db, branch_code)
 
 
-@router.post("/apico-id")
 @router.post("/whatsapp")
-async def apico_id_webhook_default(request: Request, db: AsyncSession = Depends(get_db)):
+async def whatsapp_webhook_default(request: Request, db: AsyncSession = Depends(get_db)):
     return await process_apico_id_webhook(request, db, "PUSAT", central_router=True)
 
 

@@ -3085,7 +3085,7 @@ function SuperadminSettingsSection() {
       <PageHeader
         eyebrow="Integrasi & Monitoring"
         title="Pengaturan & Pantauan WhatsApp"
-        description="Lihat nomor WhatsApp api.co.id yang terhubung pada sistem dan pantau penggunaan layanan WhatsApp di seluruh cabang."
+        description="Kelola template pesan WhatsApp, video TV, otomasi antrian, dan pantau penggunaan layanan WhatsApp di seluruh cabang."
         actions={<RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} />}
       />
 
@@ -3095,37 +3095,6 @@ function SuperadminSettingsSection() {
         <Card className="p-6"><ErrorState error={resource.error} onRetry={() => void resource.reload()} /></Card>
       ) : data ? (
         <>
-          <Card className="p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-4">
-              <div className="flex items-center gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-                  <Icon name="whatsapp" size="lg" />
-                </span>
-                <div>
-                  <h2 className="text-base font-black text-ink">Koneksi Gateway WhatsApp (api.co.id)</h2>
-                  <p className="mt-0.5 text-xs text-muted">1 nomor WhatsApp utama yang melayani seluruh cabang aktif.</p>
-                </div>
-              </div>
-              <Badge tone={data.server_enabled ? "success" : "danger"}>
-                {data.server_enabled ? "Gateway Aktif" : "Gateway Nonaktif"}
-              </Badge>
-            </div>
-            <div className="mt-4 grid gap-4 sm:grid-cols-3">
-              <div className="rounded-xl border border-line bg-slate-50/70 p-3.5">
-                <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">Nomor WA Terhubung</p>
-                <p className="mt-1 font-mono text-sm font-black text-ink">{data.server_wa_number || "-"}</p>
-              </div>
-              <div className="rounded-xl border border-line bg-slate-50/70 p-3.5">
-                <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">WABA / Phone Number ID</p>
-                <p className="mt-1 font-mono text-sm font-black text-ink">{data.server_phone_number_id || "-"}</p>
-              </div>
-              <div className="rounded-xl border border-line bg-slate-50/70 p-3.5">
-                <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">Endpoint API</p>
-                <p className="mt-1 truncate font-mono text-xs font-bold text-ink" title={data.server_api_base_url}>{data.server_api_base_url}</p>
-              </div>
-            </div>
-          </Card>
-
           <WaTemplatesEditorCard branches={data.branches} />
 
           <TvVideoEditorCard branches={data.branches} />

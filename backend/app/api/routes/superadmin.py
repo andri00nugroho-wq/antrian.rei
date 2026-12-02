@@ -85,7 +85,7 @@ from ...schemas import (
 )
 from ...security import hash_password, require_superadmin
 from ...services.activity_service import record_activity
-from ...services.apico_id import ApiCoIdError, normalize_phone
+from ...services.whatsapp import WaGatewayError, normalize_phone
 from ...services.branch_service import ensure_standard_counters, ensure_standard_services
 from ...services.gold_price_service import BUYBACK_REGIONS, KARAT_REGIONS
 from ...services.jobs import enqueue_realtime_event
@@ -730,7 +730,7 @@ async def update_branch_whatsapp(
     )
     try:
         wa_number = normalize_phone(payload.wa_number) if payload.wa_number else ""
-    except ApiCoIdError as exc:
+    except WaGatewayError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     if payload.enabled and (not token or not wa_number or not webhook_secret):
         raise HTTPException(
@@ -1787,10 +1787,10 @@ async def get_whatsapp_overview(
     ]
 
     return SuperadminWaOverviewResponse(
-        server_enabled=bool(settings.apico_id_enabled),
-        server_api_base_url=settings.apico_id_api_base_url,
-        server_wa_number=settings.apico_id_wa_number,
-        server_phone_number_id=settings.apico_id_phone_number_id,
+        server_enabled=False,
+        server_api_base_url="",
+        server_wa_number="",
+        server_phone_number_id="",
         total_wa_tickets=sum(wa_tickets_map.values()),
         total_wa_sessions=sum(wa_sessions_map.values()),
         total_outbound=total_outbound,

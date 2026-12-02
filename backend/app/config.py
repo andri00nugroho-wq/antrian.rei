@@ -21,12 +21,6 @@ class Settings(BaseSettings):
     admin_email: str = ""
     admin_password: SecretStr = SecretStr("")
 
-    apico_id_enabled: bool = False
-    apico_id_api_base_url: str = "https://chat.api.co.id/api/v1/public"
-    apico_id_auth_token: SecretStr = SecretStr("")
-    apico_id_wa_number: str = ""
-    apico_id_phone_number_id: str = ""
-    apico_id_webhook_secret: SecretStr = SecretStr("")
     dial_id_webhook_secret: SecretStr = Field(
         default=SecretStr(""),
         validation_alias=AliasChoices(
@@ -61,16 +55,6 @@ class Settings(BaseSettings):
             raise ValueError("SECRET_KEY harus minimal 32 karakter")
         return value
 
-    @field_validator("apico_id_wa_number")
-    @classmethod
-    def normalize_whatsapp_number(cls, value: str) -> str:
-        digits = re.sub(r"\D", "", value)
-        if digits.startswith("0"):
-            digits = "62" + digits[1:]
-        if digits and (len(digits) < 10 or not digits.startswith("62")):
-            raise ValueError("APICO_ID_WA_NUMBER harus menggunakan format nomor Indonesia")
-        return digits
-
     @field_validator("database_url")
     @classmethod
     def normalize_database_url(cls, value: str) -> str:
@@ -93,23 +77,6 @@ class Settings(BaseSettings):
         dial_id_secret = self.dial_id_webhook_secret.get_secret_value()
         if dial_id_secret and len(dial_id_secret) < 32:
             raise ValueError("DIAL_WEBHOOK_SECRET minimal 32 karakter")
-        if self.apico_id_enabled:
-            missing = [
-                name
-                for name, value in (
-                    ("APICO_ID_API_BASE_URL", self.apico_id_api_base_url),
-                    ("APICO_ID_AUTH_TOKEN", self.apico_id_auth_token.get_secret_value()),
-                    ("APICO_ID_WA_NUMBER", self.apico_id_wa_number),
-                    ("APICO_ID_WEBHOOK_SECRET", self.apico_id_webhook_secret.get_secret_value()),
-                )
-                if not value
-            ]
-            if missing:
-                raise ValueError(f"Konfigurasi API.co.id belum lengkap: {', '.join(missing)}")
-            if len(self.apico_id_webhook_secret.get_secret_value()) < 16:
-                raise ValueError("APICO_ID_WEBHOOK_SECRET minimal 16 karakter")
-            if self.environment == "production" and not self.apico_id_api_base_url.startswith("https://"):
-                raise ValueError("APICO_ID_API_BASE_URL production harus menggunakan HTTPS")
         if self.environment == "production" and not self.public_base_url.startswith("https://"):
             if not self.public_base_url.startswith(("http://localhost", "http://127.0.0.1")):
                 raise ValueError("PUBLIC_BASE_URL production harus menggunakan HTTPS")

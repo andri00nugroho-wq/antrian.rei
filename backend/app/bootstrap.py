@@ -16,13 +16,6 @@ async def bootstrap() -> None:
     async with SessionLocal() as db:
         branch = await ensure_default_branch(db)
         await ensure_defaults(db)
-        if settings.apico_id_enabled and not branch.apico_id_auth_token:
-            branch.apico_id_enabled = True
-            branch.apico_id_api_base_url = settings.apico_id_api_base_url
-            branch.apico_id_auth_token = encrypt_secret(settings.apico_id_auth_token.get_secret_value())
-            branch.apico_id_wa_number = settings.apico_id_wa_number
-            branch.apico_id_phone_number_id = settings.apico_id_phone_number_id
-            branch.apico_id_webhook_secret = encrypt_secret(settings.apico_id_webhook_secret.get_secret_value())
         await ensure_standard_services(db, branch.id)
         await db.flush()
         for index, code in enumerate(("A", "B", "C", "D"), 1):

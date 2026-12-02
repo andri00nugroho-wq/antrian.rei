@@ -121,31 +121,4 @@ def _extract_branch_wa_config(branch: Branch) -> ResolvedWaConfig | None:
 
 
 async def resolve_branch_wa_config(db: AsyncSession, branch: Branch) -> ResolvedWaConfig | None:
-    if not branch.active:
-        return None
-    direct = _extract_branch_wa_config(branch)
-    if direct:
-        return direct
-    if not branch.apico_id_enabled:
-        return None
-    central = await db.scalar(
-        select(Branch)
-        .where(Branch.active.is_(True), Branch.apico_id_enabled.is_(True))
-        .order_by((Branch.code == "PUSAT").desc(), Branch.created_at)
-        .limit(1)
-    )
-    if central and central.id != branch.id:
-        extracted = _extract_branch_wa_config(central)
-        if extracted:
-            return extracted
-    settings = get_settings()
-    if settings.apico_id_enabled and settings.apico_id_wa_number and settings.apico_id_auth_token:
-        return ResolvedWaConfig(
-            enabled=True,
-            api_base_url=settings.apico_id_api_base_url,
-            auth_token=settings.apico_id_auth_token,
-            wa_number=settings.apico_id_wa_number,
-            phone_number_id=settings.apico_id_phone_number_id,
-            webhook_secret=settings.apico_id_webhook_secret,
-        )
     return None

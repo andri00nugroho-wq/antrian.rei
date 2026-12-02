@@ -29,7 +29,7 @@ from .models import (
     WaSession,
 )
 from .services.activity_service import record_activity, record_ticket_activity
-from .services.apico_id import ApiCoIdClient, ApiCoIdError
+from .services.whatsapp import WaGatewayError
 from .services.branch_service import get_branch_by_id, resolve_branch_wa_config
 from .services.jobs import (
     JOB_GROUP,
@@ -382,58 +382,7 @@ async def process_wa_send(db, payload: dict[str, Any], branch_id: uuid.UUID) -> 
     branch = await get_branch_by_id(db, branch_id)
     wa_config = await resolve_branch_wa_config(db, branch)
     if not branch.active or not wa_config:
-        raise ApiCoIdError("WhatsApp cabang belum dikonfigurasi atau nonaktif", retryable=False)
-    client = ApiCoIdClient(
-        enabled=True,
-        api_base_url=wa_config.api_base_url,
-        auth_token=wa_config.auth_token,
-        phone_number_id=wa_config.phone_number_id,
-    )
-    try:
-        provider_id = await client.send_text(
-            payload["phone"],
-            payload["text"],
-            payload.get("buttons"),
-        )
-    except ApiCoIdError as exc:
-        if not exc.customer_not_found:
-            raise
-        meta_templates = await get_setting(db, "wa_meta_templates", {}, branch_id=branch_id)
-        template_name = str(meta_templates.get(message.kind) or "").strip() if isinstance(meta_templates, dict) else ""
-        if not template_name:
-            raise
-        params: list[str] = []
-        if message.ticket_id:
-            ticket = await db.scalar(
-                select(Ticket)
-                .options(selectinload(Ticket.service), selectinload(Ticket.counter))
-                .where(Ticket.id == message.ticket_id)
-            )
-            if ticket:
-                customer_label = ticket.customer_name or "Customer"
-                if message.kind == "ticket":
-                    params = [
-                        customer_label,
-                        ticket.ticket_code,
-                        ticket.service.name if ticket.service else "-",
-                        public_ticket_url(ticket.token),
-                    ]
-                elif message.kind == "called":
-                    params = [
-                        customer_label,
-                        ticket.ticket_code,
-                        ticket.counter.name if ticket.counter else "Loket",
-                    ]
-                elif message.kind == "reminder":
-                    params = [customer_label, ticket.ticket_code]
-                elif message.kind == "completed":
-                    params = [customer_label, ticket.ticket_code, public_ticket_url(ticket.token)]
-        provider_id = await client.send_template(payload["phone"], template_name, params)
-    message.delivery_status = DeliveryStatus.SENT
-    message.provider_message_id = provider_id
-    message.sent_at = utcnow()
-    message.error = None
-    await db.commit()
+        raise WaGatewayError("WhatsApp gateway dinonaktifkan (tanpa api.co.id)", retryable=False)
 
 
 async def process_ticket_reminder(db, payload: dict[str, Any], branch_id: uuid.UUID) -> None:
@@ -687,7 +636,7 @@ async def process_claimed_job(db: AsyncSession, job: Job) -> None:
         async with SessionLocal() as failure_db:
             failed_job = await failure_db.get(Job, job_id)
             if failed_job:
-                non_retryable = isinstance(exc, ApiCoIdError) and not exc.retryable
+                non_retryable = isinstance(exc, WaGatewayError) and not exc.retryable
                 if non_retryable:
                     failed_job.max_attempts = failed_job.attempts
                     message_id = failed_job.payload.get("message_id")
