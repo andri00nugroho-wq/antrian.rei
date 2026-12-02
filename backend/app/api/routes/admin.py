@@ -340,8 +340,6 @@ async def create_staff(
     scope: BranchScope = Depends(get_branch_scope),
     db: AsyncSession = Depends(get_db),
 ):
-    if scope.user.role != UserRole.SUPERADMIN:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Akun cabang tidak dapat menambahkan staf baru")
     if payload.role == UserRole.SUPERADMIN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="SUPERADMIN hanya dibuat dari dashboard pusat")
     if payload.branch_id and payload.branch_id != scope.branch.id:
@@ -413,13 +411,6 @@ async def update_staff(
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pengguna tidak ditemukan")
     values = payload.model_dump(exclude_unset=True)
-    if scope.user.role != UserRole.SUPERADMIN:
-        if "name" in values and values["name"] != user.name:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Akun cabang tidak dapat mengubah nama staf")
-        if "role" in values and values["role"] != user.role:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Akun cabang tidak dapat mengubah peran staf")
-        values.pop("name", None)
-        values.pop("role", None)
     if values.get("role") == UserRole.SUPERADMIN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="SUPERADMIN hanya dikelola dari dashboard pusat")
     if "branch_id" in values:

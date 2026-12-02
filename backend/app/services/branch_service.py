@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from dataclasses import dataclass
 
 from ..config import get_settings
 from ..models import Branch, Counter, Service
@@ -127,6 +126,8 @@ async def resolve_branch_wa_config(db: AsyncSession, branch: Branch) -> Resolved
     direct = _extract_branch_wa_config(branch)
     if direct:
         return direct
+    if not branch.apico_id_enabled:
+        return None
     central = await db.scalar(
         select(Branch)
         .where(Branch.active.is_(True), Branch.apico_id_enabled.is_(True))

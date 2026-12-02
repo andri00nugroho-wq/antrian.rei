@@ -449,5 +449,12 @@ async def test_tracking_link_expires_on_finish_and_skip_with_reason(client, clea
     async with SessionLocal() as db:
         from app.models import ActivityLog
 
-        logs = (await db.execute(select(ActivityLog).where(ActivityLog.ticket_id == uuid.UUID(t2["id"])))).scalars().all()
+        logs = (
+            await db.execute(
+                select(ActivityLog).where(
+                    ActivityLog.entity_type == "ticket",
+                    ActivityLog.entity_id == t2["id"],
+                )
+            )
+        ).scalars().all()
         assert any(log.action == "ticket.skipped" and "Customer tidak ada di tempat" in log.summary for log in logs)

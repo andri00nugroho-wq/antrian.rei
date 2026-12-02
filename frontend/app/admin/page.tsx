@@ -186,18 +186,19 @@ export default function AdminPage() {
   const [session, setSession] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [checking, setChecking] = useState(true);
-  const [authNotice, setAuthNotice] = useState<string | null>(null);
 
   const logout = useCallback(() => {
     clearAccessToken();
     setSession(null);
     setToken(null);
-  }, []);
+    void router.replace("/");
+  }, [router]);
 
   useEffect(() => {
     const storedToken = getAccessToken();
     if (!storedToken) {
       setChecking(false);
+      void router.replace("/");
       return;
     }
     let active = true;
@@ -212,9 +213,8 @@ export default function AdminPage() {
           return;
         }
         if (user.role !== "admin") {
-          clearAccessToken();
-          setToken(null);
-          setAuthNotice("Akun ini bukan administrator. Masuk menggunakan akun admin.");
+          setStoredUser(user);
+          void router.replace("/loket");
           return;
         }
         setSession(user);
@@ -224,6 +224,7 @@ export default function AdminPage() {
         if (!active) return;
         clearAccessToken();
         setToken(null);
+        void router.replace("/");
       })
       .finally(() => {
         if (active) setChecking(false);
@@ -234,15 +235,10 @@ export default function AdminPage() {
   }, [router]);
 
   useEffect(() => {
-    const onExpired = () => {
-      clearAccessToken();
-      setSession(null);
-      setToken(null);
-      setAuthNotice("Sesi Anda telah berakhir. Silakan masuk kembali.");
-    };
+    const onExpired = () => logout();
     window.addEventListener("antrian:auth-expired", onExpired);
     return () => window.removeEventListener("antrian:auth-expired", onExpired);
-  }, []);
+  }, [logout]);
 
   if (checking) {
     return (
@@ -254,20 +250,9 @@ export default function AdminPage() {
 
   if (!session || !token) {
     return (
-      <AdminLogin
-        notice={authNotice}
-        onSuccess={(accessToken, user) => {
-          setAccessToken(accessToken);
-          setStoredUser(user);
-          setAuthNotice(null);
-          if (user.role === "superadmin") {
-            void router.replace("/superadmin");
-            return;
-          }
-          setToken(accessToken);
-          setSession(user);
-        }}
-      />
+      <main className="dark-grid flex min-h-dvh items-center justify-center px-4">
+        <LoadingState label="Mengalihkan ke halaman login..." />
+      </main>
     );
   }
 

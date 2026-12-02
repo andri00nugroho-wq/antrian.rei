@@ -12,7 +12,7 @@ from ..config import Settings, get_settings
 
 REQUEST_TIMEOUT = httpx.Timeout(10.0, connect=4.0)
 _CACHE_TTL_SECONDS = 300.0
-_REI_CACHE: tuple[float, list["ReiBranch"]] | None = None
+_REI_CACHE: tuple[float, list[ReiBranch]] | None = None
 
 
 @dataclass(frozen=True)

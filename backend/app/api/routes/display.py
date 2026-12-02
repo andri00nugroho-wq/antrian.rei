@@ -1,5 +1,4 @@
 import asyncio
-import json
 from functools import lru_cache
 from io import BytesIO
 

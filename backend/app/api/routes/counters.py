@@ -1,5 +1,5 @@
-from datetime import date
 import uuid
+from datetime import date
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from sqlalchemy import select
@@ -9,11 +9,26 @@ from sqlalchemy.orm import selectinload
 from ...config import get_settings
 from ...database import get_db
 from ...models import Booking, BookingStatus, Branch, Counter, Service, Ticket, TicketStatus, User, UserRole
-from ...schemas import ActionResponse, BookingRead, CounterDashboard, FinishTicketRequest, SkipTicketRequest, TicketRead
+from ...schemas import (
+    ActionResponse,
+    BookingRead,
+    CounterDashboard,
+    FinishTicketRequest,
+    SkipTicketRequest,
+    TicketRead,
+)
 from ...security import get_counter_user
 from ...services.activity_service import record_activity, record_ticket_activity
-from ...services.jobs import enqueue_branch_counter_updates, enqueue_job, enqueue_realtime_event
-from ...services.queue_service import business_today, create_ticket, enqueue_message, expire_ticket_if_needed, public_ticket_url, queue_metrics, update_service_average
+from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event
+from ...services.queue_service import (
+    business_today,
+    create_ticket,
+    enqueue_message,
+    expire_ticket_if_needed,
+    public_ticket_url,
+    queue_metrics,
+    update_service_average,
+)
 from ...services.settings_service import get_settings_map, render_template
 from ...state_machine import transition, utcnow
 

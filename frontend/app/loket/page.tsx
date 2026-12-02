@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Brand, BrandMark } from "@/components/public-shell";
 import { Icon } from "@/components/icon";
+import { LoginScreen } from "@/components/login-screen";
 import { Alert, Badge, Button, ButtonLink, Card, ConnectionBadge, EmptyState, ErrorState, Field, Input, LoadingState, Modal, Select, Textarea, TicketBadge } from "@/components/ui";
 import { api, clearAccessToken, getAccessToken, setAccessToken, setStoredUser } from "@/lib/api";
 import { elapsedMinutes, errorMessage, formatDate, formatTime, toDateInputValue } from "@/lib/format";
@@ -73,89 +74,16 @@ function StaffLogin({ onSuccess }: { onSuccess: (token: string, user: User) => v
   };
 
   return (
-    <main className="grid min-h-dvh w-full lg:grid-cols-2">
-      <div className="relative hidden flex-col justify-between overflow-hidden bg-[#120729] p-12 text-white xl:p-16 lg:flex">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            backgroundImage: [
-              "radial-gradient(circle at 82% 48%, rgba(229, 169, 60, 0.18), transparent 26rem)",
-              "radial-gradient(circle at 18% 14%, rgba(124, 58, 237, 0.34), transparent 32rem)",
-              "radial-gradient(circle at 75% 88%, rgba(91, 33, 182, 0.32), transparent 28rem)",
-              "linear-gradient(145deg, #100526 0%, #1d0f3f 48%, #2a145c 100%)",
-            ].join(", "),
-          }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-10 top-1/2 h-[28rem] w-[28rem] -translate-y-1/2 bg-[url('/logo-rei-2.png')] bg-contain bg-right bg-no-repeat opacity-[0.14] drop-shadow-[0_0_45px_rgba(229,169,60,0.22)]"
-        />
-        <div className="relative flex items-center justify-between gap-4">
-          <Brand inverse />
-          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-extrabold text-emerald-300 backdrop-blur-md">
-            <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
-            Loket Siap
-          </span>
-        </div>
-
-        <div className="relative my-10 max-w-lg space-y-6">
-          <span className="inline-flex items-center gap-2 rounded-full border border-[#E5A93C]/35 bg-[#E5A93C]/10 px-3.5 py-1.5 text-xs font-extrabold text-[#FDE08B] backdrop-blur-md">
-            <Icon name="desktop" className="text-[#E5A93C]" />
-            Ruang Kerja Petugas
-          </span>
-          <h1 className="text-4xl font-black leading-[1.12] tracking-tight xl:text-5xl">
-            Layani antrian<br />
-            <span className="bg-gradient-to-r from-[#E5A93C] via-[#FDE08B] to-[#E5A93C] bg-clip-text text-transparent">
-              dengan fokus.
-            </span>
-          </h1>
-          <p className="max-w-md text-sm font-semibold leading-relaxed text-purple-100/80 xl:text-base">
-            Panggil nomor berikutnya, catat proses transaksi, dan pantau daftar tunggu dalam satu panel kerja yang cepat.
-          </p>
-
-          <div className="grid grid-cols-3 gap-3 pt-2">
-            <div className="rounded-2xl border border-white/15 bg-white/[0.07] p-4 shadow-[0_16px_40px_-18px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-xl">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E5A93C]/15 text-[#E5A93C]"><Icon name="volume" /></span>
-              <p className="mt-3 text-xs font-black text-white">Panggil Suara</p>
-              <p className="mt-0.5 text-[11px] text-purple-200/70">Tampil di TV</p>
-            </div>
-            <div className="rounded-2xl border border-white/15 bg-white/[0.07] p-4 shadow-[0_16px_40px_-18px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-xl">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#7C3AED]/30 text-purple-200"><Icon name="wifi" /></span>
-              <p className="mt-3 text-xs font-black text-white">Status Live</p>
-              <p className="mt-0.5 text-[11px] text-purple-200/70">Sinkron ke HP</p>
-            </div>
-            <div className="rounded-2xl border border-white/15 bg-white/[0.07] p-4 shadow-[0_16px_40px_-18px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-xl">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300"><Icon name="check" /></span>
-              <p className="mt-3 text-xs font-black text-white">Hasil Layanan</p>
-              <p className="mt-0.5 text-[11px] text-purple-200/70">Catat transaksi</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="relative flex items-center justify-between border-t border-white/10 pt-6 text-xs font-bold text-purple-100/90">
-          <span className="flex items-center gap-2.5"><Icon name="shield" className="text-emerald-400" />Akses petugas terproteksi</span>
-          <span className="font-mono text-[11px] text-purple-200/80">RAJA EMAS INDONESIA</span>
-        </div>
-      </div>
-      <div className="flex min-h-dvh items-center justify-center bg-[#FBFBFE] p-6 shadow-[-24px_0_60px_-30px_rgba(16,5,38,0.5)] sm:p-10 lg:p-16">
-        <div className="w-full max-w-md">
-          <div className="lg:hidden"><Brand /></div>
-          <div className="mt-8 lg:mt-0">
-            <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-purple-700">Loket petugas</p>
-            <h2 className="mt-2 text-3xl font-black tracking-tight text-ink">Selamat datang kembali</h2>
-            <p className="mt-2 text-sm leading-relaxed text-muted">Masuk menggunakan akun petugas yang telah diberikan administrator.</p>
-          </div>
-          <form onSubmit={submit} className="mt-8 space-y-5" noValidate>
-            <Field label="Email" htmlFor="staff-email" required><Input id="staff-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="nama@instansi.id" autoComplete="username" required /></Field>
-            <Field label="Kata sandi" htmlFor="staff-password" required><Input id="staff-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Masukkan kata sandi" autoComplete="current-password" required /></Field>
-            {error ? <Alert tone="danger">{error}</Alert> : null}
-            <Button type="submit" size="lg" icon="lock" loading={submitting} className="w-full">Masuk ke Loket</Button>
-          </form>
-          <p className="mt-6 text-center text-xs text-muted">Lupa kata sandi? Hubungi administrator sistem.</p>
-        </div>
-      </div>
-    </main>
+    <LoginScreen
+      mode="counter"
+      email={email}
+      password={password}
+      error={error}
+      submitting={submitting}
+      onEmailChange={setEmail}
+      onPasswordChange={setPassword}
+      onSubmit={submit}
+    />
   );
 }
 

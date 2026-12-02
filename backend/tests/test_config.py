@@ -8,6 +8,12 @@ def settings_with(**overrides):
     values = {
         "secret_key": "configuration-test-secret-with-at-least-32-characters",
         "environment": "development",
+        "admin_email": "",
+        "admin_password": "",
+        "apico_id_enabled": False,
+        "apico_id_auth_token": "",
+        "apico_id_wa_number": "",
+        "apico_id_webhook_secret": "",
         "_env_file": None,
     }
     values.update(overrides)

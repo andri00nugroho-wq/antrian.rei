@@ -39,8 +39,8 @@ from .services.jobs import (
     claim_stream_job,
     complete_job,
     dispatch_pending_jobs,
-    enqueue_job,
     enqueue_branch_counter_updates,
+    enqueue_job,
     enqueue_realtime_event,
     fail_job,
 )
@@ -54,7 +54,11 @@ from .services.queue_service import (
 )
 from .services.realtime import hub
 from .services.settings_service import ensure_defaults, get_setting, get_settings_map, render_template
-from .services.staff_directory import DEFAULT_STAFF_SHEET_URL, ensure_staff_directory_synced, sync_all_active_branches_staff
+from .services.staff_directory import (
+    DEFAULT_STAFF_SHEET_URL,
+    ensure_staff_directory_synced,
+    sync_all_active_branches_staff,
+)
 from .state_machine import ensure_aware, utcnow
 
 logger = logging.getLogger("antrian.worker")

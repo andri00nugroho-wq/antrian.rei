@@ -9,9 +9,13 @@ from httpx import ASGITransport, AsyncClient
 _fd, _db_path = tempfile.mkstemp(prefix="antrian-test-", suffix=".sqlite")
 os.close(_fd)
 os.environ["SECRET_KEY"] = "test-secret-key-with-at-least-32-characters"
+os.environ["ENVIRONMENT"] = "development"
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_db_path}"
 os.environ["REDIS_URL"] = "redis://127.0.0.1:1/0"
 os.environ["APICO_ID_ENABLED"] = "false"
+os.environ["APICO_ID_AUTH_TOKEN"] = ""
+os.environ["APICO_ID_WA_NUMBER"] = ""
+os.environ["APICO_ID_WEBHOOK_SECRET"] = ""
 
 from app.database import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
@@ -29,6 +33,10 @@ class SeedData:
     counters: dict[str, Counter]
     admin: User
     staff: User
+
+    @property
+    def counter_a(self) -> Counter:
+        return self.counters["A"]
 
 
 @pytest_asyncio.fixture(autouse=True)

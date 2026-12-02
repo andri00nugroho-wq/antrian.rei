@@ -1,4 +1,3 @@
-import json
 from datetime import time, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status

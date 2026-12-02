@@ -42,13 +42,13 @@ from ...schemas import (
     BranchOnboardingCreate,
     BranchOnboardingRead,
     BranchRead,
+    BranchStaffSyncResponse,
     BranchTrafficDetailRead,
     BranchTrafficServiceRead,
     BranchTrafficSummaryRead,
     BranchTrafficTicketRead,
     BranchUpdate,
     BranchWhatsAppUpdate,
-    BranchStaffSyncResponse,
     CustomerApiConfigRead,
     CustomerApiConfigUpdate,
     CustomerListResponse,
@@ -81,7 +81,6 @@ from ...schemas import (
     UserUpdate,
 )
 from ...security import hash_password, require_superadmin
-from ...state_machine import utcnow
 from ...services.activity_service import record_activity
 from ...services.apico_id import ApiCoIdError, normalize_phone
 from ...services.branch_service import ensure_standard_counters, ensure_standard_services
@@ -101,6 +100,7 @@ from ...services.staff_directory import (
     sync_branch_staff_from_sheet,
     sync_staff_directory_to_db,
 )
+from ...state_machine import utcnow
 
 logger = logging.getLogger("antrian.superadmin")
 

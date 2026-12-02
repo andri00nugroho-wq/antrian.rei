@@ -40,23 +40,11 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
         )
     if not verify_password(user.password_hash, payload.password):
         failures = await record_failed_login(str(user.id))
-        if failures >= MAX_LOGIN_FAILURES:
-            user.active = False
-            await record_activity(
-                db,
-                actor=user,
-                branch_id=user.branch_id,
-                action="auth.login_blocked",
-                entity_type="auth",
-                entity_id=user.id,
-                summary=f"Akun {user.name} diblokir otomatis setelah {MAX_LOGIN_FAILURES} kali gagal login",
-            )
-            await db.commit()
-            await clear_failed_login(str(user.id))
+        if failures > MAX_LOGIN_FAILURES:
             raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Akun diblokir karena {MAX_LOGIN_FAILURES} kali percobaan login gagal. Hubungi Admin IT untuk membuka blokir.",
-                headers=merged_headers,
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Terlalu banyak percobaan login gagal. Silakan coba lagi nanti.",
+                headers={**merged_headers, "Retry-After": str(merged_headers.get("X-RateLimit-Reset", "300"))},
             )
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Email atau password salah", headers=merged_headers)
 

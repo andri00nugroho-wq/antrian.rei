@@ -109,8 +109,6 @@ async def enqueue_realtime_event(
     *,
     branch_id: uuid.UUID,
 ) -> Job:
-    pending = db.info.setdefault("_realtime_events", [])
-    pending.append((channel, event, data))
     return await enqueue_job(
         db,
         "realtime.publish",

@@ -191,7 +191,8 @@ async def upload_media(
     scope: BranchScope = Depends(get_branch_scope),
     db: AsyncSession = Depends(get_db),
 ):
-    branch_id = None if scope.user.role == UserRole.SUPERADMIN else scope.branch.id
+    branch = getattr(scope, "branch", None)
+    branch_id = None if scope.user.role == UserRole.SUPERADMIN or branch is None else branch.id
     return await _save_uploaded_media(file, scope.user, branch_id, db)
 
 

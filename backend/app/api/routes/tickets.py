@@ -4,12 +4,25 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...database import get_db
-from ...models import TicketStatus, User
-from ...schemas import ActionResponse, BackupTicketCreate, SurveyCreate, TicketDetail, TicketRatingInfoRead, TicketRead
+from ...models import Ticket, TicketStatus, User
+from ...schemas import (
+    ActionResponse,
+    BackupTicketCreate,
+    SurveyCreate,
+    TicketDetail,
+    TicketRatingInfoRead,
+    TicketRead,
+)
 from ...security import get_counter_user
 from ...services.activity_service import record_ticket_activity
 from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event
-from ...services.queue_service import create_ticket, expire_ticket_if_needed, get_ticket_by_token, is_ticket_expired, queue_metrics
+from ...services.queue_service import (
+    create_ticket,
+    expire_ticket_if_needed,
+    get_ticket_by_token,
+    is_ticket_expired,
+    queue_metrics,
+)
 from ...state_machine import transition, utcnow
 from .counters import finish, recall, skip, start
 

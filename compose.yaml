@@ -26,8 +26,20 @@ services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
-    mem_limit: 512m
-    cpus: "1.0"
+    mem_limit: 384m
+    cpus: "0.75"
+    command:
+      - postgres
+      - -c
+      - max_connections=40
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - effective_cache_size=192MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
     environment:
       POSTGRES_DB: antrian
       POSTGRES_USER: antrian
@@ -48,9 +60,9 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    mem_limit: 128m
-    cpus: "0.5"
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "96mb", "--maxmemory-policy", "noeviction"]
+    mem_limit: 96m
+    cpus: "0.25"
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
     volumes:
       - redis_data:/data
     healthcheck:
@@ -61,43 +73,25 @@ services:
     logging: *default-logging
 
   backend:
-    image: python:3.12-slim
-    working_dir: /app
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
     restart: unless-stopped
-    mem_limit: 768m
-    cpus: "2.0"
+    mem_limit: 512m
+    cpus: "1.0"
     environment:
       <<: *backend-environment
       PYTHONDONTWRITEBYTECODE: "1"
       PYTHONUNBUFFERED: "1"
-      PATH: /opt/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     volumes:
-      - ./backend:/app
-      - backend_venv:/opt/venv
       - media_data:/data/media
-    command:
-      - sh
-      - -c
-      - |
-        set -e
-        mkdir -p /data/media
-        REQ_HASH=$$(sha256sum /app/pyproject.toml | cut -d' ' -f1)
-        CUR_HASH=$$(cat /opt/venv/.deps_hash 2>/dev/null || true)
-        if [ ! -x /opt/venv/bin/uvicorn ] || [ "$$REQ_HASH" != "$$CUR_HASH" ]; then
-          python -m venv /opt/venv
-          /opt/venv/bin/pip install --no-cache-dir --default-timeout=120 --retries 10 /app
-          echo "$$REQ_HASH" > /opt/venv/.deps_hash
-        fi
-        /opt/venv/bin/alembic upgrade head
-        /opt/venv/bin/python -m app.bootstrap
-        exec /opt/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "/opt/venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
       interval: 30s
       timeout: 5s
       start_period: 360s
@@ -105,22 +99,19 @@ services:
     logging: *default-logging
 
   worker:
-    image: python:3.12-slim
-    working_dir: /app
-    command: ["/opt/venv/bin/python", "-m", "app.worker"]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: ["python", "-m", "app.worker"]
     restart: unless-stopped
-    mem_limit: 256m
-    cpus: "0.5"
+    mem_limit: 128m
+    cpus: "0.25"
     environment:
       <<: *backend-environment
       PYTHONDONTWRITEBYTECODE: "1"
       PYTHONUNBUFFERED: "1"
-      PATH: /opt/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-    volumes:
-      - ./backend:/app
-      - backend_venv:/opt/venv:ro
     healthcheck:
-      test: ["CMD", "/opt/venv/bin/python", "-c", "import os; os.kill(1, 0)"]
+      test: ["CMD-SHELL", "python -c \"import os; os.kill(1, 0)\""]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -130,10 +121,13 @@ services:
     logging: *default-logging
 
   frontend:
-    image: node:22-alpine
-    working_dir: /app
-    mem_limit: 1024m
-    cpus: "2.0"
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        BACKEND_API_URL: http://backend:8000
+    mem_limit: 384m
+    cpus: "0.75"
     environment:
       BACKEND_API_URL: http://backend:8000
       NEXT_PUBLIC_API_URL: ""
@@ -141,32 +135,6 @@ services:
       NEXT_TELEMETRY_DISABLED: "1"
       PORT: "3000"
       HOSTNAME: "0.0.0.0"
-    volumes:
-      - ./frontend:/app
-      - frontend_node_modules:/app/node_modules
-      - frontend_next:/app/.next
-    command:
-      - sh
-      - -c
-      - |
-        set -e
-        LOCK_HASH=$$(sha256sum /app/package-lock.json | cut -d' ' -f1)
-        CUR_HASH=$$(cat /app/node_modules/.deps_hash 2>/dev/null || true)
-        if [ ! -d /app/node_modules/next ] || [ "$$LOCK_HASH" != "$$CUR_HASH" ]; then
-          npm ci --include=dev --no-audit --no-fund
-          echo "$$LOCK_HASH" > /app/node_modules/.deps_hash
-        fi
-        SRC_HASH=$$(find /app/app /app/components /app/lib /app/public -type f -exec sha256sum {} + | sort | sha256sum | cut -d' ' -f1)
-        CUR_SRC_HASH=$$(cat /app/.next/.src_hash 2>/dev/null || true)
-        if [ ! -f /app/.next/standalone/server.js ] || [ "$$SRC_HASH" != "$$CUR_SRC_HASH" ]; then
-          npm run build
-          rm -rf /app/.next/standalone/.next/static /app/.next/standalone/public
-          mkdir -p /app/.next/standalone/.next
-          cp -r /app/.next/static /app/.next/standalone/.next/static
-          cp -r /app/public /app/.next/standalone/public
-          echo "$$SRC_HASH" > /app/.next/.src_hash
-        fi
-        NODE_ENV=production exec node /app/.next/standalone/server.js
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
@@ -182,8 +150,8 @@ services:
   proxy:
     image: caddy:2-alpine
     restart: unless-stopped
-    mem_limit: 256m
-    cpus: "1.0"
+    mem_limit: 128m
+    cpus: "0.5"
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
     ports:
@@ -207,6 +175,3 @@ volumes:
   media_data:
   caddy_data:
   caddy_config:
-  backend_venv:
-  frontend_node_modules:
-  frontend_next:
