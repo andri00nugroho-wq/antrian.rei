@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Nunito } from "next/font/google";
 import { headers } from "next/headers";
-import "@fortawesome/fontawesome-svg-core/styles.css";
 import "./globals.css";
 
 const nunito = Nunito({
