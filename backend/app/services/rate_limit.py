@@ -17,7 +17,6 @@ end
 return current
 """
 _local_hits: dict[str, deque[float]] = {}
-_local_login_failures: dict[str, list[float]] = {}
 
 
 @dataclass(frozen=True)
@@ -68,7 +67,7 @@ def policy_for(method: str, path: str) -> RatePolicy | None:
         return _POLICIES[1]
     if method == "POST" and path == "/api/tickets/backup":
         return _POLICIES[2]
-    if method == "POST" and path in {"/api/webhooks/apico-id", "/api/webhooks/whatsapp"}:
+    if method == "POST" and path in {"/api/webhooks/apico-id", "/api/webhooks/whatsapp", "/api/webhooks/dial-id"}:
         return _POLICIES[3]
     if method == "POST" and path == "/api/realtime/ticket":
         return _POLICIES[4]
@@ -150,29 +149,3 @@ def request_device_identity(request: Request, category: str) -> str:
             return f"{ip}:{branch}:{device}"
         return f"{ip}:{branch}"
     return ip
-
-
-async def record_failed_login(user_id: str, window_seconds: int = 1800) -> int:
-    key = f"antrian:login_fail:{user_id}"
-    redis_client = hub.redis
-    if redis_client is not None and callable(getattr(redis_client, "eval", None)):
-        try:
-            return int(await redis_client.eval(_RATE_SCRIPT, 1, key, window_seconds))
-        except (RedisError, TypeError, ValueError):
-            pass
-    now = time.monotonic()
-    hits = [t for t in _local_login_failures.get(key, []) if t > now - window_seconds]
-    hits.append(now)
-    _local_login_failures[key] = hits
-    return len(hits)
-
-
-async def clear_failed_login(user_id: str) -> None:
-    key = f"antrian:login_fail:{user_id}"
-    _local_login_failures.pop(key, None)
-    redis_client = hub.redis
-    if redis_client is not None and callable(getattr(redis_client, "delete", None)):
-        try:
-            await redis_client.delete(key)
-        except RedisError:
-            pass

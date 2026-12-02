@@ -406,6 +406,8 @@ export const api = {
   createManagedUser: (body: ManagedUserInput) => post<User>("/api/superadmin/users", body),
   updateManagedUser: (id: Id, body: Partial<ManagedUserInput>) =>
     patch<User>(`/api/superadmin/users/${encodeURIComponent(String(id))}`, body),
+  unblockManagedUserLogin: (id: Id) =>
+    post<User>(`/api/superadmin/users/${encodeURIComponent(String(id))}/unblock-login`),
   superadminBranchServices: (branchId: Id) =>
     request<Service[]>(`/api/superadmin/branches/${encodeURIComponent(String(branchId))}/services`),
   createSuperadminService: (branchId: Id, body: { code: string; name: string; avg_duration_minutes: number; active: boolean; sort_order: number }) =>

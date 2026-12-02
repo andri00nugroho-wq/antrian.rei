@@ -163,6 +163,8 @@ class UserRead(ORMModel):
     counter_id: uuid.UUID | None
     active: bool
     password_change_count: int = 0
+    login_locked_until: datetime | None = None
+    login_blocked: bool = False
     branch: BranchIdentity | None = None
 
 

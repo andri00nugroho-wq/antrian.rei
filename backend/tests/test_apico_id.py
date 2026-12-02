@@ -5,8 +5,11 @@ from types import SimpleNamespace
 
 import pytest
 from pydantic import SecretStr
+from sqlalchemy import select
 
 from app.api.routes.webhooks import collect_events, normalize_inbound
+from app.database import SessionLocal
+from app.models import WebhookEvent
 from app.services.apico_id import ApiCoIdClient, extract_phone, extract_provider_message_id, extract_text
 
 
@@ -142,6 +145,38 @@ async def test_apico_id_webhook_verifies_raw_body_hmac(client) -> None:
     )
     assert accepted.status_code == 200
     assert accepted.json()["accepted"] == 1
+
+
+@pytest.mark.asyncio
+async def test_dial_id_webhook_authenticates_and_stores_json(client, clean_db, monkeypatch) -> None:
+    secret = "test-only-dial-id-webhook-secret-with-32-chars"
+    monkeypatch.setattr(
+        "app.api.routes.webhooks.get_settings",
+        lambda: SimpleNamespace(dial_id_webhook_secret=SecretStr(secret)),
+    )
+    payload = {"event_id": "event-001", "event_type": "customer.updated", "data": {"customer_id": 123}}
+    body = json.dumps(payload, separators=(",", ":")).encode()
+    headers = {"Content-Type": "application/json", "X-Webhook-Secret": secret}
+
+    rejected = await client.post(
+        "/api/webhooks/dial-id",
+        content=body,
+        headers={**headers, "X-Webhook-Secret": "wrong-secret"},
+    )
+    assert rejected.status_code == 403
+
+    accepted = await client.post("/api/webhooks/dial-id", content=body, headers=headers)
+    assert accepted.status_code == 200
+    assert accepted.json() == {"received": True, "accepted": 1}
+
+    duplicate = await client.post("/api/webhooks/dial-id", content=body, headers=headers)
+    assert duplicate.status_code == 200
+    assert duplicate.json() == {"received": True, "accepted": 0}
+
+    async with SessionLocal() as db:
+        event = await db.scalar(select(WebhookEvent).where(WebhookEvent.provider_event_id == "dial-id:customer.updated:event-001"))
+    assert event is not None
+    assert event.payload == payload
 
 
 def test_apico_id_test_and_unknown_events_are_ignored() -> None:

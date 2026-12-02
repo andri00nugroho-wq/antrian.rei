@@ -1,3 +1,6 @@
+import math
+from datetime import timedelta
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,15 +11,16 @@ from ...schemas import ChangePasswordRequest, LoginRequest, TokenResponse, UserR
 from ...security import create_access_token, get_current_user, hash_password, verify_password
 from ...services.activity_service import record_activity
 from ...services.rate_limit import (
-    clear_failed_login,
     client_ip,
     enforce_rate_limit,
-    record_failed_login,
     request_identity,
 )
+from ...state_machine import ensure_aware, utcnow
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
-MAX_LOGIN_FAILURES = 5
+FIRST_LOGIN_COOLDOWN_ATTEMPT = 5
+SECOND_LOGIN_COOLDOWN_ATTEMPT = 8
+PERMANENT_LOGIN_BLOCK_ATTEMPT = 9
 MAX_PASSWORD_CHANGES = 3
 
 
@@ -28,27 +32,73 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
     merged_headers = {**ip_headers, **rl_headers}
     for header_key, header_val in merged_headers.items():
         response.headers[header_key] = header_val
-    result = await db.execute(select(User).where(User.email == email))
+    result = await db.execute(select(User).where(User.email == email).with_for_update())
     user = result.scalar_one_or_none()
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Email atau password salah", headers=merged_headers)
+    if user.login_blocked:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Akun diblokir setelah terlalu banyak percobaan login. Hubungi Super Admin untuk membuka blokir.",
+            headers=merged_headers,
+        )
     if not user.active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Akun Anda tidak aktif atau diblokir. Hubungi Admin IT untuk membuka blokir.",
             headers=merged_headers,
         )
-    if not verify_password(user.password_hash, payload.password):
-        failures = await record_failed_login(str(user.id))
-        if failures > MAX_LOGIN_FAILURES:
+    now = utcnow()
+    if user.login_locked_until:
+        locked_until = ensure_aware(user.login_locked_until)
+        if now < locked_until:
+            retry_after = max(1, math.ceil((locked_until - now).total_seconds()))
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Terlalu banyak percobaan login gagal. Silakan coba lagi nanti.",
-                headers={**merged_headers, "Retry-After": str(merged_headers.get("X-RateLimit-Reset", "300"))},
+                detail="Terlalu banyak percobaan login. Tunggu hingga waktu jeda berakhir.",
+                headers={**merged_headers, "Retry-After": str(retry_after)},
+            )
+        user.login_locked_until = None
+    if not verify_password(user.password_hash, payload.password):
+        user.login_failed_attempts += 1
+        failures = user.login_failed_attempts
+        cooldown = None
+        if failures == FIRST_LOGIN_COOLDOWN_ATTEMPT:
+            cooldown = timedelta(minutes=5)
+        elif failures == SECOND_LOGIN_COOLDOWN_ATTEMPT:
+            cooldown = timedelta(minutes=10)
+        elif failures >= PERMANENT_LOGIN_BLOCK_ATTEMPT:
+            user.login_blocked = True
+            await record_activity(
+                db,
+                actor=None,
+                actor_name="Sistem",
+                branch_id=user.branch_id,
+                action="auth.account_blocked",
+                entity_type="user",
+                entity_id=user.id,
+                summary=f"Akun {user.email} diblokir setelah terlalu banyak percobaan login",
+                metadata={"failed_attempts": failures},
+            )
+        if cooldown:
+            user.login_locked_until = now + cooldown
+        await db.commit()
+        if user.login_blocked:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Akun diblokir setelah terlalu banyak percobaan login. Hubungi Super Admin untuk membuka blokir.",
+                headers=merged_headers,
+            )
+        if cooldown:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Terlalu banyak percobaan login. Tunggu {int(cooldown.total_seconds()) // 60} menit sebelum mencoba lagi.",
+                headers={**merged_headers, "Retry-After": str(int(cooldown.total_seconds()))},
             )
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Email atau password salah", headers=merged_headers)
 
-    await clear_failed_login(str(user.id))
+    user.login_failed_attempts = 0
+    user.login_locked_until = None
     await record_activity(
         db,
         actor=user,

@@ -2,7 +2,7 @@ import asyncio
 import uuid
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, text
@@ -128,12 +128,19 @@ async def request_guards(request: Request, call_next):
     policy = policy_for(request.method, request.url.path)
     rl_headers: dict[str, str] = {}
     if policy:
-        rl_headers = await enforce_rate_limit(
-            policy.category,
-            request_device_identity(request, policy.category),
-            policy.limit,
-            policy.window_seconds,
-        )
+        try:
+            rl_headers = await enforce_rate_limit(
+                policy.category,
+                request_device_identity(request, policy.category),
+                policy.limit,
+                policy.window_seconds,
+            )
+        except HTTPException as exc:
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={"detail": exc.detail},
+                headers=exc.headers,
+            )
     response = await call_next(request)
     for k, v in rl_headers.items():
         response.headers.setdefault(k, v)

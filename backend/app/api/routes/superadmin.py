@@ -869,6 +869,34 @@ async def update_user(
     return user
 
 
+@router.post("/users/{user_id}/unblock-login", response_model=UserRead)
+async def unblock_user_login(
+    user_id: uuid.UUID,
+    current_user: User = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_db),
+):
+    user = await db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pengguna tidak ditemukan")
+    if not user.login_blocked:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Akun tidak sedang diblokir akibat percobaan login")
+    user.login_blocked = False
+    user.login_failed_attempts = 0
+    user.login_locked_until = None
+    await record_activity(
+        db,
+        actor=current_user,
+        branch_id=user.branch_id,
+        action="auth.account_unblocked",
+        entity_type="user",
+        entity_id=user.id,
+        summary=f"Blokir login akun {user.email} dibuka oleh SUPERADMIN",
+    )
+    await db.commit()
+    await db.refresh(user, ["branch"])
+    return user
+
+
 @router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_user(
     user_id: uuid.UUID,

@@ -310,6 +310,8 @@ export interface User {
   counter_id: Id | null;
   active: boolean;
   password_change_count?: number;
+  login_locked_until: string | null;
+  login_blocked: boolean;
 }
 
 export interface AdminStaff extends User {

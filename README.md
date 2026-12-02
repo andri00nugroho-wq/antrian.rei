@@ -49,9 +49,10 @@ Aplikasi sistem antrian multi-cabang untuk **Raja Emas Indonesia (REI)** dengan 
    - Isolasi data per cabang + sinkronisasi data cabang & staf.
    - Pemantauan status koneksi WhatsApp (`apico.id`), statistik penggunaan WhatsApp per cabang, dan pengaturan template pesan WhatsApp (global maupun per cabang).
    - Audit trail / log aktivitas seluruh aksi penting.
+   - Webhook Dial ID menerima dan mencatat JSON ke `POST /api/webhooks/dial-id`, diamankan dengan `DIAL_ID_WEBHOOK_SECRET` melalui header `X-Webhook-Secret`.
 
 5. **Keamanan & Proteksi Brute-Force**
-   - **Blokir akun otomatis**: jika akun yang terdaftar di database gagal login sebanyak **10 kali**, akun otomatis dinonaktifkan (`active = false`), dicatat ke log aktivitas (`auth.login_blocked`), dan mengembalikan HTTP `403`. Admin/Superadmin dapat mengaktifkan kembali akun tersebut.
+   - **Proteksi percobaan login**: setelah 5 kegagalan, login ditahan 5 menit; setelah 3 kegagalan tambahan, ditahan 10 menit; kegagalan berikutnya memblokir login akun sampai Super Admin membuka blokir. Perubahan dicatat ke log aktivitas.
    - **Rate limiting IP & Email**: percobaan login berulang atau email tidak terdaftar dibatasi oleh Redis rate limiter dan mengembalikan HTTP `429` (`"Terlalu banyak permintaan. Silakan coba lagi nanti."`).
    - Session cookie `HttpOnly`, validasi webhook signature/secret, dan enkripsi secret konfigurasi.
 

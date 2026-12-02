@@ -49,7 +49,7 @@ async def counter_user_for_channel(channel: str, token: str | None) -> User | No
         return None
     async with SessionLocal() as db:
         user = await db.get(User, user_id)
-        if not user or not user.active:
+        if not user or not user.active or user.login_blocked:
             return None
         if can_access_counter(user, channel) and await counter_belongs_to_user(db, user, channel):
             return user
@@ -62,6 +62,7 @@ async def counter_user_is_authorized(user_id: uuid.UUID, channel: str) -> bool:
         return bool(
             user
             and user.active
+            and not user.login_blocked
             and can_access_counter(user, channel)
             and await counter_belongs_to_user(db, user, channel)
         )

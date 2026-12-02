@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     apico_id_wa_number: str = ""
     apico_id_phone_number_id: str = ""
     apico_id_webhook_secret: SecretStr = SecretStr("")
+    dial_id_webhook_secret: SecretStr = SecretStr("")
     rei_branch_api_url: str = "https://rei-api.rajaemas.dev/api/branches.php"
     rei_branch_api_key: SecretStr = SecretStr("")
     public_base_url: str = "http://localhost:3000"
@@ -82,6 +83,9 @@ class Settings(BaseSettings):
             TypeAdapter(EmailStr).validate_python(self.admin_email)
         if self.admin_password and len(self.admin_password.get_secret_value()) < 10:
             raise ValueError("ADMIN_PASSWORD minimal 10 karakter")
+        dial_id_secret = self.dial_id_webhook_secret.get_secret_value()
+        if dial_id_secret and len(dial_id_secret) < 32:
+            raise ValueError("DIAL_ID_WEBHOOK_SECRET minimal 32 karakter")
         if self.apico_id_enabled:
             missing = [
                 name

@@ -86,6 +86,20 @@ export function formatBranchDisplayName(name?: string | null): string {
   return `Raja Emas Indonesia - ${clean}`;
 }
 
+const GOLD_PRODUCT_NAME_OVERRIDES: Record<string, string> = {
+  "LM ANTAM BARU": "LM Antam Baru",
+  "LM ANTAM LAMA": "LM Antam Lama",
+  "LM NON SERTIF": "LM Non Sertif",
+  PALADIUM: "Paladium",
+  PLATINUM: "Platinum",
+  PERAK: "Perak",
+};
+
+export function formatGoldProductName(value: string): string {
+  const clean = value.replace(/\s*\([^)]*\)/g, "").trim();
+  return GOLD_PRODUCT_NAME_OVERRIDES[clean.toUpperCase()] ?? clean;
+}
+
 export function elapsedMinutes(value?: string | null): number {
   if (!value) return 0;
   const difference = Date.now() - new Date(value).getTime();

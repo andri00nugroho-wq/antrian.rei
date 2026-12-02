@@ -26,6 +26,22 @@ export function BrandLogo({ className }: { className?: string }) {
   return <Image src="/logo-rei.png" alt="Raja Emas Indonesia" width={240} height={51} sizes="240px" className={cx("h-auto w-full max-w-60", className)} />;
 }
 
+export function DisplayBrand() {
+  return (
+    <div className="inline-flex min-w-0 items-center gap-2.5">
+      <Image
+        src="/logo-rei-2.png"
+        alt=""
+        width={48}
+        height={48}
+        sizes="48px"
+        className="h-10 w-10 shrink-0 object-contain sm:h-11 sm:w-11"
+      />
+      <span className="gold-text whitespace-nowrap text-sm font-extrabold normal-case sm:text-base">Raja Emas Indonesia</span>
+    </div>
+  );
+}
+
 export function Brand({ inverse = false, linked = true }: { inverse?: boolean; linked?: boolean }) {
   const content = (
     <>

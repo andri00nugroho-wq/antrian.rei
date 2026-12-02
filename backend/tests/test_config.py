@@ -14,6 +14,7 @@ def settings_with(**overrides):
         "apico_id_auth_token": "",
         "apico_id_wa_number": "",
         "apico_id_webhook_secret": "",
+        "dial_id_webhook_secret": "",
         "_env_file": None,
     }
     values.update(overrides)
@@ -42,3 +43,8 @@ def test_production_public_url_requires_https() -> None:
 def test_production_requires_webhook_secret() -> None:
     with pytest.raises(ValidationError, match="APICO_ID_WEBHOOK_SECRET"):
         settings_with(environment="production", public_base_url="https://queue.example.test")
+
+
+def test_dial_id_webhook_secret_requires_at_least_32_characters() -> None:
+    with pytest.raises(ValidationError, match="DIAL_ID_WEBHOOK_SECRET"):
+        settings_with(dial_id_webhook_secret="too-short")

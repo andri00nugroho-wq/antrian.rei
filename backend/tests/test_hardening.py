@@ -3,7 +3,7 @@ import hashlib
 import hmac
 import json
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import httpx
@@ -14,7 +14,7 @@ from pydantic import SecretStr
 from sqlalchemy import func, select
 
 from app.api.routes.counters import load_ticket
-from app.api.routes.realtime import authorize_channel
+from app.api.routes.realtime import authorize_channel, counter_user_is_authorized
 from app.config import get_settings
 from app.database import SessionLocal
 from app.main import app as fastapi_app
@@ -26,10 +26,12 @@ from app.models import (
     MessageDirection,
     Ticket,
     TicketStatus,
+    User,
+    UserRole,
     WaMessage,
     WebhookEvent,
 )
-from app.security import create_access_token
+from app.security import create_access_token, hash_password
 from app.services.apico_id import ApiCoIdClient, ApiCoIdError
 from app.services.jobs import claim_next_job, complete_job, enqueue_realtime_event
 from app.services.queue_service import business_today, create_ticket, enqueue_message
@@ -443,19 +445,104 @@ async def test_websocket_ticket_is_short_lived_and_channel_bound(client, clean_d
 
 
 @pytest.mark.asyncio
-async def test_login_rate_limit_returns_429(client, clean_db) -> None:
-    for _ in range(5):
+async def test_login_lockout_requires_superadmin_unblock(client, clean_db, monkeypatch) -> None:
+    now = [datetime(2026, 12, 2, tzinfo=UTC)]
+
+    async def allow_login_attempts(*_args, **_kwargs):
+        return {}
+
+    monkeypatch.setattr("app.api.routes.auth.utcnow", lambda: now[0])
+    monkeypatch.setattr("app.api.routes.auth.enforce_rate_limit", allow_login_attempts)
+    async with SessionLocal() as db:
+        user = await db.get(User, clean_db.admin.id)
+        assert user is not None
+        user.password_hash = hash_password("correct-password")
+        await db.commit()
+
+    for _ in range(4):
         response = await client.post(
             "/api/auth/login",
             json={"email": "admin@example.com", "password": "wrong-password"},
         )
         assert response.status_code == 401, response.text
-    limited = await client.post(
+    first_cooldown = await client.post(
         "/api/auth/login",
         json={"email": "admin@example.com", "password": "wrong-password"},
     )
-    assert limited.status_code == 429
-    assert limited.headers["retry-after"]
+    assert first_cooldown.status_code == 429
+    assert first_cooldown.headers["retry-after"] == "300"
+
+    still_waiting = await client.post(
+        "/api/auth/login",
+        json={"email": "admin@example.com", "password": "correct-password"},
+    )
+    assert still_waiting.status_code == 429
+    assert still_waiting.headers["retry-after"] == "300"
+
+    now[0] += timedelta(minutes=5)
+    for _ in range(2):
+        response = await client.post(
+            "/api/auth/login",
+            json={"email": "admin@example.com", "password": "wrong-password"},
+        )
+        assert response.status_code == 401, response.text
+    second_cooldown = await client.post(
+        "/api/auth/login",
+        json={"email": "admin@example.com", "password": "wrong-password"},
+    )
+    assert second_cooldown.status_code == 429
+    assert second_cooldown.headers["retry-after"] == "600"
+
+    now[0] += timedelta(minutes=10)
+    permanently_blocked = await client.post(
+        "/api/auth/login",
+        json={"email": "admin@example.com", "password": "wrong-password"},
+    )
+    assert permanently_blocked.status_code == 403
+    assert "Super Admin" in permanently_blocked.json()["detail"]
+
+    locked_login = await client.post(
+        "/api/auth/login",
+        json={"email": "admin@example.com", "password": "correct-password"},
+    )
+    assert locked_login.status_code == 403
+    existing_session = await client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {create_access_token(clean_db.admin)}"},
+    )
+    assert existing_session.status_code == 401
+    assert not await counter_user_is_authorized(clean_db.admin.id, f"counter.{clean_db.counters['A'].id}")
+
+    use_user(clean_db.admin)
+    denied_unblock = await client.post(f"/api/superadmin/users/{clean_db.admin.id}/unblock-login")
+    assert denied_unblock.status_code == 403
+
+    async with SessionLocal() as db:
+        superadmin = User(
+            name="Super Admin",
+            email="superadmin@example.com",
+            password_hash=hash_password("superadmin-password"),
+            role=UserRole.SUPERADMIN,
+            active=True,
+        )
+        db.add(superadmin)
+        await db.commit()
+        await db.refresh(superadmin)
+
+    use_user(superadmin)
+    unblocked = await client.post(f"/api/superadmin/users/{clean_db.admin.id}/unblock-login")
+    assert unblocked.status_code == 200
+    assert unblocked.json()["login_blocked"] is False
+    async with SessionLocal() as db:
+        unlocked_user = await db.get(User, clean_db.admin.id)
+        assert unlocked_user is not None
+        assert unlocked_user.login_failed_attempts == 0
+
+    successful_login = await client.post(
+        "/api/auth/login",
+        json={"email": "admin@example.com", "password": "correct-password"},
+    )
+    assert successful_login.status_code == 200
 
 
 def test_apico_id_uses_bearer_auth_and_selected_phone_number() -> None:

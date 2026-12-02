@@ -1,5 +1,5 @@
 import { cx } from "@/components/ui";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatGoldProductName } from "@/lib/format";
 import type { GoldPriceData } from "@/lib/types";
 
 export function GoldPrices({ data, inverse = false, compact = false, showUpdated = true }: { data: GoldPriceData; inverse?: boolean; compact?: boolean; showUpdated?: boolean }) {
@@ -57,8 +57,8 @@ export function GoldPrices({ data, inverse = false, compact = false, showUpdated
                             : "border-white/12 bg-gradient-to-b from-white/[0.08] to-white/[0.03] shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]",
                         )}
                       >
-                        <p className={cx("truncate text-[10px] font-extrabold leading-tight sm:text-[11px]", idx === 0 ? "text-[#F3CA62]" : "text-slate-300")} title={row.produk}>
-                          {row.produk.replace(/\s*\([^)]*\)/g, "")}
+                        <p className={cx("truncate text-[10px] font-extrabold leading-tight sm:text-[11px]", idx === 0 ? "text-[#F3CA62]" : "text-slate-300")} title={formatGoldProductName(row.produk)}>
+                          {formatGoldProductName(row.produk)}
                         </p>
                         <p className={cx("mt-0.5 font-mono text-xs font-black tabular-nums leading-tight sm:text-[15px]", idx === 0 ? "text-[#FFF6D6]" : "text-white")}>
                           {compactPrice(row.harga_format || currency.format(row.harga))}
@@ -105,8 +105,8 @@ export function GoldPrices({ data, inverse = false, compact = false, showUpdated
                           )}
                         >
                           <div className="min-w-0">
-                            <p className="truncate text-[11px] font-black leading-tight text-white sm:text-xs" title={row.produk}>
-                              {row.produk.replace(/\s*\([^)]*\)/g, "")}
+                            <p className="truncate text-[11px] font-black leading-tight text-white sm:text-xs" title={formatGoldProductName(row.produk)}>
+                              {formatGoldProductName(row.produk)}
                             </p>
                             <p className="mt-0.5 truncate text-[10px] font-bold text-slate-400">
                               {[row.kadar, row.karat].filter(Boolean).join(" · ") || "-"}
@@ -125,8 +125,8 @@ export function GoldPrices({ data, inverse = false, compact = false, showUpdated
                       <div className="grid grid-cols-3 gap-1.5">
                         {extras.map((row, idx) => (
                           <div key={`${row.produk}-extra-${idx}`} className="rounded-xl border border-white/12 bg-gradient-to-b from-white/[0.08] to-white/[0.03] px-2 py-1.5 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
-                            <p className="truncate text-[9px] font-extrabold uppercase text-slate-400" title={row.produk}>
-                              {row.produk.replace(/\s*\([^)]*\)/g, "")}
+                            <p className="truncate text-[9px] font-extrabold text-slate-400" title={formatGoldProductName(row.produk)}>
+                              {formatGoldProductName(row.produk)}
                             </p>
                             <p className="mt-0.5 font-mono text-xs font-black tabular-nums text-white sm:text-sm">
                               {compactPrice(row.harga_format || currency.format(row.harga))}
@@ -177,7 +177,7 @@ export function GoldPrices({ data, inverse = false, compact = false, showUpdated
                       <tbody className={cx("divide-y", inverse ? "divide-white/5" : "divide-[#ECEDF0]")}>
                         {region.harga.map((row, index) => (
                           <tr key={`${row.produk}-${index}`} className={!inverse && index === 0 ? "bg-[#FEFCE8]/70" : undefined}>
-                            <td className={cx("px-3 py-2.5 text-xs font-extrabold", inverse ? "text-white" : "text-[#272A30]")}>{row.produk}</td>
+                            <td className={cx("px-3 py-2.5 text-xs font-extrabold", inverse ? "text-white" : "text-[#272A30]")}>{formatGoldProductName(row.produk)}</td>
                             {showKadar ? <td className={cx("whitespace-nowrap px-3 py-2.5 text-[11px]", inverse ? "text-slate-400" : "text-slate-500")}>{row.kadar || "-"}</td> : null}
                             {showKarat ? <td className={cx("whitespace-nowrap px-3 py-2.5 text-[11px]", inverse ? "text-slate-400" : "text-slate-500")}>{row.karat || "-"}</td> : null}
                             <td className={cx("whitespace-nowrap px-3 py-2.5 text-right text-xs font-black", inverse ? "text-gold" : "text-[#B48212]")}>{row.harga_format || currency.format(row.harga)}</td>

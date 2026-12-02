@@ -11,12 +11,14 @@ x-backend-environment: &backend-environment
   ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
   BUSINESS_TIMEZONE: ${BUSINESS_TIMEZONE:-Asia/Jakarta}
   PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost}
+  TRACKING_BASE_URL: ${TRACKING_BASE_URL:-}
   APICO_ID_ENABLED: ${APICO_ID_ENABLED:-false}
   APICO_ID_API_BASE_URL: ${APICO_ID_API_BASE_URL:-https://chat.api.co.id/api/v1/public}
   APICO_ID_AUTH_TOKEN: ${APICO_ID_AUTH_TOKEN:-}
   APICO_ID_WA_NUMBER: ${APICO_ID_WA_NUMBER:-}
   APICO_ID_PHONE_NUMBER_ID: ${APICO_ID_PHONE_NUMBER_ID:-}
   APICO_ID_WEBHOOK_SECRET: ${APICO_ID_WEBHOOK_SECRET:-}
+  DIAL_ID_WEBHOOK_SECRET: ${DIAL_ID_WEBHOOK_SECRET:-}
   REI_BRANCH_API_URL: ${REI_BRANCH_API_URL:-https://rei-api.rajaemas.dev/api/branches.php}
   REI_BRANCH_API_KEY: ${REI_BRANCH_API_KEY:-}
   MEDIA_DIR: ${MEDIA_DIR:-/data/media}
@@ -126,12 +128,14 @@ services:
       dockerfile: Dockerfile
       args:
         BACKEND_API_URL: http://backend:8000
+        NEXT_PUBLIC_TRACKING_BASE_URL: ${NEXT_PUBLIC_TRACKING_BASE_URL:-}
     mem_limit: 384m
     cpus: "0.75"
     environment:
       BACKEND_API_URL: http://backend:8000
       NEXT_PUBLIC_API_URL: ""
       NEXT_PUBLIC_WS_URL: ""
+      TRACKING_HOSTS: ${TRACKING_HOSTS:-}
       NEXT_TELEMETRY_DISABLED: "1"
       PORT: "3000"
       HOSTNAME: "0.0.0.0"

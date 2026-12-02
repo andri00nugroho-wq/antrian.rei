@@ -1,12 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Brand, BrandLogo } from "@/components/public-shell";
-import { GoldPrices } from "@/components/gold-prices";
+import { DisplayBrand } from "@/components/public-shell";
 import { Icon } from "@/components/icon";
 import { ErrorState, LoadingState, cx } from "@/components/ui";
 import { api, mediaUrl } from "@/lib/api";
-import { errorMessage, formatClock, formatDate, formatTime } from "@/lib/format";
+import { errorMessage, formatClock, formatDate, formatGoldProductName, formatTime } from "@/lib/format";
 import type { CalledTicket, DisplayData } from "@/lib/types";
 import { useQueueSocket } from "@/lib/ws";
 
@@ -422,9 +421,7 @@ export default function TvPage() {
 
       <div id="tv-content" className="relative z-10 mx-auto flex w-full max-w-[1920px] flex-1 flex-col gap-2.5 px-4 py-2.5 sm:px-6 lg:min-h-0 lg:px-10 lg:py-3.5">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex items-center rounded-xl bg-[#0f052c]/65 px-3 py-1.5 backdrop-blur-sm">
-            <BrandLogo className="h-8 w-auto max-w-[200px] sm:h-9 sm:max-w-[230px]" />
-          </div>
+          <DisplayBrand />
 
           <div className="flex flex-wrap items-center justify-end gap-2.5 sm:gap-3.5">
             {audioBlocked ? (
@@ -566,7 +563,7 @@ export default function TvPage() {
                       {buybackItems.map((row, idx) => (
                         <li key={`${row.produk}-${idx}`} className="flex items-baseline justify-between gap-3 py-1">
                           <span className="truncate text-sm font-medium text-[#525252] sm:text-[0.9375rem]" title={row.produk}>
-                            {row.produk.replace(/\s*\([^)]*\)/g, "")}
+                            {formatGoldProductName(row.produk)}
                           </span>
                           <span className="shrink-0 font-mono text-sm font-bold text-[#0f052c] sm:text-base">
                             {formatRpPrice(row.harga_format, row.harga)}
@@ -675,9 +672,9 @@ export default function TvPage() {
                                       "truncate text-xs sm:text-[0.8125rem]",
                                       isFirst ? "font-bold text-[#966E0E]" : "font-medium text-[#525252]"
                                     )}
-                                    title={row.produk}
+                                    title={formatGoldProductName(row.produk)}
                                   >
-                                    {row.produk.replace(/\s*\([^)]*\)/g, "")}
+                                    {formatGoldProductName(row.produk)}
                                   </span>
                                   <span className="whitespace-nowrap font-mono text-sm font-bold text-[#0f052c] sm:text-[0.9375rem]">
                                     {formatKaratPrice(row.harga_format || goldCurrency.format(row.harga))}

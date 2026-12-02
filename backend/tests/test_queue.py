@@ -266,6 +266,24 @@ async def test_display_serving_video_and_prices(client, clean_db, monkeypatch):
     prices = await client.get("/api/prices")
     assert prices.status_code == 200
     assert prices.json()["mata_uang"] == "IDR"
+    assert "max-age=30" in prices.headers["Cache-Control"]
+    assert "s-maxage=300" in prices.headers["Cache-Control"]
+
+
+@pytest.mark.asyncio
+async def test_prices_rate_limit_returns_429_not_500(client, monkeypatch):
+    monkeypatch.setattr("app.api.routes.prices.get_gold_prices", sample_gold_prices)
+    headers = {"X-Forwarded-For": "198.51.100.27"}
+
+    for _ in range(120):
+        response = await client.get("/api/prices?all_regions=true", headers=headers)
+        assert response.status_code == 200
+
+    limited = await client.get("/api/prices?all_regions=true", headers=headers)
+    assert limited.status_code == 429
+    assert limited.json()["detail"] == "Terlalu banyak permintaan. Silakan coba lagi nanti."
+    assert limited.headers["Retry-After"]
+    assert limited.headers["X-RateLimit-Limit"] == "120"
 
 
 @pytest.mark.asyncio

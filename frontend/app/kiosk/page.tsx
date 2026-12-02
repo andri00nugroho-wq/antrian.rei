@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BrandLogo } from "@/components/public-shell";
+import { DisplayBrand } from "@/components/public-shell";
 import { Icon } from "@/components/icon";
 import { Alert, ErrorState, LoadingState, cx } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -24,6 +24,14 @@ function getServiceIconPath(service: Service): string {
     return "M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M21 21l-6 -6 M7 10l2 2l4 -4";
   }
   return "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M12 16v.01 M12 13a2 2 0 0 0 .914 -3.782a1.98 1.98 0 0 0 -2.414 .483";
+}
+
+function formatKioskServiceName(name: string): string {
+  const trimmed = name.trim();
+  if (trimmed !== trimmed.toLocaleUpperCase("id-ID")) return trimmed;
+  return trimmed
+    .toLocaleLowerCase("id-ID")
+    .replace(/(^|\s)\S/g, (letter) => letter.toLocaleUpperCase("id-ID"));
 }
 
 function formatWaDisplay(phone: string): string {
@@ -281,9 +289,7 @@ export default function KioskPage() {
       {/* Glass Navbar */}
       <header className="sticky top-0 z-20 h-16 shrink-0 border-b border-white/60 bg-white/30 backdrop-blur-xl sm:h-20">
         <div className="mx-auto flex h-full w-full max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-8 lg:px-12">
-          <div className="inline-flex items-center rounded-xl bg-[#0f052c]/65 px-3 py-1.5 backdrop-blur-sm">
-            <BrandLogo className="h-7 w-auto max-w-[180px] sm:h-8 sm:max-w-[215px]" />
-          </div>
+          <DisplayBrand />
 
           <div className="flex items-center gap-2.5">
             {online ? (
@@ -501,7 +507,7 @@ export default function KioskPage() {
 
                 {/* Step 2: Pilih layanan */}
                 <div className="flex flex-col gap-3">
-                  <h2 className="flex items-center gap-2.5 text-base font-medium text-[#0f052c]">
+                  <h2 className="flex items-center gap-2.5 text-base font-bold text-[#0f052c]">
                     <span
                       aria-hidden="true"
                       className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#eceafe] text-[13px] font-semibold text-[#371f76]"
@@ -553,8 +559,8 @@ export default function KioskPage() {
                               </svg>
                             </span>
                             <span className="flex min-w-0 flex-1 flex-col">
-                              <span className="truncate text-[17px] font-medium leading-tight text-[#0f052c]">
-                                {service.name}
+                              <span className="truncate text-[17px] font-bold leading-tight text-[#0f052c]">
+                                {formatKioskServiceName(service.name)}
                               </span>
                               <span className="text-sm text-[#525252]">
                                 Estimasi waktu ± {service.avg_duration_minutes} menit

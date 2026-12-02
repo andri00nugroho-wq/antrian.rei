@@ -63,7 +63,7 @@ async def get_current_user(
         raise unauthorized from None
     result = await db.execute(select(User).options(selectinload(User.branch)).where(User.id == user_id))
     user = result.scalar_one_or_none()
-    if not user or not user.active:
+    if not user or not user.active or user.login_blocked:
         raise unauthorized
     return user
 

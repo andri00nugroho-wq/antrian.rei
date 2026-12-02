@@ -16,7 +16,7 @@ async def gold_prices(
     all_regions: bool = Query(default=False),
     db: AsyncSession = Depends(get_db),
 ):
-    response.headers["Cache-Control"] = "public, max-age=30, stale-while-revalidate=60"
+    response.headers["Cache-Control"] = "public, max-age=30, s-maxage=300, stale-while-revalidate=60"
     if all_regions and not branch:
         data = await get_gold_prices()
     else:

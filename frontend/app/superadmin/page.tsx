@@ -1116,6 +1116,7 @@ function UsersSection({ currentUserId }: { currentUserId: Id | null }) {
   const [editing, setEditing] = useState<User | null>(null);
   const [deleting, setDeleting] = useState<User | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [unblockingId, setUnblockingId] = useState<Id | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const openCreate = () => {
@@ -1140,6 +1141,18 @@ function UsersSection({ currentUserId }: { currentUserId: Id | null }) {
       setDeleteLoading(false);
     }
   };
+  const unblockLogin = async (user: User) => {
+    setUnblockingId(user.id);
+    try {
+      await api.unblockManagedUserLogin(user.id);
+      setNotice({ tone: "success", message: `Blokir login ${user.name} berhasil dibuka.` });
+      await users.reload(true);
+    } catch (unblockError) {
+      setNotice({ tone: "danger", message: errorMessage(unblockError) });
+    } finally {
+      setUnblockingId(null);
+    }
+  };
 
   return (
     <div>
@@ -1153,7 +1166,7 @@ function UsersSection({ currentUserId }: { currentUserId: Id | null }) {
         </div>
         {users.loading ? <LoadingState label="Memuat pengguna..." /> : users.data?.length ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[840px]">
+            <table className="w-full min-w-[920px]">
               <thead className="bg-slate-50"><tr><th className={TABLE_HEAD}>Pengguna</th><th className={TABLE_HEAD}>Peran</th><th className={TABLE_HEAD}>Cabang</th><th className={TABLE_HEAD}>Status</th><th className={TABLE_HEAD}>Aksi</th></tr></thead>
               <tbody className="divide-y divide-line">
                 {users.data.map((user) => (
@@ -1161,8 +1174,8 @@ function UsersSection({ currentUserId }: { currentUserId: Id | null }) {
                     <td className={TABLE_CELL}><div className="flex items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-navy"><Icon name={user.role === "superadmin" ? "userShield" : "user"} size="lg" /></span><div><p className="font-extrabold">{user.name}</p><p className="mt-0.5 text-[11px] text-muted">{user.email}</p></div></div></td>
                     <td className={TABLE_CELL}><RoleBadge role={user.role} /></td>
                     <td className={TABLE_CELL}>{user.branch ? <><p className="text-xs font-bold">{formatBranchDisplayName(user.branch.name)}</p><p className="mt-0.5 text-[11px] text-muted">{user.branch.code}</p></> : <span className="text-xs font-semibold text-muted">Akses seluruh cabang</span>}</td>
-                    <td className={TABLE_CELL}><ActiveBadge active={user.active} /></td>
-                    <td className={TABLE_CELL}><div className="flex gap-2"><Button variant="outline" size="sm" icon="edit" onClick={() => openEdit(user)}>Ubah</Button><Button variant="ghost" size="sm" icon="trash" onClick={() => setDeleting(user)} className="text-red-600 hover:bg-red-50">Hapus</Button></div></td>
+                    <td className={TABLE_CELL}><div className="flex flex-col items-start gap-1"><ActiveBadge active={user.active} />{user.login_blocked ? <Badge tone="danger">Login diblokir</Badge> : null}{user.login_locked_until && Date.parse(user.login_locked_until) > Date.now() ? <Badge tone="warning">Jeda hingga {formatDateTime(user.login_locked_until)}</Badge> : null}</div></td>
+                    <td className={TABLE_CELL}><div className="flex flex-wrap gap-2">{user.login_blocked ? <Button variant="secondary" size="sm" loading={unblockingId === user.id} onClick={() => void unblockLogin(user)}>Buka blokir</Button> : null}<Button variant="outline" size="sm" icon="edit" onClick={() => openEdit(user)}>Ubah</Button><Button variant="ghost" size="sm" icon="trash" onClick={() => setDeleting(user)} className="text-red-600 hover:bg-red-50">Hapus</Button></div></td>
                   </tr>
                 ))}
               </tbody>

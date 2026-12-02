@@ -14,7 +14,7 @@ from ...config import get_settings
 from ...database import get_db
 from ...models import Branch, QrToken, SessionStatus, Ticket, TicketStatus, WaMessage, WaSession, WebhookEvent
 from ...services.apico_id import extract_phone, extract_provider_message_id, extract_text
-from ...services.branch_service import get_branch
+from ...services.branch_service import DEFAULT_BRANCH_CODE, get_branch
 from ...services.jobs import enqueue_job
 from ...services.secrets import decrypt_secret
 
@@ -217,3 +217,58 @@ async def apico_id_webhook(branch_code: str, request: Request, db: AsyncSession 
 @router.post("/whatsapp")
 async def apico_id_webhook_default(request: Request, db: AsyncSession = Depends(get_db)):
     return await process_apico_id_webhook(request, db, "PUSAT", central_router=True)
+
+
+@router.post("/dial-id")
+async def dial_id_webhook(request: Request, db: AsyncSession = Depends(get_db)) -> dict[str, bool | int]:
+    secret = get_settings().dial_id_webhook_secret.get_secret_value()
+    if not secret:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Webhook Dial ID belum dikonfigurasi")
+    supplied = request.headers.get("X-Webhook-Secret", "")
+    if not hmac.compare_digest(supplied.encode(), secret.encode()):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Webhook secret tidak valid")
+
+    content_type = request.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+    if content_type != "application/json":
+        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Content-Type harus application/json")
+
+    raw_body = await request.body()
+    if len(raw_body) > 1_048_576:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Payload webhook terlalu besar")
+    try:
+        payload = json.loads(raw_body)
+    except (ValueError, UnicodeDecodeError):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="JSON tidak valid") from None
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Payload harus berupa objek JSON")
+
+    event_type = payload.get("event_type") or payload.get("type") or "event"
+    if not isinstance(event_type, str) or not event_type.strip() or len(event_type.strip()) > 52:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Jenis event tidak valid")
+    event_type = event_type.strip()
+
+    provider_id = payload.get("event_id") or payload.get("id")
+    if provider_id is not None and not isinstance(provider_id, (str, int)):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="ID event tidak valid")
+    event_id = str(provider_id).strip() if provider_id is not None else hashlib.sha256(raw_body).hexdigest()
+    if not event_id:
+        event_id = hashlib.sha256(raw_body).hexdigest()
+    provider_event_id = f"dial-id:{event_type}:{event_id}"
+    if len(provider_event_id) > 180:
+        provider_event_id = f"dial-id:{event_type}:{hashlib.sha256(event_id.encode()).hexdigest()}"
+
+    branch = await get_branch(db, DEFAULT_BRANCH_CODE, active_only=True)
+    try:
+        db.add(
+            WebhookEvent(
+                branch_id=branch.id,
+                provider_event_id=provider_event_id,
+                event_type=f"dial-id.{event_type}",
+                payload=payload,
+            )
+        )
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        return {"received": True, "accepted": 0}
+    return {"received": True, "accepted": 1}

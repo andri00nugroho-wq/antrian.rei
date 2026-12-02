@@ -17,7 +17,7 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: "/:asset(logo-rei\\.png|logo-rei-2\\.png|emas-rei\\.jpg|kiosk-emas\\.png|favicon\\.ico)",
+        source: "/:asset(login-background-685055ff3366\\.webp|logo-rei\\.png|logo-rei-2\\.png|emas-rei\\.jpg|kiosk-emas\\.png|favicon\\.ico)",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
     ];

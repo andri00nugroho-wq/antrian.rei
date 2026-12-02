@@ -93,6 +93,7 @@ export default function proxy(request: NextRequest) {
     pathname === "/robots.txt" ||
     pathname === "/manifest.webmanifest" ||
     pathname.startsWith("/logo-rei") ||
+    pathname === "/login-background-685055ff3366.webp" ||
     pathname === "/kiosk-emas.png" ||
     pathname === "/emas-rei.jpg"
   ) {

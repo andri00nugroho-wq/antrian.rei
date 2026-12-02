@@ -49,7 +49,7 @@ export function LoginScreen({
         className="relative hidden min-h-dvh flex-col justify-between overflow-hidden bg-[#160c3d] p-8 text-white md:flex lg:p-12 xl:p-16"
         style={{
           backgroundImage:
-            "linear-gradient(180deg, rgba(21,12,61,0.45) 0%, rgba(18,7,49,0.48) 45%, rgba(13,4,38,0.9) 100%), url('/login-background.png')",
+            "linear-gradient(180deg, rgba(21,12,61,0.45) 0%, rgba(18,7,49,0.48) 45%, rgba(13,4,38,0.9) 100%), url('/login-background-685055ff3366.webp')",
           backgroundSize: "cover",
           backgroundPosition: "center",
         }}
