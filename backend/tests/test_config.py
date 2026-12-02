@@ -40,9 +40,10 @@ def test_production_public_url_requires_https() -> None:
         )
 
 
-def test_production_requires_webhook_secret() -> None:
-    with pytest.raises(ValidationError, match="APICO_ID_WEBHOOK_SECRET"):
-        settings_with(environment="production", public_base_url="https://queue.example.test")
+def test_production_does_not_require_apico_secret_when_integration_is_disabled() -> None:
+    settings = settings_with(environment="production", public_base_url="https://queue.example.test")
+
+    assert not settings.apico_id_enabled
 
 
 def test_dial_id_webhook_secret_requires_at_least_32_characters() -> None:

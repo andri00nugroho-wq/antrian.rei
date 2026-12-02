@@ -110,8 +110,6 @@ class Settings(BaseSettings):
                 raise ValueError("APICO_ID_WEBHOOK_SECRET minimal 16 karakter")
             if self.environment == "production" and not self.apico_id_api_base_url.startswith("https://"):
                 raise ValueError("APICO_ID_API_BASE_URL production harus menggunakan HTTPS")
-        if self.environment == "production" and len(self.apico_id_webhook_secret.get_secret_value()) < 16:
-            raise ValueError("APICO_ID_WEBHOOK_SECRET minimal 16 karakter untuk production")
         if self.environment == "production" and not self.public_base_url.startswith("https://"):
             if not self.public_base_url.startswith(("http://localhost", "http://127.0.0.1")):
                 raise ValueError("PUBLIC_BASE_URL production harus menggunakan HTTPS")

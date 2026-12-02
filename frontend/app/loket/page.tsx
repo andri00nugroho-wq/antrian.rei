@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Brand, BrandMark } from "@/components/public-shell";
+import { KioskBackground } from "@/components/kiosk-background";
+import { BrandMark } from "@/components/public-shell";
 import { Icon } from "@/components/icon";
 import { LoginScreen } from "@/components/login-screen";
-import { Alert, Badge, Button, ButtonLink, Card, ConnectionBadge, EmptyState, ErrorState, Field, Input, LoadingState, Modal, Select, Textarea, TicketBadge } from "@/components/ui";
+import { Alert, Badge, Button, Card, ConnectionBadge, EmptyState, ErrorState, Field, LoadingState, Modal, Select, Textarea, TicketBadge } from "@/components/ui";
 import { api, clearAccessToken, getAccessToken, setAccessToken, setStoredUser } from "@/lib/api";
-import { elapsedMinutes, errorMessage, formatDate, formatTime, toDateInputValue } from "@/lib/format";
+import { elapsedMinutes, errorMessage, formatTime } from "@/lib/format";
 import type { Counter, CounterDashboard, Service, Ticket, TicketActionResult, User } from "@/lib/types";
 import { useQueueSocket } from "@/lib/ws";
 
@@ -102,14 +103,7 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
   const [skipReason, setSkipReason] = useState("");
   const [skipReasonError, setSkipReasonError] = useState<string | null>(null);
   const [finishOpen, setFinishOpen] = useState(false);
-  const [backupOpen, setBackupOpen] = useState(false);
   const [services, setServices] = useState<Service[]>([]);
-  const [backupServiceId, setBackupServiceId] = useState("");
-  const [backupName, setBackupName] = useState("");
-  const [backupPhone, setBackupPhone] = useState("");
-  const [backupTicket, setBackupTicket] = useState<Ticket | null>(null);
-  const [backupLoading, setBackupLoading] = useState(false);
-  const [backupError, setBackupError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -129,9 +123,8 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
     api.display(session.branch?.code).then((display) => {
       const activeServices = display.services.filter((service) => service.active);
       setServices(activeServices);
-      setBackupServiceId((current) => current || String(dashboard?.counter.service_id ?? activeServices[0]?.id ?? ""));
     }).catch(() => setServices([]));
-  }, [dashboard?.counter.service_id, session.branch?.code]);
+  }, [session.branch?.code]);
 
   const loadDashboard = useCallback(async (background = false) => {
     if (!session) return;
@@ -185,58 +178,197 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
     }
   };
 
-  const createBackupTicket = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!backupServiceId) {
-      setBackupError("Pilih layanan terlebih dahulu.");
-      return;
-    }
-    if (backupName.trim().length < 2) {
-      setBackupError("Masukkan nama pelanggan terlebih dahulu.");
-      return;
-    }
-    setBackupLoading(true);
-    setBackupError(null);
-    try {
-      const result = await api.backupTicket(backupServiceId, backupName.trim(), backupPhone.trim() || undefined);
-      setBackupTicket(result);
-      await loadDashboard(true);
-    } catch (failure) {
-      setBackupError(errorMessage(failure));
-    } finally {
-      setBackupLoading(false);
-    }
-  };
-
-  const closeBackup = () => {
-    if (backupLoading) return;
-    setBackupOpen(false);
-    setBackupTicket(null);
-    setBackupName("");
-    setBackupPhone("");
-    setBackupError(null);
-  };
-
   const active = dashboard?.active_ticket ?? null;
   const activeStatus = active?.status;
 
   return (
-    <main className="dark-grid min-h-dvh text-white">
-      <header className="border-b border-white/10 bg-navy/80 backdrop-blur-xl"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8"><Brand inverse /><div className="flex items-center gap-3"><div className="hidden text-right sm:block"><p className="text-sm font-extrabold">{session.name}</p><p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{session.role === "admin" ? "Administrator" : "Petugas loket"}</p></div><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-gold"><Icon name="user" /></span><Button variant="ghost" size="sm" icon="logout" onClick={onLogout} className="text-slate-300 hover:bg-white/10 hover:text-white">Keluar</Button></div></div></header>
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        <div className="mb-6 flex flex-col justify-between gap-4 lg:flex-row lg:items-end"><div><p className="text-xs font-extrabold uppercase tracking-[0.18em] text-purple-300">Meja layanan</p><h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">{dashboard?.counter.name ?? "Loket Anda"}</h1><p className="mt-1 text-sm font-semibold text-slate-400">{dashboard?.counter.service?.name ?? "Kelola panggilan dan proses layanan antrian."}</p></div><div className="flex flex-wrap items-center gap-2"><ConnectionBadge status={socketStatus} />{session.role === "admin" ? <Select aria-label="Pilih loket untuk administrator" value={counterId} onChange={(event) => { setCounterId(event.target.value); setDashboard(null); }} className="min-w-44 border-white/10 bg-white/10 text-white"><option value="" className="text-ink">Pilih loket</option>{counters.map((counter) => <option key={counter.id} value={counter.id} className="text-ink">{counter.name}</option>)}</Select> : null}<Select aria-label="Pilih layanan antrian" value={serviceFilter} onChange={(event) => { setServiceFilter(event.target.value); setDashboard(null); }} className="min-w-44 border-white/10 bg-white/10 text-white"><option value="" className="text-ink">Semua layanan</option>{services.map((service) => <option key={service.id} value={service.id} className="text-ink">{service.code} — {service.name}</option>)}</Select><Button variant="outline" size="sm" icon="refresh" loading={refreshing} onClick={() => void loadDashboard(true)} className="border-white/15 bg-white/5 text-white hover:bg-white/10">Segarkan</Button><Button variant="gold" size="sm" icon="ticket" onClick={() => { setBackupTicket(null); setBackupError(null); setBackupOpen(true); }}>Tiket cadangan</Button></div></div>
+    <main className="relative min-h-dvh overflow-x-hidden bg-[#f6f6ff] text-[#0f052c]">
+      <KioskBackground />
+      <header className="relative z-10 border-b border-purple-100/70 bg-white/90 backdrop-blur-xl">
+        <div className="mx-auto flex min-h-[72px] max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <BrandMark className="h-10 w-10 rounded-xl bg-transparent" priority />
+            <span className="gold-text text-sm font-black uppercase tracking-[0.12em] sm:text-base">Raja Emas Indonesia</span>
+          </div>
+          <div className="flex items-center gap-3 sm:gap-4">
+            <ConnectionBadge status={socketStatus} />
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand"><Icon name="user" /></span>
+            <div className="hidden min-w-0 sm:block">
+              <p className="truncate text-sm font-extrabold text-ink">{session.name}</p>
+              <p className="text-[10px] font-semibold text-muted">{session.role === "admin" ? "Administrator" : "Customer service"}</p>
+            </div>
+            <Button variant="ghost" size="sm" icon="logout" onClick={onLogout} className="text-brand-dark hover:bg-brand-soft">Keluar</Button>
+          </div>
+        </div>
+      </header>
+      <div className="relative z-[1] mx-auto max-w-[1440px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <div className="mb-6 flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
+          <div>
+            <h1 className="text-2xl font-black tracking-tight text-brand-dark sm:text-3xl">{dashboard?.counter.name ?? "Loket Anda"}</h1>
+            <p className="mt-1.5 flex items-center gap-2 text-sm font-semibold text-muted">
+              <Icon name="location" className="text-gold-dark" />
+              {session.branch?.name ?? "Lokasi cabang"}
+            </p>
+          </div>
+          <div className="grid items-end gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap">
+            {session.role === "admin" ? (
+              <Field label="Loket" htmlFor="counter-select">
+                <Select
+                  id="counter-select"
+                  aria-label="Pilih loket untuk administrator"
+                  value={counterId}
+                  onChange={(event) => { setCounterId(event.target.value); setDashboard(null); }}
+                  className="min-w-[140px]"
+                >
+                  <option value="">Pilih loket</option>
+                  {counters.map((counter) => <option key={counter.id} value={counter.id}>{counter.name}</option>)}
+                </Select>
+              </Field>
+            ) : (
+              <div className="min-w-[140px]">
+                <p className="mb-1.5 text-xs font-bold text-muted">Loket</p>
+                <p className="flex min-h-11 items-center rounded-xl border border-line bg-white px-3 text-sm font-extrabold text-ink">{dashboard?.counter.name ?? "Loket Anda"}</p>
+              </div>
+            )}
+            <Field label="Layanan" htmlFor="service-select">
+              <Select
+                id="service-select"
+                aria-label="Pilih layanan antrian"
+                value={serviceFilter}
+                onChange={(event) => { setServiceFilter(event.target.value); setDashboard(null); }}
+                className="min-w-[180px]"
+              >
+                <option value="">Semua layanan</option>
+                {services.map((service) => <option key={service.id} value={service.id}>{service.code} — {service.name}</option>)}
+              </Select>
+            </Field>
+            <Button
+              variant="outline"
+              size="md"
+              icon="refresh"
+              loading={refreshing}
+              onClick={() => void loadDashboard(true)}
+              className="border-brand/30 text-brand-dark"
+            >
+              Segarkan
+            </Button>
+          </div>
+        </div>
         {actionMessage ? <Alert tone="success" className="mb-4" title="Berhasil">{actionMessage}</Alert> : null}{actionError ? <Alert tone="danger" className="mb-4">{actionError}</Alert> : null}
-        {session.role === "admin" && !counterId ? <Card className="border-white/10 bg-white/5 p-6"><EmptyState icon="desktop" title="Pilih loket terlebih dahulu" description="Administrator dapat memilih loket aktif untuk membuka meja layanan." /></Card> : loading ? <Card className="border-white/10 bg-white/5"><LoadingState label="Memuat data loket..." /></Card> : error ? <Card className="border-white/10 bg-white/5 p-6"><ErrorState error={error} onRetry={() => void loadDashboard()} /></Card> : dashboard ? (
-          <div className="grid items-start gap-6 xl:grid-cols-[1.15fr_0.85fr]">
-            <Card className="overflow-hidden border-white/10 bg-white text-ink">
-              <div className="flex items-center justify-between gap-3 border-b border-line bg-slate-50 px-6 py-4"><div><p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-muted">Sedang dilayani</p><h2 className="mt-1 text-lg font-black">Tiket aktif</h2></div>{active ? <TicketBadge status={active.status} /> : <Badge>Standby</Badge>}</div>
-              {active ? <div><div className="bg-navy px-6 py-8 text-center text-white sm:px-8 sm:py-10"><p className="text-xs font-extrabold uppercase tracking-[0.2em] text-slate-400">Nomor antrian</p><p className="mt-1 text-7xl font-black tracking-tight text-gold sm:text-8xl">{active.ticket_code}</p><p className="mt-3 text-sm font-bold text-slate-300">{active.service.name}</p></div><div className="grid gap-px bg-line sm:grid-cols-3">{[{ label: "Pelanggan", value: active.customer_name || "Umum" }, { label: "Waktu ambil", value: formatTime(active.queued_at) }, { label: activeStatus === "serving" ? "Durasi layanan" : "Panggilan", value: activeStatus === "serving" ? `${Math.max(0, Math.floor((now - new Date(active.started_at ?? active.queued_at).getTime()) / 60000))} menit` : `${active.call_count} kali` }].map((item) => <div key={item.label} className="bg-white px-4 py-4 text-center"><p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">{item.label}</p><p className="mt-1 truncate text-sm font-extrabold text-ink" title={item.value}>{item.value}</p></div>)}</div><div className="p-5 sm:p-6"><div className="grid gap-2 sm:grid-cols-2"><Button variant="dark" size="lg" icon="bolt" loading={actionLoading === "call-next"} disabled={Boolean(active) || actionLoading !== null} onClick={() => void runAction("call-next")}>Panggil berikutnya</Button><Button variant="secondary" icon="bell" loading={actionLoading === "recall"} disabled={actionLoading !== null} onClick={() => void runAction("recall", active.id)}>Panggil ulang</Button><Button variant="primary" icon="play" loading={actionLoading === "start"} disabled={activeStatus !== "called" || actionLoading !== null} onClick={() => void runAction("start", active.id)}>Mulai layanan</Button><Button variant="gold" icon="flag" loading={actionLoading === "finish"} disabled={activeStatus !== "serving" || actionLoading !== null} onClick={() => setFinishOpen(true)}>Selesaikan</Button></div><Button variant="ghost" icon="forward" loading={actionLoading === "skip"} disabled={activeStatus !== "called" || actionLoading !== null} onClick={() => { setSkipReason(""); setSkipReasonError(null); setSkipOpen(true); }} className="mt-2 w-full text-amber-700 hover:bg-amber-50">Lewati tiket ini</Button></div></div> : <EmptyState icon="ticket" title="Siap menerima antrian" description="Belum ada tiket aktif. Panggil nomor berikutnya untuk memulai layanan." action={<Button size="lg" icon="bolt" loading={actionLoading === "call-next"} disabled={actionLoading !== null} onClick={() => void runAction("call-next")}>Panggil berikutnya</Button>} />}
+        {session.role === "admin" && !counterId ? <Card className="p-6"><EmptyState icon="desktop" title="Pilih loket terlebih dahulu" description="Administrator dapat memilih loket aktif untuk membuka meja layanan." /></Card> : loading ? <Card><LoadingState label="Memuat data loket..." /></Card> : error ? <Card className="p-6"><ErrorState error={error} onRetry={() => void loadDashboard()} /></Card> : dashboard ? (
+          <div className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1fr)_375px]">
+            <Card className="min-h-[550px] overflow-hidden">
+              <div className="flex items-center justify-between gap-3 border-b border-line bg-white px-5 py-4 sm:px-6">
+                <h2 className="text-base font-black text-ink sm:text-lg">Tiket aktif</h2>
+                <div className="flex items-center gap-2">
+                  {active ? <TicketBadge status={active.status} /> : <Badge><Icon name="clock" />Standby</Badge>}
+                </div>
+              </div>
+              {active ? (
+                <>
+                  <div className="bg-brand-soft/55 px-6 py-8 text-center sm:py-10">
+                    <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-muted">Nomor antrian</p>
+                    <p className="mt-1 text-7xl font-black tracking-tight text-brand sm:text-8xl">{active.ticket_code}</p>
+                    <p className="mt-3 text-sm font-bold text-brand-dark">{active.service.name}</p>
+                  </div>
+                  <div className="grid divide-y divide-line bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                    {[
+                      { label: "Pelanggan", value: active.customer_name || "Umum" },
+                      { label: "Waktu ambil", value: formatTime(active.queued_at) },
+                      { label: activeStatus === "serving" ? "Durasi layanan" : "Panggilan", value: activeStatus === "serving" ? `${Math.max(0, Math.floor((now - new Date(active.started_at ?? active.queued_at).getTime()) / 60000))} menit` : `${active.call_count} kali` },
+                    ].map((item) => (
+                      <div key={item.label} className="px-4 py-4 text-center">
+                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">{item.label}</p>
+                        <p className="mt-1 truncate text-sm font-extrabold text-ink" title={item.value}>{item.value}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="p-5 sm:p-6">
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <Button variant="primary" size="lg" icon="megaphone" loading={actionLoading === "call-next"} disabled={Boolean(active) || actionLoading !== null} onClick={() => void runAction("call-next")}>Panggil berikutnya</Button>
+                      <Button variant="secondary" icon="bell" loading={actionLoading === "recall"} disabled={actionLoading !== null} onClick={() => void runAction("recall", active.id)}>Panggil ulang</Button>
+                      <Button variant="primary" icon="play" loading={actionLoading === "start"} disabled={activeStatus !== "called" || actionLoading !== null} onClick={() => void runAction("start", active.id)}>Mulai layanan</Button>
+                      <Button variant="gold" icon="flag" loading={actionLoading === "finish"} disabled={activeStatus !== "serving" || actionLoading !== null} onClick={() => setFinishOpen(true)}>Selesaikan</Button>
+                    </div>
+                    <Button variant="ghost" icon="forward" loading={actionLoading === "skip"} disabled={activeStatus !== "called" || actionLoading !== null} onClick={() => { setSkipReason(""); setSkipReasonError(null); setSkipOpen(true); }} className="mt-2 w-full text-amber-700 hover:bg-amber-50">Lewati tiket ini</Button>
+                  </div>
+                </>
+              ) : (
+                <div className="flex min-h-[490px] flex-col items-center justify-center px-6 py-12 text-center">
+                  <div className="mb-8 h-24 w-32">
+                    <svg aria-hidden="true" viewBox="0 0 128 96" className="h-full w-full">
+                      <defs>
+                        <linearGradient id="loket-ticket-fill" x1="0" y1="0" x2="1" y2="1">
+                          <stop offset="0" stopColor="#fff4bd" />
+                          <stop offset="1" stopColor="#e6c45f" />
+                        </linearGradient>
+                      </defs>
+                      <ellipse cx="67" cy="81" rx="54" ry="5" fill="#806000" opacity=".14" />
+                      <path d="M39 21h59a6 6 0 0 1 6 6v8a8 8 0 0 0 0 16v8a6 6 0 0 1-6 6H39a6 6 0 0 1-6-6v-8a8 8 0 0 0 0-16v-8a6 6 0 0 1 6-6Z" fill="#fff9df" stroke="#b98a12" strokeWidth="1.5" />
+                      <g transform="rotate(-7 65 51)">
+                        <path d="M32 31h63a6 6 0 0 1 6 6v7a8 8 0 0 0 0 16v7a6 6 0 0 1-6 6H32a6 6 0 0 1-6-6v-7a8 8 0 0 0 0-16v-7a6 6 0 0 1 6-6Z" fill="url(#loket-ticket-fill)" stroke="#b98a12" strokeWidth="1.7" />
+                        <rect x="38" y="43" width="35" height="13" rx="4" fill="#371f76" />
+                        <circle cx="45" cy="49.5" r="1.8" fill="#f3d366" />
+                        <circle cx="54" cy="49.5" r="1.8" fill="#f3d366" />
+                        <circle cx="63" cy="49.5" r="1.8" fill="#f3d366" />
+                        <path d="M78 40v27" stroke="#b98a12" strokeDasharray="3 3" strokeWidth="1.2" opacity=".75" />
+                        <path d="M39 61h27M39 65h21" stroke="#9e7b20" strokeLinecap="round" strokeWidth="2" opacity=".45" />
+                        <circle cx="89" cy="53" r="9" fill="#fff9df" />
+                        <image href="/logo-rei-2.png" x="81" y="45" width="16" height="16" preserveAspectRatio="xMidYMid meet" />
+                      </g>
+                      <path d="m25 28 1.8 4.2L31 34l-4.2 1.8L25 40l-1.8-4.2L19 34l4.2-1.8Z" fill="#e2bf50" />
+                      <path d="m108 19 2.8 6.2L117 28l-6.2 2.8L108 37l-2.8-6.2L99 28l6.2-2.8Z" fill="#e2bf50" />
+                    </svg>
+                  </div>
+                  <h3 className="text-lg font-black text-ink sm:text-xl">Siap memanggil antrian</h3>
+                  <p className="mt-1 text-sm text-muted">Panggil nomor berikutnya ke {dashboard.counter.name}.</p>
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    icon="megaphone"
+                    loading={actionLoading === "call-next"}
+                    disabled={actionLoading !== null}
+                    onClick={() => void runAction("call-next")}
+                    className="mt-6 min-w-64 rounded-full"
+                  >
+                    Panggil berikutnya
+                  </Button>
+                </div>
+              )}
             </Card>
-            <Card className="overflow-hidden text-ink"><div className="flex items-center justify-between border-b border-line px-5 py-4"><div><h2 className="font-black">Daftar tunggu</h2><p className="mt-0.5 text-xs text-muted">Diperbarui secara otomatis</p></div><span className="rounded-full bg-brand-soft px-3 py-1.5 text-xs font-black text-brand">{dashboard.waiting.length} tiket</span></div>{dashboard.waiting.length ? <ol className="max-h-[620px] divide-y divide-line overflow-y-auto">{dashboard.waiting.map((ticket, index) => <li key={ticket.id} className="flex items-center gap-3 px-5 py-4"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xs font-black text-muted">{index + 1}</span><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><p className="font-black text-ink">{ticket.ticket_code}</p>{ticket.call_count > 0 ? <Icon name="rotateLeft" className="text-amber-500" title="Telah dipanggil sebelumnya" /> : null}</div><p className="truncate text-xs font-semibold text-muted">{ticket.customer_name || "Pelanggan umum"} · {ticket.service.code}</p></div><div className="text-right"><p className="text-xs font-extrabold text-ink">{formatTime(ticket.queued_at)}</p><p className="mt-0.5 text-[10px] text-muted">{elapsedMinutes(ticket.queued_at)} menit lalu</p></div></li>)}</ol> : <EmptyState icon="users" title="Daftar tunggu kosong" description="Semua tiket telah dipanggil atau tidak ada antrian baru untuk layanan ini." />}</Card>
+            <Card className="overflow-hidden">
+              <div className="flex items-center justify-between border-b border-line bg-white px-5 py-4">
+                <h2 className="font-black text-ink">Daftar tunggu</h2>
+                <span className="rounded-full bg-brand-soft px-3 py-1.5 text-xs font-black text-brand">{dashboard.waiting.length} tiket</span>
+              </div>
+              {dashboard.waiting.length ? (
+                <ol className="max-h-[620px] divide-y divide-line overflow-y-auto">
+                  {dashboard.waiting.map((ticket, index) => (
+                    <li key={ticket.id} className={`flex items-center gap-3 px-4 py-4 sm:px-5 ${index === 0 ? "bg-brand-soft/70" : "bg-white"}`}>
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-muted shadow-sm">{index + 1}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <p className="font-black text-ink">{ticket.ticket_code}</p>
+                          {index === 0 ? <Badge tone="gold" className="!px-2 !py-1 !text-[9px]">Berikutnya</Badge> : null}
+                          {ticket.call_count > 0 ? <Icon name="rotateLeft" className="text-amber-500" title="Telah dipanggil sebelumnya" /> : null}
+                        </div>
+                        <p className="truncate text-xs font-semibold text-muted">{ticket.customer_name || "Pelanggan umum"} · {ticket.service.name}</p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="text-xs font-extrabold text-ink">{formatTime(ticket.queued_at)}</p>
+                        <p className="mt-0.5 text-[10px] text-muted">{elapsedMinutes(ticket.queued_at)} menit lalu</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <EmptyState icon="users" title="Daftar tunggu kosong" description="Semua tiket telah dipanggil atau tidak ada antrian baru untuk layanan ini." />
+              )}
+            </Card>
           </div>
         ) : null}
 
-        <p className="mt-6 text-center text-[11px] font-semibold text-slate-500">Daftar antrean diperbarui secara otomatis.</p>
+        <p className="mt-6 text-center text-[11px] font-semibold text-muted">Daftar antrean diperbarui secara otomatis.</p>
       </div>
       <Modal
         open={skipOpen}
@@ -309,28 +441,6 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
             Ya, Selesaikan
           </Button>
         </div>
-      </Modal>
-      <Modal open={backupOpen} onClose={closeBackup} title={backupTicket ? "Tiket cadangan berhasil dibuat" : "Buat tiket cadangan"} description={backupTicket ? "Cetak tiket atau buka tautan status untuk pelanggan." : "Gunakan saat pelanggan tidak dapat melanjutkan melalui WhatsApp."} size="sm" footer={backupTicket ? <><Button variant="outline" onClick={closeBackup}>Selesai</Button><Button icon="print" onClick={() => window.print()}>Cetak tiket</Button></> : <><Button variant="outline" onClick={closeBackup} disabled={backupLoading}>Batal</Button><Button type="submit" form="backup-ticket-form" icon="ticket" loading={backupLoading} disabled={!backupServiceId || !services.length}>Buat tiket</Button></>}>
-        {backupTicket ? (
-          <div>
-            <div className="print-ticket mx-auto max-w-sm rounded-2xl border border-ink bg-white p-6 text-center text-ink">
-              <div className="flex items-center justify-center gap-2 border-b border-dashed border-line pb-4"><BrandMark className="h-9 w-9 rounded-lg" /><span className="text-lg font-black text-ink">antrian.</span><span className="ml-2 text-[10px] font-extrabold uppercase tracking-widest text-muted">Tiket cadangan</span></div>
-              <p className="mt-6 text-xs font-extrabold uppercase tracking-[0.18em] text-muted">Nomor antrian</p><p className="mt-1 text-6xl font-black tracking-tight text-brand">{backupTicket.ticket_code}</p><p className="mt-2 text-base font-extrabold text-ink">{backupTicket.service.name}</p>
-              <div className="mx-auto my-6 max-w-xs border-y border-dashed border-line py-4 text-sm"><div className="flex justify-between gap-4"><span className="text-muted">Tanggal</span><strong>{formatDate(backupTicket.ticket_date)}</strong></div><div className="mt-2 flex justify-between gap-4"><span className="text-muted">Waktu ambil</span><strong>{formatTime(backupTicket.queued_at)}</strong></div>{backupTicket.customer_name ? <div className="mt-2 flex justify-between gap-4"><span className="text-muted">Nama</span><strong className="text-right">{backupTicket.customer_name}</strong></div> : null}</div>
-              <p className="text-xs font-bold leading-relaxed text-muted">Tunjukkan nomor ini kepada petugas. Status dapat dipantau melalui tautan berikut.</p><p className="mt-2 break-all text-[10px] text-muted">{process.env.NEXT_PUBLIC_TRACKING_BASE_URL ? `${process.env.NEXT_PUBLIC_TRACKING_BASE_URL.replace(/\/+$/, "")}/t/${backupTicket.token}` : typeof window !== "undefined" ? `${window.location.origin}/t/${backupTicket.token}` : `/t/${backupTicket.token}`}</p>
-              <p className="mt-4 text-[10px] font-semibold text-muted">Dicetak {formatDate(toDateInputValue())}, {formatTime(new Date().toISOString())}</p>
-            </div>
-            <div className="print-hidden mt-5"><ButtonLink href={process.env.NEXT_PUBLIC_TRACKING_BASE_URL ? `${process.env.NEXT_PUBLIC_TRACKING_BASE_URL.replace(/\/+$/, "")}/t/${encodeURIComponent(backupTicket.token)}` : `/t/${encodeURIComponent(backupTicket.token)}`} variant="outline" icon="arrowRight" className="w-full">Pantau antrian</ButtonLink></div>
-          </div>
-        ) : (
-          <form id="backup-ticket-form" onSubmit={createBackupTicket} className="space-y-5">
-            <Field label="Layanan" htmlFor="backup-service" required><Select id="backup-service" value={backupServiceId} onChange={(event) => setBackupServiceId(event.target.value)} required><option value="">Pilih layanan</option>{services.map((service) => <option key={service.id} value={service.id}>{service.code} — {service.name}</option>)}</Select></Field>
-            <Field label="Nama pelanggan" htmlFor="backup-name" required hint="Akan tercetak pada tiket dan tampil di data pelanggan."><Input id="backup-name" value={backupName} onChange={(event) => setBackupName(event.target.value)} placeholder="Nama pelanggan" maxLength={120} autoComplete="name" required /></Field>
-            <Field label="Nomor HP" htmlFor="backup-phone" hint="Opsional, untuk dicatat pada data pelanggan."><Input id="backup-phone" type="tel" value={backupPhone} onChange={(event) => setBackupPhone(event.target.value)} placeholder="08123456789" maxLength={32} autoComplete="tel" /></Field>
-            {!services.length ? <Alert tone="warning">Tidak ada layanan aktif. Hubungi administrator untuk mengaktifkan layanan.</Alert> : null}
-            {backupError ? <Alert tone="danger">{backupError}</Alert> : null}
-          </form>
-        )}
       </Modal>
     </main>
   );
