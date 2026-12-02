@@ -8,7 +8,7 @@ Aplikasi sistem antrian multi-cabang untuk **Raja Emas Indonesia (REI)** dengan 
 
 - **Backend**: FastAPI (Python 3.12+), SQLAlchemy Async, Alembic, PostgreSQL 17, Redis 7, WebSocket realtime, gTTS (pengumuman suara TV), Argon2 & JWT (PyJWT).
 - **Worker**: Background worker (`python -m app.worker` menggunakan image `antrian-backend:local`) untuk pemrosesan job asinkron, pengingat antrian, dan sinkronisasi cabang.
-- **Frontend**: Next.js 16, React 19, TypeScript, Tailwind CSS 4, Font Awesome, QRCode (`qrcode.react`).
+- **Frontend**: Next.js 16, React 19, TypeScript, Tailwind CSS 4, Font Awesome.
 - **Widgets**: Vite + React (`widgets/`) untuk embed widget ringkasan antrian.
 - **Reverse Proxy**: Caddy 2 (`Caddyfile`) untuk routing HTTP/HTTPS ke frontend & backend API/WebSocket.
 - **Orkestrasi**: Docker Compose (`compose.yaml`).
