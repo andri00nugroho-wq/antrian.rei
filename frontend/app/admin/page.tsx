@@ -696,7 +696,7 @@ function CustomersSection({ branch }: { branch?: BranchIdentity | null }) {
   );
 
   useEffect(() => {
-    const timer = window.setInterval(() => void resource.reload(true), 10000);
+    const timer = window.setInterval(() => void resource.reload(true), 60000);
     return () => window.clearInterval(timer);
   }, [resource.reload]);
 

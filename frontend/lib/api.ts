@@ -15,7 +15,6 @@ import type {
   BranchOnboardingResult,
   BranchStaffSyncResult,
   BranchTrafficDetail,
-  BranchWhatsAppInput,
   BusyHoursReport,
   Counter,
   CounterDashboard,
@@ -399,10 +398,6 @@ export const api = {
   updateBranch: (id: Id, body: Partial<Omit<BranchInput, "code">>) => {
     invalidateSuperadminBranchesCache();
     return patch<Branch>(`/api/superadmin/branches/${encodeURIComponent(String(id))}`, body);
-  },
-  updateBranchWhatsApp: (id: Id, body: BranchWhatsAppInput) => {
-    invalidateSuperadminBranchesCache();
-    return put<Branch>(`/api/superadmin/branches/${encodeURIComponent(String(id))}/whatsapp`, body);
   },
   superadminUsers: (filters: { branch_id?: Id; role?: User["role"] } = {}) =>
     request<User[]>(`/api/superadmin/users${queryString(filters)}`),
