@@ -10,7 +10,10 @@ WORKDIR /app
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 10001 appuser \
+    && mkdir -p /data/media \
+    && chown -R 10001:10001 /data/media
 
 COPY backend/pyproject.toml ./
 RUN mkdir -p app && touch app/__init__.py \
@@ -23,10 +26,7 @@ COPY backend/app ./app
 COPY backend/migrations ./migrations
 COPY backend/alembic.ini ./
 
-RUN pip install --no-deps --no-build-isolation . \
-    && useradd --create-home --uid 10001 appuser \
-    && mkdir -p /data/media \
-    && chown -R 10001:10001 /data/media
+RUN pip install --no-deps --no-build-isolation .
 
 USER appuser
 
@@ -42,7 +42,7 @@ WORKDIR /app
 
 FROM frontend-base AS frontend-deps
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci
+RUN npm ci --no-audit --no-fund
 
 FROM frontend-base AS frontend-builder
 ARG BACKEND_API_URL=http://127.0.0.1:8000

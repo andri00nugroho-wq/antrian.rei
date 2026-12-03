@@ -8,6 +8,8 @@
 **/.next
 **/__pycache__
 **/.pytest_cache
+.ruff_cache
 **/*.log
 docs
+scripts
 widgets

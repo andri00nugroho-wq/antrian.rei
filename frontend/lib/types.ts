@@ -71,15 +71,6 @@ export interface BranchOnboardingResult {
   branch_created: boolean;
 }
 
-export interface BranchWhatsAppInput {
-  enabled: boolean;
-  api_base_url: string;
-  auth_token?: string;
-  wa_number: string;
-  phone_number_id: string;
-  webhook_secret?: string;
-}
-
 export interface BranchTrafficSummary {
   branch_id: Id;
   branch_code: string;
