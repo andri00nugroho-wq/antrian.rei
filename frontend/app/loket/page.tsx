@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { KioskBackground } from "@/components/kiosk-background";
-import { BrandMark } from "@/components/public-shell";
 import { Icon } from "@/components/icon";
 import { LoginScreen } from "@/components/login-screen";
-import { Alert, Badge, Button, Card, ConnectionBadge, EmptyState, ErrorState, Field, LoadingState, Modal, Select, Textarea, TicketBadge } from "@/components/ui";
+import { Alert, Button, Card, EmptyState, ErrorState, Field, LoadingState, Modal, Select, Textarea, TicketBadge, cx } from "@/components/ui";
 import { api, clearAccessToken, getAccessToken, setAccessToken, setStoredUser } from "@/lib/api";
 import { elapsedMinutes, errorMessage, formatTime } from "@/lib/format";
 import type { Counter, CounterDashboard, CrmTicketStatus, Service, Ticket, TicketActionResult, User } from "@/lib/types";
@@ -88,6 +88,26 @@ function StaffLogin({ onSuccess }: { onSuccess: (token: string, user: User) => v
   );
 }
 
+function formatSentenceCase(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return trimmed;
+  const lower = trimmed.toLocaleLowerCase("id-ID");
+  return lower.charAt(0).toLocaleUpperCase("id-ID") + lower.slice(1);
+}
+
+function formatLocationEnDash(value?: string | null): string {
+  return (value || "Lokasi cabang")
+    .replace(/^Raja Emas Indonesia\s*[-\u2013]\s*/i, "")
+    .replace(/\s*-\s*/g, " \u2013 ");
+}
+
+function formatRunningTimer(startIso: string, nowMs: number): string {
+  const elapsedSec = Math.max(0, Math.floor((nowMs - new Date(startIso).getTime()) / 1000));
+  const mins = Math.floor(elapsedSec / 60);
+  const secs = elapsedSec % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
 function CounterPanel({ session, onLogout }: { session: User; onLogout: () => void }) {
   const [counterId, setCounterId] = useState<string>(session.counter_id == null ? "" : String(session.counter_id));
   const [serviceFilter, setServiceFilter] = useState<string>("");
@@ -115,7 +135,7 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
   }, [session.role]);
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30000);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
 
@@ -167,7 +187,11 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
       if (action === "call-next") result = await api.callNext(dashboard.counter.id, serviceFilter || undefined, !serviceFilter);
       else if (ticketId != null) result = await api.ticketAction(ticketId, action, body);
       else return;
-      setActionMessage(result.message ?? "Status antrian berhasil diperbarui.");
+      if ((action === "call-next" || action === "recall") && result.ticket?.ticket_code) {
+        setActionMessage(`Nomor ${result.ticket.ticket_code} dipanggil ke ${dashboard.counter.name}`);
+      } else {
+        setActionMessage(result.message ?? "Status antrian berhasil diperbarui.");
+      }
       setSkipOpen(false);
       setFinishOpen(false);
       await loadDashboard(true);
@@ -218,27 +242,47 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
       <header className="relative z-10 border-b border-purple-100/70 bg-white/90 backdrop-blur-xl">
         <div className="mx-auto flex min-h-[72px] max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
-            <BrandMark className="h-10 w-10 rounded-xl bg-transparent" priority />
-            <span className="gold-text text-sm font-black uppercase tracking-[0.12em] sm:text-base">Raja Emas Indonesia</span>
+            <Image src="/logo-rei-2.webp" alt="Logo Raja Emas Indonesia" width={40} height={40} className="h-10 w-10 shrink-0 object-contain" priority />
+            <span className="font-sans text-sm font-bold uppercase tracking-normal text-[#8f670c] sm:text-base">Raja Emas Indonesia</span>
           </div>
           <div className="flex items-center gap-3 sm:gap-4">
-            <ConnectionBadge status={socketStatus} />
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand"><Icon name="user" /></span>
+            <span className={cx(
+              "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium",
+              socketStatus === "connected"
+                ? "border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]"
+                : socketStatus === "reconnecting" || socketStatus === "connecting"
+                  ? "border-amber-200 bg-amber-50 text-amber-800"
+                  : "border-line bg-white text-muted",
+            )}>
+              <span className={cx("h-2 w-2 rounded-full", socketStatus === "connected" ? "bg-[#16a34a]" : socketStatus === "reconnecting" || socketStatus === "connecting" ? "bg-amber-500" : "bg-slate-400")} />
+              {socketStatus === "connected" ? "Online" : socketStatus === "reconnecting" || socketStatus === "connecting" ? "Menghubungkan" : "Offline"}
+            </span>
+            <span aria-hidden="true" className="hidden h-6 w-px bg-line sm:block" />
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-brand/25 bg-transparent text-brand">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M5 20a7 7 0 0 1 14 0" /></svg>
+            </span>
             <div className="hidden min-w-0 sm:block">
-              <p className="truncate text-sm font-extrabold text-ink">{session.name}</p>
-              <p className="text-[10px] font-semibold text-muted">{session.role === "admin" ? "Administrator" : "Customer service"}</p>
+              <p className="truncate text-sm font-normal text-ink">{session.name}</p>
+              <p className="text-[10px] font-normal text-muted">{session.role === "admin" ? "Administrator" : "Customer service"}</p>
             </div>
-            <Button variant="ghost" size="sm" icon="logout" onClick={onLogout} className="text-brand-dark hover:bg-brand-soft">Keluar</Button>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-normal text-brand transition hover:bg-brand-soft"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 8v-2a2 2 0 0 0 -2 -2h-7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2 -2v-2" /><path d="M9 12h12l-3 -3" /><path d="M18 15l3 -3" /></svg>
+              <span>Keluar</span>
+            </button>
           </div>
         </div>
       </header>
       <div className="relative z-[1] mx-auto max-w-[1440px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <div className="mb-6 flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
           <div>
-            <h1 className="text-2xl font-black tracking-tight text-brand-dark sm:text-3xl">{dashboard?.counter.name ?? "Loket Anda"}</h1>
-            <p className="mt-1.5 flex items-center gap-2 text-sm font-semibold text-muted">
-              <Icon name="location" className="text-gold-dark" />
-              {session.branch?.name ?? "Lokasi cabang"}
+            <h1 className="text-2xl font-semibold tracking-tight text-brand-dark sm:text-3xl">{dashboard?.counter.name ?? "Loket Anda"}</h1>
+            <p className="mt-1.5 flex items-center gap-2 text-sm font-normal text-muted">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-gold-dark" aria-hidden="true"><path d="M12 21s-6-5.686-6-10a6 6 0 1 1 12 0c0 4.314-6 10-6 10z" /><circle cx="12" cy="11" r="2.5" /></svg>
+              {formatLocationEnDash(session.branch?.name)}
             </p>
           </div>
           <div className="grid items-end gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap">
@@ -270,7 +314,7 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
                 className="min-w-[180px]"
               >
                 <option value="">Semua layanan</option>
-                {services.map((service) => <option key={service.id} value={service.id}>{service.code} — {service.name}</option>)}
+                {services.map((service) => <option key={service.id} value={service.id}>{service.code} - {formatSentenceCase(service.name)}</option>)}
               </Select>
             </Field>
             <Button
@@ -279,7 +323,7 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
               icon="refresh"
               loading={refreshing}
               onClick={() => void loadDashboard(true)}
-              className="border-brand/30 text-brand-dark"
+              className="rounded-full border-brand/30 text-brand-dark"
             >
               Segarkan
             </Button>
@@ -290,47 +334,77 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
           <div className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1fr)_375px]">
             <Card className="min-h-[550px] overflow-hidden">
               <div className="flex items-center justify-between gap-3 border-b border-line bg-white px-5 py-4 sm:px-6">
-                <h2 className="text-base font-black text-ink sm:text-lg">Tiket aktif</h2>
+                <h2 className="text-base font-medium text-ink sm:text-lg">Tiket aktif</h2>
                 <div className="flex items-center gap-2">
-                  {active ? <TicketBadge status={active.status} /> : <Badge><Icon name="clock" />Standby</Badge>}
+                  {active ? (
+                    activeStatus === "called" ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">
+                        <Icon name="bell" /> Dipanggil
+                      </span>
+                    ) : activeStatus === "serving" ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-brand bg-white px-3 py-1 text-xs font-medium text-brand">
+                        <Icon name="play" /> Sedang dilayani
+                      </span>
+                    ) : (
+                      <TicketBadge status={active.status} />
+                    )
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-transparent px-3 py-1 text-xs font-medium text-muted">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 3" /></svg>
+                      Standby
+                    </span>
+                  )}
                 </div>
               </div>
               {active ? (
                 <>
-                  <div className="bg-brand-soft/55 px-6 py-8 text-center sm:py-10">
-                    <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-muted">Nomor antrian</p>
+                  <div className="bg-transparent px-6 py-8 text-center sm:py-10">
+                    <p className="text-xs font-medium normal-case tracking-normal text-muted">Nomor antrian</p>
                     <p className="mt-1 text-7xl font-black tracking-tight text-brand sm:text-8xl">{active.ticket_code}</p>
-                    <p className="mt-3 text-sm font-bold text-brand-dark">{active.service.name}</p>
+                    <span className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-900">
+                      <Icon name="ticket" />
+                      {formatSentenceCase(active.service.name)}
+                    </span>
                   </div>
-                  <div className="grid divide-y divide-line bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                  <div className="grid divide-y divide-line border-y border-line bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                     {[
-                      { label: "Pelanggan", value: active.customer_name || "Umum" },
-                      { label: "Waktu ambil", value: formatTime(active.queued_at) },
-                      { label: activeStatus === "serving" ? "Durasi layanan" : "Panggilan", value: activeStatus === "serving" ? `${Math.max(0, Math.floor((now - new Date(active.started_at ?? active.queued_at).getTime()) / 60000))} menit` : `${active.call_count} kali` },
+                      { label: "Nama pelanggan", value: active.customer_name || "Umum" },
+                      { label: "Waktu ambil antrian", value: formatTime(active.queued_at) },
+                      { label: activeStatus === "serving" ? "Durasi layanan" : "Total panggilan", value: activeStatus === "serving" ? formatRunningTimer(active.started_at ?? active.queued_at, now) : `${active.call_count} kali` },
                     ].map((item) => (
                       <div key={item.label} className="px-4 py-4 text-center">
-                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">{item.label}</p>
-                        <p className="mt-1 truncate text-sm font-extrabold text-ink" title={item.value}>{item.value}</p>
+                        <p className="text-[11px] font-medium text-muted">{item.label}</p>
+                        <p className="mt-1 truncate text-sm font-normal text-ink tabular-nums" title={item.value}>{item.value}</p>
                       </div>
                     ))}
                   </div>
                   <div className="p-5 sm:p-6">
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <Button variant="primary" size="lg" icon="megaphone" loading={actionLoading === "call-next"} disabled={Boolean(active) || actionLoading !== null} onClick={() => void runAction("call-next")}>Panggil berikutnya</Button>
-                      <Button variant="secondary" icon="bell" loading={actionLoading === "recall"} disabled={actionLoading !== null} onClick={() => void runAction("recall", active.id)}>Panggil ulang</Button>
-                      <Button variant="primary" icon="play" loading={actionLoading === "start"} disabled={activeStatus !== "called" || actionLoading !== null} onClick={() => void runAction("start", active.id)}>Mulai layanan</Button>
-                      {!crmStatus?.enabled || crmStatus.can_finish ? (
-                        <Button variant="gold" icon="flag" loading={actionLoading === "finish"} disabled={activeStatus !== "serving" || actionLoading !== null} onClick={() => setFinishOpen(true)}>Selesaikan</Button>
-                      ) : (
-                        <Button variant="secondary" icon="refresh" loading={crmChecking} disabled={activeStatus !== "serving"} onClick={() => void checkCrmStatus(active.id, true)}>Cek status CS/XRF</Button>
-                      )}
-                    </div>
+                    {activeStatus === "called" ? (
+                      <>
+                        <div className="grid gap-2.5 sm:grid-cols-2">
+                          <Button variant="outline" size="lg" icon="bell" loading={actionLoading === "recall"} disabled={actionLoading !== null} onClick={() => void runAction("recall", active.id)} className="rounded-full border-brand bg-white text-brand hover:bg-brand-soft">Panggil ulang</Button>
+                          <Button variant="primary" size="lg" icon="play" loading={actionLoading === "start"} disabled={actionLoading !== null} onClick={() => void runAction("start", active.id)} className="rounded-full">Mulai layanan</Button>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={actionLoading !== null}
+                          onClick={() => { setSkipReason(""); setSkipReasonError(null); setSkipOpen(true); }}
+                          className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-full py-2 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                        >
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 7l5 5l-5 5" /><path d="M13 7l5 5l-5 5" /></svg>
+                          <span>Lewati nomor ini</span>
+                        </button>
+                      </>
+                    ) : !crmStatus?.enabled || crmStatus.can_finish ? (
+                      <Button variant="primary" size="lg" icon="circleCheck" loading={actionLoading === "finish"} disabled={actionLoading !== null} onClick={() => setFinishOpen(true)} className="w-full rounded-full">Selesaikan layanan</Button>
+                    ) : (
+                      <Button variant="primary" size="lg" icon="refresh" loading={crmChecking} onClick={() => void checkCrmStatus(active.id, true)} className="w-full rounded-full">Cek status CS/XRF</Button>
+                    )}
                     {activeStatus === "serving" && crmStatus?.enabled && !crmStatus.can_finish ? (
                       <Alert tone="info" className="mt-3" title="Menunggu proses CS / XRF selesai">
                         {crmStatus.message || "Antrian akan selesai otomatis setelah CS menekan 'Tutup & pelanggan berikutnya' di monitor-cs."}
                       </Alert>
                     ) : null}
-                    <Button variant="ghost" icon="forward" loading={actionLoading === "skip"} disabled={activeStatus !== "called" || actionLoading !== null} onClick={() => { setSkipReason(""); setSkipReasonError(null); setSkipOpen(true); }} className="mt-2 w-full text-amber-700 hover:bg-amber-50">Lewati tiket ini</Button>
                   </div>
                 </>
               ) : (
@@ -360,14 +434,20 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
                       <path d="m108 19 2.8 6.2L117 28l-6.2 2.8L108 37l-2.8-6.2L99 28l6.2-2.8Z" fill="#e2bf50" />
                     </svg>
                   </div>
-                  <h3 className="text-lg font-black text-ink sm:text-xl">Siap memanggil antrian</h3>
-                  <p className="mt-1 text-sm text-muted">Panggil nomor berikutnya ke {dashboard.counter.name}.</p>
+                  <h3 className="text-lg font-semibold text-ink sm:text-xl">
+                    {dashboard.waiting.length ? "Siap memanggil antrian" : "Belum ada antrian"}
+                  </h3>
+                  <p className="mt-1 text-sm text-muted">
+                    {dashboard.waiting.length
+                      ? `Panggil nomor berikutnya ke ${dashboard.counter.name}.`
+                      : "Panggilan dapat dilakukan setelah ada tiket aktif."}
+                  </p>
                   <Button
                     variant="primary"
                     size="lg"
                     icon="megaphone"
                     loading={actionLoading === "call-next"}
-                    disabled={actionLoading !== null}
+                    disabled={dashboard.waiting.length === 0 || actionLoading !== null}
                     onClick={() => void runAction("call-next")}
                     className="mt-6 min-w-64 rounded-full"
                   >
@@ -378,8 +458,8 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
             </Card>
             <Card className="overflow-hidden">
               <div className="flex items-center justify-between border-b border-line bg-white px-5 py-4">
-                <h2 className="font-black text-ink">Daftar tunggu</h2>
-                <span className="rounded-full bg-brand-soft px-3 py-1.5 text-xs font-black text-brand">{dashboard.waiting.length} tiket</span>
+                <h2 className="font-medium text-ink">Daftar tunggu</h2>
+                <span className="rounded-full bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand">{dashboard.waiting.length} tiket</span>
               </div>
               {dashboard.waiting.length ? (
                 <ol className="max-h-[620px] divide-y divide-line overflow-y-auto">
@@ -389,20 +469,20 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <p className="font-black text-ink">{ticket.ticket_code}</p>
-                          {index === 0 ? <Badge tone="gold" className="!px-2 !py-1 !text-[9px]">Berikutnya</Badge> : null}
+                          {index === 0 ? <span className="rounded-full bg-brand px-2.5 py-0.5 text-[10px] font-medium text-white">Berikutnya</span> : null}
                           {ticket.call_count > 0 ? <Icon name="rotateLeft" className="text-amber-500" title="Telah dipanggil sebelumnya" /> : null}
                         </div>
-                        <p className="truncate text-xs font-semibold text-muted">{ticket.customer_name || "Pelanggan umum"} · {ticket.service.name}</p>
+                        <p className="truncate text-xs font-normal text-muted">{ticket.customer_name || "Pelanggan umum"} · {formatSentenceCase(ticket.service.name)}</p>
                       </div>
                       <div className="shrink-0 text-right">
-                        <p className="text-xs font-extrabold text-ink">{formatTime(ticket.queued_at)}</p>
+                        <p className="text-xs font-semibold text-ink">{formatTime(ticket.queued_at)}</p>
                         <p className="mt-0.5 text-[10px] text-muted">{elapsedMinutes(ticket.queued_at)} menit lalu</p>
                       </div>
                     </li>
                   ))}
                 </ol>
               ) : (
-                <EmptyState icon="users" title="Daftar tunggu kosong" description="Semua tiket telah dipanggil atau tidak ada antrian baru untuk layanan ini." />
+                <EmptyState icon="users" title="Semua pelanggan sudah terlayani" description="Saat ini tidak ada antrian yang menunggu." />
               )}
             </Card>
           </div>
@@ -413,11 +493,15 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
       <Modal
         open={skipOpen}
         onClose={() => { if (!actionLoading) setSkipOpen(false); }}
-        title={`Lewati tiket ${active?.ticket_code ?? ""}?`}
-        description="Masukkan keterangan alasan melewati tiket. Setelah klik Yakin, tiket dilewati dan link tracking pelanggan akan langsung hangus."
+        title={`Lewati nomor ${active?.ticket_code ?? ""}?`}
+        description="Masukkan keterangan alasan melewati nomor. Tiket yang dilewati tidak akan dipanggil ulang secara otomatis."
         size="sm"
       >
         <div className="space-y-4">
+          <div className="flex items-center gap-2 text-red-600">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 9v4" /><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z" /><path d="M12 16h.01" /></svg>
+            <span className="text-xs font-medium">Tindakan ini akan melewati nomor aktif</span>
+          </div>
           <Field label="Keterangan" htmlFor="skip-reason" required>
             <Textarea
               id="skip-reason"
@@ -431,15 +515,13 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
             />
           </Field>
           {skipReasonError ? <Alert tone="danger">{skipReasonError}</Alert> : null}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setSkipOpen(false)} disabled={actionLoading !== null}>
-              Batal
-            </Button>
+          <div className="grid grid-cols-2 gap-2.5">
             <Button
               type="button"
-              variant="primary"
+              variant="outline"
               loading={actionLoading === "skip"}
               disabled={actionLoading !== null}
+              className="w-full rounded-full border-red-500 text-red-600 hover:bg-red-50"
               onClick={() => {
                 const reason = skipReason.trim();
                 if (!reason) {
@@ -449,7 +531,10 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
                 if (active) void runAction("skip", active.id, { reason });
               }}
             >
-              Yakin
+              Lewati nomor
+            </Button>
+            <Button type="button" variant="primary" className="w-full rounded-full" onClick={() => setSkipOpen(false)} disabled={actionLoading !== null}>
+              Batalkan
             </Button>
           </div>
         </div>

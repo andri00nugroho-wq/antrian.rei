@@ -37,7 +37,7 @@ export function DisplayBrand() {
         sizes="48px"
         className="h-10 w-10 shrink-0 object-contain sm:h-11 sm:w-11"
       />
-      <span className="gold-text whitespace-nowrap text-sm font-extrabold normal-case sm:text-base">Raja Emas Indonesia</span>
+      <span className="whitespace-nowrap font-sans text-sm font-bold uppercase text-[#8f670c] sm:text-base">Raja Emas Indonesia</span>
     </div>
   );
 }

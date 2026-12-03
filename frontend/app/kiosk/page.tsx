@@ -149,7 +149,7 @@ export default function KioskPage() {
   const phoneError = useMemo(() => {
     if (!touchedPhone) return "";
     if (!phoneDigits.length) return "Nomor HP wajib diisi";
-    if (phoneDigits.length < 8) return "Nomor HP minimal 8 digit";
+    if (phoneDigits.length < 8) return "Format nomor HP belum sesuai";
     return "";
   }, [touchedPhone, phoneDigits]);
 
@@ -235,7 +235,9 @@ export default function KioskPage() {
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
-  const branchName = formatBranchDisplayName(branchLabel || branchCode);
+  const branchName = formatBranchDisplayName(branchLabel || branchCode)
+    .replace(/^Raja Emas Indonesia\s*[-\u2013]\s*/i, "")
+    .replace(/\s*-\s*/g, " \u2013 ");
 
   return (
     <div className="relative flex min-h-dvh flex-col overflow-x-hidden bg-[#f6f6ff] text-[#0f052c]">
@@ -286,7 +288,7 @@ export default function KioskPage() {
               >
                 Selamat datang di Raja Emas Indonesia
               </h2>
-              <p className="flex items-center gap-2 text-base text-[#525252]">
+              <p className="flex items-start gap-2 text-base text-[#525252]">
                 <svg
                   width="20"
                   height="20"
@@ -297,7 +299,7 @@ export default function KioskPage() {
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   aria-hidden="true"
-                  className="shrink-0"
+                  className="mt-0.5 shrink-0"
                 >
                   <path d="M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" />
                   <path d="M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0" />
@@ -393,7 +395,7 @@ export default function KioskPage() {
               <form onSubmit={submitTicket} className="flex flex-col gap-5">
                 {/* Step 1: Data diri */}
                 <div className="flex flex-col gap-3">
-                  <h2 className="flex items-center gap-2.5 text-base font-medium text-[#0f052c]">
+                  <h2 className="flex items-center gap-2.5 text-base font-normal text-[#0f052c]">
                     <span
                       aria-hidden="true"
                       className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#eceafe] text-[13px] font-semibold text-[#371f76]"
@@ -417,17 +419,16 @@ export default function KioskPage() {
                         onBlur={() => setTouchedPhone(true)}
                         placeholder="08xx-xxxx-xxxx"
                         className={cx(
-                          "h-14 w-full rounded-xl border bg-white/80 px-4 text-lg text-[#0f052c] placeholder:text-[#737373] focus:outline-none focus:ring-3 focus:ring-[#d7d4fc]",
+                          "h-14 w-full rounded-xl border bg-white px-4 text-lg text-[#0f052c] placeholder:text-[#737373] focus:outline-none focus:ring-3 focus:ring-[#d7d4fc] [&:-webkit-autofill]:shadow-[inset_0_0_0_1000px_#ffffff] [&:-webkit-autofill]:[-webkit-text-fill-color:#0f052c]",
                           phoneError
                             ? "border-[#dc2626] focus:border-[#dc2626]"
                             : "border-[#d4d4d4] focus:border-[#371f76]",
                         )}
                       />
                       {phoneError ? (
-                        <p className="text-xs font-medium text-[#dc2626]">{phoneError}</p>
-                      ) : lookupFound ? (
-                        <p className="text-xs font-medium text-[#15803d]">
-                          Nomor sudah terdaftar — nama otomatis terisi.
+                        <p className="flex items-center gap-1.5 text-xs font-medium text-[#dc2626]">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0"><circle cx="12" cy="12" r="9" /><path d="M12 8v4" /><path d="M12 16h.01" /></svg>
+                          <span>{phoneError}</span>
                         </p>
                       ) : null}
                     </div>
@@ -445,14 +446,17 @@ export default function KioskPage() {
                         onBlur={() => setTouchedName(true)}
                         placeholder="Masukkan nama lengkap"
                         className={cx(
-                          "h-14 w-full rounded-xl border bg-white/80 px-4 text-lg text-[#0f052c] placeholder:text-[#737373] focus:outline-none focus:ring-3 focus:ring-[#d7d4fc]",
+                          "h-14 w-full rounded-xl border bg-white px-4 text-lg text-[#0f052c] placeholder:text-[#737373] focus:outline-none focus:ring-3 focus:ring-[#d7d4fc] [&:-webkit-autofill]:shadow-[inset_0_0_0_1000px_#ffffff] [&:-webkit-autofill]:[-webkit-text-fill-color:#0f052c]",
                           nameError
                             ? "border-[#dc2626] focus:border-[#dc2626]"
                             : "border-[#d4d4d4] focus:border-[#371f76]",
                         )}
                       />
                       {nameError ? (
-                        <p className="text-xs font-medium text-[#dc2626]">{nameError}</p>
+                        <p className="flex items-center gap-1.5 text-xs font-medium text-[#dc2626]">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0"><circle cx="12" cy="12" r="9" /><path d="M12 8v4" /><path d="M12 16h.01" /></svg>
+                          <span>{nameError}</span>
+                        </p>
                       ) : null}
                     </div>
                   </div>
@@ -462,7 +466,7 @@ export default function KioskPage() {
 
                 {/* Step 2: Pilih layanan */}
                 <div className="flex flex-col gap-3">
-                  <h2 className="flex items-center gap-2.5 text-base font-bold text-[#0f052c]">
+                  <h2 className="flex items-center gap-2.5 text-base font-normal text-[#0f052c]">
                     <span
                       aria-hidden="true"
                       className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#eceafe] text-[13px] font-semibold text-[#371f76]"
@@ -514,7 +518,7 @@ export default function KioskPage() {
                               </svg>
                             </span>
                             <span className="flex min-w-0 flex-1 flex-col">
-                              <span className="truncate text-[17px] font-bold leading-tight text-[#0f052c]">
+                              <span className="truncate text-[17px] font-medium leading-tight text-[#0f052c]">
                                 {formatKioskServiceName(service.name)}
                               </span>
                               <span className="text-sm text-[#525252]">

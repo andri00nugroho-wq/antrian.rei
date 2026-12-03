@@ -463,7 +463,7 @@ export default function TvPage() {
 
       <a href="#tv-content" className="skip-link">Lewati ke informasi antrian</a>
 
-      <header className="tv-target-header tv-v1-navbar relative z-10 shrink-0 border-b border-white/60">
+      <header className="tv-target-header tv-v1-navbar relative z-10 min-h-[76px] shrink-0 border-b border-white/60 py-3">
         <div className="tv-target-header-inner mx-auto flex h-full w-full max-w-[1920px] items-center justify-between gap-2 px-4 sm:px-6 lg:px-10">
           <div className="tv-target-brand inline-flex min-w-0 items-center gap-2.5">
             <Image
@@ -475,7 +475,7 @@ export default function TvPage() {
               className="tv-target-brand-mark h-8 w-8 shrink-0 object-contain"
               priority
             />
-            <span className="tv-target-brand-name gold-text whitespace-nowrap text-sm font-extrabold uppercase sm:text-base">Raja Emas Indonesia</span>
+            <span className="tv-target-brand-name whitespace-nowrap font-sans text-sm font-bold uppercase text-[#8f670c] sm:text-base">Raja Emas Indonesia</span>
           </div>
 
           <div className="tv-target-header-tools flex flex-wrap items-center justify-end gap-2.5 sm:gap-3.5">
@@ -538,8 +538,11 @@ export default function TvPage() {
                   Selamat datang di Raja Emas Indonesia
                 </h1>
                 <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#525252] sm:text-sm">
-                  <Icon name="location" className="text-[#525252]" />
-                  <span>{display?.branch?.name ?? branchCode}</span>
+                  <svg className="h-4 w-4 shrink-0 text-[#525252]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 21s-6-5.686-6-10a6 6 0 1 1 12 0c0 4.314-6 10-6 10z" />
+                    <circle cx="12" cy="11" r="2.5" />
+                  </svg>
+                  <span>{(display?.branch?.name ?? branchCode).replace(/\s*-\s*/g, " \u2013 ")}</span>
                 </p>
               </div>
               {refreshing ? (
@@ -561,22 +564,22 @@ export default function TvPage() {
                   )}
                 >
                   <div className="tv-target-queue-main flex flex-col items-center text-center">
-                    <span className="tv-target-ticket-label inline-flex items-center rounded-full border border-[#eceafe] bg-[#f6f6ff] px-3 py-0.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#5436aa] sm:text-xs">
+                    <span className="tv-target-ticket-label text-xs font-medium tracking-normal text-[#737373] sm:text-sm">
                       Nomor antrian
                     </span>
                     <p
                       key={activeCall ? `${activeCall.id}-${activeCall.call_count}` : "empty"}
                       className={cx(
-                        "tv-target-ticket-code mt-1.5 font-mono text-6xl font-bold leading-none tracking-[-0.04em] text-[#371f76] drop-shadow-[0_6px_18px_rgba(55,31,118,0.16)] sm:text-[5.5rem] xl:text-[6.25rem]",
+                        "tv-target-ticket-code mt-1.5 font-mono text-6xl font-bold leading-none tracking-[-0.04em] text-[#5532aa] drop-shadow-[0_6px_18px_rgba(85,50,170,0.16)] sm:text-[5.5rem] xl:text-[6.25rem]",
                         callFlash && "tv-v1-call"
                       )}
                     >
-                      {activeCall ? activeCall.ticket_code : "—"}
+                      {activeCall ? activeCall.ticket_code : "---"}
                     </p>
-                    <p className={cx("tv-target-counter mt-2 inline-flex items-center gap-2.5 rounded-full border border-[#ead48e]/70 bg-gradient-to-r from-[#fbf7ec] to-[#f6efd9] px-4 py-1 text-xl font-bold text-[#724f10] shadow-sm sm:text-2xl", callFlash && "tv-v1-call")}>
-                      <span aria-hidden="true" className="tv-target-counter-rule h-[2.5px] w-5 rounded-full bg-[#966E0E]" />
+                    <p className={cx("tv-target-counter mt-2 inline-flex items-center gap-2.5 px-2 py-0.5 text-xl font-bold text-[#5532aa] sm:text-2xl", callFlash && "tv-v1-call")}>
+                      <span aria-hidden="true" className="tv-target-counter-rule h-[2.5px] w-5 rounded-full bg-[#5532aa]" />
                       <span>{activeCall ? activeCall.counter_name || "Loket" : "Menunggu"}</span>
-                      <span aria-hidden="true" className="tv-target-counter-rule h-[2.5px] w-5 rounded-full bg-[#966E0E]" />
+                      <span aria-hidden="true" className="tv-target-counter-rule h-[2.5px] w-5 rounded-full bg-[#5532aa]" />
                     </p>
                   </div>
 
@@ -618,18 +621,18 @@ export default function TvPage() {
                 </section>
 
                 <section
-                  aria-label="Harga jual per gram"
-                  className="tv-target-buyback tv-v1-glass flex flex-1 flex-col justify-between gap-1.5 rounded-[1.5rem] border border-white/90 px-5 py-3.5 shadow-[0_18px_42px_-18px_rgba(39,19,88,0.16),0_2px_8px_rgba(15,5,44,0.04)] sm:px-6 sm:py-4 md:min-h-0"
+                  aria-label="Harga beli per gram"
+                  className="tv-target-buyback tv-v1-glass flex flex-col gap-2 rounded-[1.5rem] border border-white/90 px-5 py-3.5 shadow-[0_18px_42px_-18px_rgba(39,19,88,0.16),0_2px_8px_rgba(15,5,44,0.04)] sm:px-6 sm:py-4 md:min-h-0"
                 >
                   <div className="flex shrink-0 items-baseline justify-between gap-2">
                     <h2 className="tv-target-buyback-title text-base font-bold text-[#0f052c] sm:text-lg">
-                      Harga jual <span className="text-xs font-normal text-[#737373]">(per gram)</span>
+                      Harga beli <span className="text-xs font-normal text-[#737373]">(per gram)</span>
                     </h2>
                   </div>
                   {buybackItems.length ? (
-                    <ul className="tv-target-buyback-list flex flex-1 flex-col justify-evenly divide-y divide-[#eceafe]">
+                    <ul className="tv-target-buyback-list flex flex-col divide-y divide-[#eceafe]">
                       {buybackItems.map((row, idx) => (
-                        <li key={`${row.produk}-${idx}`} className="tv-target-buyback-row flex items-baseline justify-between gap-3 py-1">
+                        <li key={`${row.produk}-${idx}`} className="tv-target-buyback-row flex items-baseline justify-between gap-3 py-1.5">
                           <span className="tv-target-buyback-name truncate text-sm font-medium text-[#525252] sm:text-[0.9375rem]" title={row.produk}>
                             {formatGoldProductName(row.produk)}
                           </span>
