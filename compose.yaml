@@ -147,9 +147,7 @@ services:
     logging: *default-logging
 
   proxy:
-    build:
-      context: ./proxy
-      dockerfile: Dockerfile
+    image: caddy:2-alpine
     restart: unless-stopped
     mem_limit: 128m
     cpus: "0.5"

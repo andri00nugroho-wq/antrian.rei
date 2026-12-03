@@ -36,7 +36,7 @@ _POLICIES = (
     RatePolicy("kiosk-lookup", 60, 60),
     RatePolicy("auth-me", 120, 60),
     RatePolicy("auth-password", 10, 300),
-    RatePolicy("prices", 120, 60),
+    RatePolicy("prices", 1200, 60),
     RatePolicy("display", 240, 60),
     RatePolicy("superadmin", 180, 60),
     RatePolicy("admin", 180, 60),
