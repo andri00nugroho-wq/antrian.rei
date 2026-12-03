@@ -80,7 +80,8 @@ services:
     image: antrian-backend:local
     build:
       context: .
-      dockerfile: Dockerfile.backend
+      dockerfile: Dockerfile
+      target: backend
     restart: unless-stopped
     mem_limit: 512m
     cpus: "1.0"
@@ -127,7 +128,8 @@ services:
   frontend:
     build:
       context: .
-      dockerfile: Dockerfile.frontend
+      dockerfile: Dockerfile
+      target: frontend
       args:
         BACKEND_API_URL: http://backend:8000
         NEXT_PUBLIC_TRACKING_BASE_URL: ${NEXT_PUBLIC_TRACKING_BASE_URL:-}
