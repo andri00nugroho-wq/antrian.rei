@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     admin_email: str = ""
     admin_password: SecretStr = SecretStr("")
 
+    dial_api_enabled: bool = False
+    dial_api_url: str = "https://devapi.dial.id/waba/v2/message"
+    dial_api_key: SecretStr = SecretStr("")
+    dial_api_password: SecretStr = SecretStr("")
+    dial_client_sid: str = ""
     dial_id_webhook_secret: SecretStr = Field(
         default=SecretStr(""),
         validation_alias=AliasChoices(
@@ -77,6 +82,21 @@ class Settings(BaseSettings):
         dial_id_secret = self.dial_id_webhook_secret.get_secret_value()
         if dial_id_secret and len(dial_id_secret) < 32:
             raise ValueError("DIAL_WEBHOOK_SECRET minimal 32 karakter")
+        if self.dial_api_enabled:
+            missing = [
+                name
+                for name, value in (
+                    ("DIAL_API_URL", self.dial_api_url),
+                    ("DIAL_API_KEY", self.dial_api_key.get_secret_value()),
+                    ("DIAL_API_PASSWORD", self.dial_api_password.get_secret_value()),
+                    ("DIAL_CLIENT_SID", self.dial_client_sid),
+                )
+                if not value
+            ]
+            if missing:
+                raise ValueError(f"Konfigurasi Dial.id API belum lengkap: {', '.join(missing)}")
+            if self.environment == "production" and not self.dial_api_url.startswith("https://"):
+                raise ValueError("DIAL_API_URL production harus menggunakan HTTPS")
         if self.environment == "production" and not self.public_base_url.startswith("https://"):
             if not self.public_base_url.startswith(("http://localhost", "http://127.0.0.1")):
                 raise ValueError("PUBLIC_BASE_URL production harus menggunakan HTTPS")

@@ -13,6 +13,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from .config import get_settings
 from .database import SessionLocal
 from .models import (
     Branch,
@@ -29,7 +30,7 @@ from .models import (
     WaSession,
 )
 from .services.activity_service import record_activity, record_ticket_activity
-from .services.whatsapp import WaGatewayError
+from .services.whatsapp import DialClient, WaGatewayError
 from .services.branch_service import get_branch_by_id, resolve_branch_wa_config
 from .services.jobs import (
     JOB_GROUP,
@@ -370,6 +371,13 @@ async def handle_status(db, data: dict[str, Any], branch_id: uuid.UUID) -> None:
         await db.commit()
 
 
+_DIAL_DEFAULT_TEMPLATES = {
+    "ticket": "tiketditerbitkan",
+    "called": "nomordipanggil",
+    "completed": "re_minta_ulasan",
+}
+
+
 async def process_wa_send(db, payload: dict[str, Any], branch_id: uuid.UUID) -> None:
     result = await db.execute(
         select(WaMessage)
@@ -380,9 +388,62 @@ async def process_wa_send(db, payload: dict[str, Any], branch_id: uuid.UUID) -> 
     if not message or message.delivery_status in {DeliveryStatus.SENT, DeliveryStatus.DELIVERED, DeliveryStatus.READ}:
         return
     branch = await get_branch_by_id(db, branch_id)
-    wa_config = await resolve_branch_wa_config(db, branch)
-    if not branch.active or not wa_config:
-        raise WaGatewayError("WhatsApp gateway dinonaktifkan (tanpa api.co.id)", retryable=False)
+    if not branch.active:
+        raise WaGatewayError("Cabang nonaktif", retryable=False)
+
+    settings = get_settings()
+    if not settings.dial_api_enabled:
+        raise WaGatewayError("Dial.id WhatsApp API belum diaktifkan (DIAL_API_ENABLED=false)", retryable=False)
+
+    meta_templates = await get_setting(db, "wa_meta_templates", {}, branch_id=branch_id)
+    custom_template = (
+        str(meta_templates.get(message.kind) or "").strip() if isinstance(meta_templates, dict) else ""
+    )
+    template_name = custom_template or _DIAL_DEFAULT_TEMPLATES.get(message.kind, "")
+    if not template_name:
+        raise WaGatewayError(f"Template Dial.id untuk jenis '{message.kind}' belum dikonfigurasi", retryable=False)
+
+    body_params: dict[str, str] = {}
+    if message.ticket_id:
+        ticket = await db.scalar(
+            select(Ticket)
+            .options(selectinload(Ticket.service), selectinload(Ticket.counter))
+            .where(Ticket.id == message.ticket_id)
+        )
+        if ticket:
+            customer_label = ticket.customer_name or "Customer"
+            if message.kind == "ticket":
+                body_params = {
+                    "{{1}}": customer_label,
+                    "{{2}}": ticket.ticket_code,
+                    "{{3}}": ticket.service.name if ticket.service else "-",
+                    "{{4}}": public_ticket_url(ticket.token),
+                }
+            elif message.kind == "called":
+                body_params = {
+                    "{{1}}": customer_label,
+                    "{{2}}": ticket.ticket_code,
+                    "{{3}}": ticket.counter.name if ticket.counter else "Loket",
+                }
+            elif message.kind == "completed":
+                body_params = {
+                    "{{1}}": customer_label,
+                    "{{2}}": ticket.ticket_code,
+                    "{{3}}": f"{settings.effective_tracking_base_url}/r/{ticket.token}",
+                }
+
+    client = DialClient()
+    provider_id = await client.send_template(
+        payload["phone"],
+        template_name,
+        body_params,
+        ref_id=str(message.id),
+    )
+    message.delivery_status = DeliveryStatus.SENT
+    message.provider_message_id = provider_id
+    message.sent_at = utcnow()
+    message.error = None
+    await db.commit()
 
 
 async def process_ticket_reminder(db, payload: dict[str, Any], branch_id: uuid.UUID) -> None:

@@ -12,6 +12,11 @@ x-backend-environment: &backend-environment
   BUSINESS_TIMEZONE: ${BUSINESS_TIMEZONE:-Asia/Jakarta}
   PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost}
   TRACKING_BASE_URL: ${TRACKING_BASE_URL:-}
+  DIAL_API_ENABLED: ${DIAL_API_ENABLED:-false}
+  DIAL_API_URL: ${DIAL_API_URL:-https://devapi.dial.id/waba/v2/message}
+  DIAL_API_KEY: ${DIAL_API_KEY:-}
+  DIAL_API_PASSWORD: ${DIAL_API_PASSWORD:-}
+  DIAL_CLIENT_SID: ${DIAL_CLIENT_SID:-}
   DIAL_WEBHOOK_SECRET: ${DIAL_WEBHOOK_SECRET:-${DIAL_ID_WEBHOOK_SECRET:-}}
   REI_BRANCH_API_URL: ${REI_BRANCH_API_URL:-https://rei-api.rajaemas.dev/api/branches.php}
   REI_BRANCH_API_KEY: ${REI_BRANCH_API_KEY:-}

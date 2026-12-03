@@ -1,6 +1,10 @@
 import re
 from typing import Any
 
+import httpx
+
+from ..config import get_settings
+
 
 class WaGatewayError(RuntimeError):
     def __init__(
@@ -89,3 +93,77 @@ def normalize_phone(phone: str) -> str:
     if len(digits) < 10 or len(digits) > 15 or not digits.startswith("62"):
         raise WaGatewayError("Nomor WhatsApp tidak valid", retryable=False)
     return digits
+
+
+class DialClient:
+    """Outbound WhatsApp template client for Dial.id WABA v2 API."""
+
+    def __init__(
+        self,
+        *,
+        api_url: str | None = None,
+        api_key: str | None = None,
+        api_password: str | None = None,
+        client_sid: str | None = None,
+    ) -> None:
+        settings = get_settings()
+        self.api_url = (api_url or settings.dial_api_url).strip()
+        self.api_key = (api_key or settings.dial_api_key.get_secret_value()).strip()
+        self.api_password = (api_password or settings.dial_api_password.get_secret_value()).strip()
+        self.client_sid = (client_sid or settings.dial_client_sid).strip()
+
+    async def send_template(
+        self,
+        phone: str,
+        template_name: str,
+        body_params: dict[str, str],
+        *,
+        ref_id: str,
+    ) -> str | None:
+        if not self.api_url or not self.api_key or not self.api_password or not self.client_sid:
+            raise WaGatewayError("Konfigurasi Dial.id API belum lengkap", retryable=False)
+
+        to_phone = normalize_phone(phone)
+        payload = {
+            "clientSid": self.client_sid,
+            "refId": ref_id,
+            "key": self.api_key,
+            "to": to_phone,
+            "template": {
+                "name": template_name,
+                "body": body_params,
+            },
+        }
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                response = await client.post(
+                    self.api_url,
+                    json=payload,
+                    auth=(self.api_key, self.api_password),
+                )
+        except httpx.TimeoutException as exc:
+            raise WaGatewayError("Timeout menghubungi Dial.id API", retryable=True) from exc
+        except httpx.HTTPError as exc:
+            raise WaGatewayError(f"Gagal menghubungi Dial.id API: {exc}", retryable=True) from exc
+
+        if response.status_code == 429 or response.status_code >= 500:
+            raise WaGatewayError(f"Dial.id API mengembalikan HTTP {response.status_code}", retryable=True)
+        if response.status_code >= 400:
+            detail = response.text.strip()[:240]
+            raise WaGatewayError(
+                f"Dial.id API menolak permintaan (HTTP {response.status_code}): {detail}",
+                retryable=False,
+            )
+
+        try:
+            data = response.json()
+        except ValueError:
+            return ref_id
+
+        if isinstance(data, dict):
+            inner = data.get("data") if isinstance(data.get("data"), dict) else data
+            for key in ("message_id", "provider_message_id", "id", "refId"):
+                val = inner.get(key) or data.get(key)
+                if isinstance(val, (str, int)) and str(val).strip():
+                    return str(val).strip()
+        return ref_id
