@@ -121,4 +121,21 @@ def _extract_branch_wa_config(branch: Branch) -> ResolvedWaConfig | None:
 
 
 async def resolve_branch_wa_config(db: AsyncSession, branch: Branch) -> ResolvedWaConfig | None:
+    if not branch.active:
+        return None
+    settings = get_settings()
+    if (
+        settings.dial_api_enabled
+        and settings.dial_client_sid
+        and settings.dial_api_key.get_secret_value()
+        and settings.dial_api_password.get_secret_value()
+    ):
+        return ResolvedWaConfig(
+            enabled=True,
+            api_base_url=settings.dial_api_url,
+            auth_token=settings.dial_api_key.get_secret_value(),
+            wa_number="",
+            phone_number_id=settings.dial_client_sid,
+            webhook_secret=settings.dial_id_webhook_secret.get_secret_value(),
+        )
     return None
