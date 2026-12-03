@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     dial_api_key: SecretStr = SecretStr("")
     dial_api_password: SecretStr = SecretStr("")
     dial_client_sid: str = ""
+    shortener_enabled: bool = False
+    shortener_api_url: str = "https://worker.rajaemas.cloud/api/shorten"
+    shortener_api_key: SecretStr = SecretStr("")
     dial_id_webhook_secret: SecretStr = Field(
         default=SecretStr(""),
         validation_alias=AliasChoices(
@@ -97,6 +100,11 @@ class Settings(BaseSettings):
                 raise ValueError(f"Konfigurasi Dial.id API belum lengkap: {', '.join(missing)}")
             if self.environment == "production" and not self.dial_api_url.startswith("https://"):
                 raise ValueError("DIAL_API_URL production harus menggunakan HTTPS")
+        if self.shortener_enabled:
+            if not self.shortener_api_url or not self.shortener_api_key.get_secret_value():
+                raise ValueError("SHORTENER_API_URL dan SHORTENER_API_KEY wajib diisi saat SHORTENER_ENABLED=true")
+            if self.environment == "production" and not self.shortener_api_url.startswith("https://"):
+                raise ValueError("SHORTENER_API_URL production harus menggunakan HTTPS")
         if self.environment == "production" and not self.public_base_url.startswith("https://"):
             if not self.public_base_url.startswith(("http://localhost", "http://127.0.0.1")):
                 raise ValueError("PUBLIC_BASE_URL production harus menggunakan HTTPS")

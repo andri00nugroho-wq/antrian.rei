@@ -30,6 +30,7 @@ from .models import (
     WaSession,
 )
 from .services.activity_service import record_activity, record_ticket_activity
+from .services.shortener import shorten_url
 from .services.whatsapp import DialClient, WaGatewayError
 from .services.branch_service import get_branch_by_id, resolve_branch_wa_config
 from .services.jobs import (
@@ -413,11 +414,12 @@ async def process_wa_send(db, payload: dict[str, Any], branch_id: uuid.UUID) -> 
         if ticket:
             customer_label = ticket.customer_name or "Customer"
             if message.kind == "ticket":
+                tracking_url = await shorten_url(public_ticket_url(ticket.token))
                 body_params = {
                     "{{1}}": customer_label,
                     "{{2}}": ticket.ticket_code,
                     "{{3}}": ticket.service.name if ticket.service else "-",
-                    "{{4}}": public_ticket_url(ticket.token),
+                    "{{4}}": tracking_url,
                 }
             elif message.kind == "called":
                 body_params = {
@@ -426,10 +428,11 @@ async def process_wa_send(db, payload: dict[str, Any], branch_id: uuid.UUID) -> 
                     "{{3}}": ticket.counter.name if ticket.counter else "Loket",
                 }
             elif message.kind == "completed":
+                rating_url = await shorten_url(f"{settings.effective_tracking_base_url}/r/{ticket.token}")
                 body_params = {
                     "{{1}}": customer_label,
                     "{{2}}": ticket.ticket_code,
-                    "{{3}}": f"{settings.effective_tracking_base_url}/r/{ticket.token}",
+                    "{{3}}": rating_url,
                 }
 
     client = DialClient()
