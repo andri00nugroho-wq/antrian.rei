@@ -1,3 +1,4 @@
+import hashlib
 import re
 from typing import Any
 
@@ -124,7 +125,10 @@ class DialClient:
             raise WaGatewayError("Konfigurasi Dial.id API belum lengkap", retryable=False)
 
         to_phone = normalize_phone(phone)
-        clean_ref_id = re.sub(r"[^A-Za-z0-9]", "", ref_id)[:16]
+        clean_ref_id = re.sub(r"[^A-Za-z0-9]", "", ref_id)[:30]
+        auth_token = hashlib.sha256(
+            f"{clean_ref_id}{self.api_key}{self.api_password}".encode()
+        ).hexdigest()
         payload = {
             "clientSid": self.client_sid,
             "refId": clean_ref_id,
@@ -140,7 +144,7 @@ class DialClient:
                 response = await client.post(
                     self.api_url,
                     json=payload,
-                    auth=(self.api_key, self.api_password),
+                    headers={"Authorization": auth_token},
                 )
         except httpx.TimeoutException as exc:
             raise WaGatewayError("Timeout menghubungi Dial.id API", retryable=True) from exc
@@ -159,12 +163,17 @@ class DialClient:
         try:
             data = response.json()
         except ValueError:
-            return ref_id
+            return clean_ref_id
 
         if isinstance(data, dict):
+            rc = str(data.get("rc") or "").strip()
+            if rc and rc != "1":
+                rm = str(data.get("rm") or "Permintaan ditolak Dial.id").strip()
+                retryable = rc in {"2", "5"}
+                raise WaGatewayError(f"Dial.id API error (rc={rc}): {rm}", retryable=retryable)
             inner = data.get("data") if isinstance(data.get("data"), dict) else data
             for key in ("message_id", "provider_message_id", "id", "refId"):
                 val = inner.get(key) or data.get(key)
                 if isinstance(val, (str, int)) and str(val).strip():
                     return str(val).strip()
-        return ref_id
+        return clean_ref_id

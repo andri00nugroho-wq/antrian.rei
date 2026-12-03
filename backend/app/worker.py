@@ -416,23 +416,22 @@ async def process_wa_send(db, payload: dict[str, Any], branch_id: uuid.UUID) -> 
             if message.kind == "ticket":
                 tracking_url = await shorten_url(public_ticket_url(ticket.token))
                 body_params = {
-                    "{{1}}": customer_label,
-                    "{{2}}": ticket.ticket_code,
-                    "{{3}}": ticket.service.name if ticket.service else "-",
-                    "{{4}}": tracking_url,
+                    "{{1}}": ticket.ticket_code,
+                    "{{2}}": customer_label,
+                    "{{3}}": ticket.phone or str(payload.get("phone") or "-"),
+                    "{{4}}": ticket.service.name if ticket.service else "-",
+                    "{{5}}": tracking_url,
                 }
             elif message.kind == "called":
                 body_params = {
-                    "{{1}}": customer_label,
-                    "{{2}}": ticket.ticket_code,
-                    "{{3}}": ticket.counter.name if ticket.counter else "Loket",
+                    "{{1}}": ticket.ticket_code,
+                    "{{2}}": ticket.counter.name if ticket.counter else "Loket",
                 }
             elif message.kind == "completed":
                 rating_url = await shorten_url(f"{settings.effective_tracking_base_url}/r/{ticket.token}")
                 body_params = {
-                    "{{1}}": customer_label,
-                    "{{2}}": ticket.ticket_code,
-                    "{{3}}": rating_url,
+                    "{{1}}": ticket.ticket_code,
+                    "{{2}}": rating_url,
                 }
 
     client = DialClient()
