@@ -8,7 +8,7 @@ import { LoginScreen } from "@/components/login-screen";
 import { Alert, Badge, Button, Card, ConnectionBadge, EmptyState, ErrorState, Field, LoadingState, Modal, Select, Textarea, TicketBadge } from "@/components/ui";
 import { api, clearAccessToken, getAccessToken, setAccessToken, setStoredUser } from "@/lib/api";
 import { elapsedMinutes, errorMessage, formatTime } from "@/lib/format";
-import type { Counter, CounterDashboard, Service, Ticket, TicketActionResult, User } from "@/lib/types";
+import type { Counter, CounterDashboard, CrmTicketStatus, Service, Ticket, TicketActionResult, User } from "@/lib/types";
 import { useQueueSocket } from "@/lib/ws";
 
 type PanelAction = "call-next" | "recall" | "skip" | "start" | "finish";
@@ -180,6 +180,32 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
 
   const active = dashboard?.active_ticket ?? null;
   const activeStatus = active?.status;
+  const [crmStatus, setCrmStatus] = useState<CrmTicketStatus | null>(null);
+  const [crmChecking, setCrmChecking] = useState(false);
+
+  const checkCrmStatus = useCallback(async (ticketId: Ticket["id"], manual = false) => {
+    if (manual) setCrmChecking(true);
+    try {
+      const res = await api.counterTicketCrmStatus(ticketId);
+      setCrmStatus(res);
+    } catch {
+      // Keep previous status if transient error occurs.
+    } finally {
+      if (manual) setCrmChecking(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeStatus !== "serving" || !active?.id) {
+      setCrmStatus(null);
+      return;
+    }
+    void checkCrmStatus(active.id);
+    const timer = setInterval(() => {
+      void checkCrmStatus(active.id);
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [activeStatus, active?.id, checkCrmStatus]);
 
   return (
     <main className="relative min-h-dvh overflow-x-hidden bg-[#f6f6ff] text-[#0f052c]">
@@ -288,8 +314,17 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
                       <Button variant="primary" size="lg" icon="megaphone" loading={actionLoading === "call-next"} disabled={Boolean(active) || actionLoading !== null} onClick={() => void runAction("call-next")}>Panggil berikutnya</Button>
                       <Button variant="secondary" icon="bell" loading={actionLoading === "recall"} disabled={actionLoading !== null} onClick={() => void runAction("recall", active.id)}>Panggil ulang</Button>
                       <Button variant="primary" icon="play" loading={actionLoading === "start"} disabled={activeStatus !== "called" || actionLoading !== null} onClick={() => void runAction("start", active.id)}>Mulai layanan</Button>
-                      <Button variant="gold" icon="flag" loading={actionLoading === "finish"} disabled={activeStatus !== "serving" || actionLoading !== null} onClick={() => setFinishOpen(true)}>Selesaikan</Button>
+                      {!crmStatus?.enabled || crmStatus.can_finish ? (
+                        <Button variant="gold" icon="flag" loading={actionLoading === "finish"} disabled={activeStatus !== "serving" || actionLoading !== null} onClick={() => setFinishOpen(true)}>Selesaikan</Button>
+                      ) : (
+                        <Button variant="secondary" icon="refresh" loading={crmChecking} disabled={activeStatus !== "serving"} onClick={() => void checkCrmStatus(active.id, true)}>Cek status CS/XRF</Button>
+                      )}
                     </div>
+                    {activeStatus === "serving" && crmStatus?.enabled && !crmStatus.can_finish ? (
+                      <Alert tone="info" className="mt-3" title="Menunggu proses CS / XRF selesai">
+                        {crmStatus.message || "Tombol Selesaikan akan muncul setelah transaksi selesai di monitor-cs."}
+                      </Alert>
+                    ) : null}
                     <Button variant="ghost" icon="forward" loading={actionLoading === "skip"} disabled={activeStatus !== "called" || actionLoading !== null} onClick={() => { setSkipReason(""); setSkipReasonError(null); setSkipOpen(true); }} className="mt-2 w-full text-amber-700 hover:bg-amber-50">Lewati tiket ini</Button>
                   </div>
                 </>

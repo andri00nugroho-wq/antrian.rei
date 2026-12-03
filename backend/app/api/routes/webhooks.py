@@ -16,6 +16,7 @@ from ...models import Branch, QrToken, SessionStatus, Ticket, TicketStatus, WaMe
 from ...services.whatsapp import extract_phone, extract_provider_message_id, extract_text
 from ...services.branch_service import DEFAULT_BRANCH_CODE, get_branch
 from ...services.jobs import enqueue_job
+from ...services.monitor_cs import process_monitor_cs_event
 from ...services.secrets import decrypt_secret
 
 router = APIRouter(prefix="/webhooks", tags=["Webhooks"])
@@ -266,3 +267,24 @@ async def dial_id_webhook(request: Request, db: AsyncSession = Depends(get_db)) 
         await db.rollback()
         return {"received": True, "accepted": 0}
     return {"received": True, "accepted": 1}
+
+
+@router.post("/monitor-cs")
+async def monitor_cs_webhook(request: Request, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    expected_key = get_settings().monitor_cs_api_key.get_secret_value().strip()
+    if not expected_key:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Webhook Monitor-CS belum dikonfigurasi")
+
+    auth_header = request.headers.get("Authorization", "").strip()
+    supplied_key = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
+    if not supplied_key or not hmac.compare_digest(supplied_key, expected_key):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Kunci API tidak valid")
+
+    try:
+        payload = await request.json()
+    except (ValueError, UnicodeDecodeError):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="JSON tidak valid") from None
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Payload harus berupa objek JSON")
+
+    return await process_monitor_cs_event(db, payload)

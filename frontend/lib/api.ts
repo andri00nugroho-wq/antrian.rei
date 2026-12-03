@@ -18,6 +18,7 @@ import type {
   BusyHoursReport,
   Counter,
   CounterDashboard,
+  CrmTicketStatus,
   CustomerApiConfig,
   CustomerApiConfigUpdate,
   CustomerListResponse,
@@ -299,6 +300,8 @@ export const api = {
   callNext: (counterId: Id, serviceId?: Id, allServices?: boolean) => post<TicketActionResult>(`/api/counters/${encodeURIComponent(String(counterId))}/call-next${queryString({ service_id: serviceId, all_services: allServices })}`),
   ticketAction: (ticketId: Id, action: "recall" | "skip" | "start" | "finish", body?: Record<string, unknown>) =>
     post<TicketActionResult>(`/api/tickets/${encodeURIComponent(String(ticketId))}/${action}`, body),
+  counterTicketCrmStatus: (ticketId: Id) =>
+    request<CrmTicketStatus>(`/api/counters/tickets/${encodeURIComponent(String(ticketId))}/crm-status`),
   dailyReport: (date: string) => request<DailyReport>(`/api/reports/daily${queryString({ date })}`),
   busyHours: (date: string) => request<BusyHoursReport>(`/api/reports/busy-hours${queryString({ date })}`),
   uploadMedia: (file: File) => {

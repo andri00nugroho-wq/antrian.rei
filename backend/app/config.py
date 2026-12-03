@@ -29,6 +29,16 @@ class Settings(BaseSettings):
     shortener_enabled: bool = False
     shortener_api_url: str = "https://worker.rajaemas.cloud/api/shorten"
     shortener_api_key: SecretStr = SecretStr("")
+    monitor_cs_enabled: bool = False
+    monitor_cs_api_base_url: str = "https://monitor-cs.rajaemas.cloud/api/antrian/v1"
+    monitor_cs_api_key: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices(
+            "MONITOR_CS_API_KEY",
+            "RAJAEMAS_ANTRIAN_KEY",
+            "monitor_cs_api_key",
+        ),
+    )
     dial_id_webhook_secret: SecretStr = Field(
         default=SecretStr(""),
         validation_alias=AliasChoices(
@@ -105,6 +115,11 @@ class Settings(BaseSettings):
                 raise ValueError("SHORTENER_API_URL dan SHORTENER_API_KEY wajib diisi saat SHORTENER_ENABLED=true")
             if self.environment == "production" and not self.shortener_api_url.startswith("https://"):
                 raise ValueError("SHORTENER_API_URL production harus menggunakan HTTPS")
+        if self.monitor_cs_enabled:
+            if not self.monitor_cs_api_base_url or not self.monitor_cs_api_key.get_secret_value():
+                raise ValueError("MONITOR_CS_API_BASE_URL dan MONITOR_CS_API_KEY wajib diisi saat MONITOR_CS_ENABLED=true")
+            if self.environment == "production" and not self.monitor_cs_api_base_url.startswith("https://"):
+                raise ValueError("MONITOR_CS_API_BASE_URL production harus menggunakan HTTPS")
         if self.environment == "production" and not self.public_base_url.startswith("https://"):
             if not self.public_base_url.startswith(("http://localhost", "http://127.0.0.1")):
                 raise ValueError("PUBLIC_BASE_URL production harus menggunakan HTTPS")

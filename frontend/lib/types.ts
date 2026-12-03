@@ -289,6 +289,16 @@ export interface SuperadminActivityFilters {
   offset?: number;
 }
 
+export interface CrmTicketStatus {
+  enabled: boolean;
+  can_finish: boolean;
+  status: string;
+  visit_status?: string | null;
+  visit_outcome?: string | null;
+  suggested_outcome?: "transacted" | "no_transaction" | null;
+  message: string;
+}
+
 export interface TicketActionResult {
   ticket: Ticket;
   message?: string;

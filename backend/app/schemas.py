@@ -353,6 +353,16 @@ class TicketAdminRead(TicketRead):
     created_at: datetime
 
 
+class CrmTicketStatusRead(BaseModel):
+    enabled: bool
+    can_finish: bool
+    status: str
+    visit_status: str | None = None
+    visit_outcome: str | None = None
+    suggested_outcome: str | None = None
+    message: str = ""
+
+
 class DisplayCalled(BaseModel):
     id: uuid.UUID
     ticket_code: str
