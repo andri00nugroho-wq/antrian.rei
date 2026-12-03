@@ -425,6 +425,12 @@ class GoldPriceRead(BaseModel):
     tabel: dict[str, GoldPriceTable]
 
 
+class GoldPriceHistoryPoint(BaseModel):
+    date: date
+    jual: int
+    beli: int
+
+
 class DisplayRead(BaseModel):
     branch: BranchIdentity
     called: list[DisplayCalled]
@@ -433,6 +439,7 @@ class DisplayRead(BaseModel):
     services: list[ServiceRead]
     tv_video: TvVideoConfig
     gold_prices: GoldPriceRead | None = None
+    gold_price_history: list[GoldPriceHistoryPoint] = Field(default_factory=list)
     server_time: datetime
 
 

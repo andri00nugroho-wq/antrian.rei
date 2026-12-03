@@ -2,9 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...database import get_db
-from ...schemas import GoldPriceRead
+from ...schemas import GoldPriceHistoryPoint, GoldPriceRead
 from ...services.branch_service import get_branch
-from ...services.gold_price_service import get_gold_prices
+from ...services.gold_price_service import get_gold_price_history, get_gold_prices
 
 router = APIRouter(prefix="/prices", tags=["Harga Emas"])
 
@@ -18,12 +18,13 @@ async def gold_prices(
 ):
     response.headers["Cache-Control"] = "public, max-age=30, s-maxage=300, stale-while-revalidate=60"
     if all_regions and not branch:
-        data = await get_gold_prices()
+        data = await get_gold_prices(db=db)
     else:
         branch_data = await get_branch(db, branch, active_only=True)
         data = await get_gold_prices(
             karat_region=branch_data.gold_karat_region,
             buyback_region=branch_data.gold_buyback_region,
+            db=db,
         )
     if data is None:
         raise HTTPException(
@@ -31,3 +32,20 @@ async def gold_prices(
             detail="Harga emas sementara tidak tersedia. Silakan coba beberapa saat lagi.",
         )
     return GoldPriceRead.model_validate(data)
+
+
+@router.get("/history", response_model=list[GoldPriceHistoryPoint])
+async def gold_price_history(
+    response: Response,
+    branch: str | None = Query(default=None, min_length=2, max_length=24),
+    days: int = Query(default=7, ge=1, le=30),
+    db: AsyncSession = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "public, max-age=30, s-maxage=300, stale-while-revalidate=60"
+    branch_data = await get_branch(db, branch, active_only=True)
+    return await get_gold_price_history(
+        db,
+        buyback_region=branch_data.gold_buyback_region,
+        karat_region=branch_data.gold_karat_region,
+        days=days,
+    )

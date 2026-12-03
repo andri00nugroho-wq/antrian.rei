@@ -30,6 +30,7 @@ from .models import (
     WaSession,
 )
 from .services.activity_service import record_activity, record_ticket_activity
+from .services.gold_price_service import get_gold_prices
 from .services.monitor_cs import poll_monitor_cs_events
 from .services.shortener import shorten_url
 from .services.whatsapp import DialClient, WaGatewayError
@@ -380,6 +381,14 @@ _DIAL_DEFAULT_TEMPLATES = {
 }
 
 
+async def _resolve_dial_template_name(db, branch_id: uuid.UUID, kind: str) -> str:
+    meta_templates = await get_setting(db, "wa_meta_templates", {}, branch_id=branch_id)
+    custom_template = (
+        str(meta_templates.get(kind) or "").strip() if isinstance(meta_templates, dict) else ""
+    )
+    return custom_template or _DIAL_DEFAULT_TEMPLATES.get(kind, "")
+
+
 async def process_wa_send(db, payload: dict[str, Any], branch_id: uuid.UUID) -> None:
     result = await db.execute(
         select(WaMessage)
@@ -397,11 +406,7 @@ async def process_wa_send(db, payload: dict[str, Any], branch_id: uuid.UUID) -> 
     if not settings.dial_api_enabled:
         raise WaGatewayError("Dial.id WhatsApp API belum diaktifkan (DIAL_API_ENABLED=false)", retryable=False)
 
-    meta_templates = await get_setting(db, "wa_meta_templates", {}, branch_id=branch_id)
-    custom_template = (
-        str(meta_templates.get(message.kind) or "").strip() if isinstance(meta_templates, dict) else ""
-    )
-    template_name = custom_template or _DIAL_DEFAULT_TEMPLATES.get(message.kind, "")
+    template_name = await _resolve_dial_template_name(db, branch_id, message.kind)
     if not template_name:
         raise WaGatewayError(f"Template Dial.id untuk jenis '{message.kind}' belum dikonfigurasi", retryable=False)
 
@@ -455,6 +460,8 @@ async def process_ticket_reminder(db, payload: dict[str, Any], branch_id: uuid.U
     )
     if not ticket or ticket.status != TicketStatus.WAITING or not ticket.phone:
         return
+    if get_settings().dial_api_enabled and not await _resolve_dial_template_name(db, branch_id, "reminder"):
+        return
     position, _, _ = await queue_metrics(db, ticket)
     if position > int(await get_setting(db, "reminder_threshold", 3, branch_id=branch_id)):
         return
@@ -480,6 +487,8 @@ async def process_survey(db, payload: dict[str, Any], branch_id: uuid.UUID) -> N
         select(Ticket).where(Ticket.id == uuid.UUID(payload["ticket_id"]), Ticket.branch_id == branch_id)
     )
     if not ticket or not ticket.phone or ticket.satisfaction_rating is not None:
+        return
+    if get_settings().dial_api_enabled and not await _resolve_dial_template_name(db, branch_id, "survey"):
         return
     result = await db.execute(
         select(WaMessage.id)
@@ -703,6 +712,7 @@ async def process_claimed_job(db: AsyncSession, job: Job) -> None:
                 non_retryable = isinstance(exc, WaGatewayError) and not exc.retryable
                 if non_retryable:
                     failed_job.max_attempts = failed_job.attempts
+                if non_retryable or failed_job.attempts >= failed_job.max_attempts:
                     message_id = failed_job.payload.get("message_id")
                     if message_id:
                         message = await failure_db.get(WaMessage, uuid.UUID(message_id))
@@ -743,6 +753,7 @@ async def process_postgres_fallback() -> bool:
 async def scheduler_tick() -> None:
     async with SessionLocal() as db:
         await ensure_defaults(db)
+        await get_gold_prices(db=db)
         branches = (await db.execute(select(Branch).where(Branch.active).order_by(Branch.code))).scalars().all()
         today = business_today()
         now = business_now()

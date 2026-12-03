@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { KioskBackground } from "@/components/kiosk-background";
 import { Icon } from "@/components/icon";
+import { TvGoldChart } from "@/components/tv-gold-chart";
 import { ErrorState, LoadingState, cx } from "@/components/ui";
 import { api, mediaUrl } from "@/lib/api";
 import { errorMessage, formatClock, formatDate, formatGoldProductName, formatTime } from "@/lib/format";
@@ -61,6 +62,7 @@ export default function TvPage() {
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [failedVideoUrl, setFailedVideoUrl] = useState<string | null>(null);
   const [loadedYouTubeUrl, setLoadedYouTubeUrl] = useState<string | null>(null);
+  const [showGoldChart, setShowGoldChart] = useState(false);
   const [callFlash, setCallFlash] = useState<CalledTicket | null>(null);
   const callFlashTimer = useRef<number | null>(null);
   const speakTimer = useRef<number | null>(null);
@@ -359,6 +361,20 @@ export default function TvPage() {
   const activeCall = calls[0] ?? serving[0] ?? null;
   const recentCalls = calls.filter((c) => c.id !== activeCall?.id).slice(0, 3);
   const nextTickets = display?.next.slice(0, 5) ?? [];
+  const hasChartHistory = Boolean(display?.gold_price_history?.length);
+
+  useEffect(() => {
+    if (!hasChartHistory) {
+      setShowGoldChart(false);
+      return;
+    }
+    const delayMs = showGoldChart ? 2 * 60 * 1000 : 3 * 60 * 1000;
+    const timer = window.setTimeout(() => {
+      setShowGoldChart((prev) => !prev);
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [hasChartHistory, showGoldChart]);
+
   const hasVideo = Boolean(display?.tv_video.enabled && videoUrl);
 
   const goldTables = display?.gold_prices ? Object.entries(display.gold_prices.tabel) : [];
@@ -634,55 +650,74 @@ export default function TvPage() {
               {/* RIGHT COLUMN: Video Perusahaan + Harga Emas Per Karat */}
               <div className="tv-target-right flex min-w-0 flex-col gap-3.5 md:min-h-0">
                 <section
-                  aria-label="Video perusahaan"
-                  className="tv-target-video relative flex min-h-[260px] flex-1 items-center justify-center overflow-hidden rounded-[1.5rem] border border-[#4c2e8a]/35 bg-[#120729] text-[#eceafe] shadow-[0_22px_50px_-18px_rgba(39,19,88,0.48),inset_0_1px_0_rgba(255,255,255,0.16)] md:min-h-0"
-                >
-                  {display && hasVideo ? (
-                    youtubeEmbedUrl ? (
-                      <iframe
-                        key={youtubeEmbedUrl}
-                        ref={youtubeFrameRef}
-                        src={youtubeEmbedUrl}
-                        allow="autoplay; encrypted-media; picture-in-picture"
-                        allowFullScreen
-                        onLoad={() => setLoadedYouTubeUrl(youtubeEmbedUrl)}
-                        className="h-full w-full border-0"
-                      />
-                    ) : videoError ? (
-                      <div className="flex h-full w-full items-center justify-center px-6 text-center text-sm font-bold text-amber-200" role="status">
-                        {videoError}
-                      </div>
-                    ) : (
-                      <video
-                        ref={videoElRef}
-                        key={videoUrl}
-                        src={mediaUrl(videoUrl)}
-                        autoPlay
-                        muted={effectiveVideoMuted}
-                        loop
-                        playsInline
-                        controls
-                        preload="metadata"
-                        onError={() => setFailedVideoUrl(videoUrl)}
-                        onEnded={() => {
-                          const el = videoElRef.current;
-                          if (el) {
-                            el.currentTime = 0;
-                            void el.play();
-                          }
-                        }}
-                        id={`tv-video-${videoUrl}`}
-                        className="h-full w-full bg-[#120729] object-contain"
-                      />
-                    )
-                  ) : (
-                    <div className="tv-target-video-empty flex h-full w-full flex-col items-center justify-center gap-3.5 bg-gradient-to-br from-[#2b155e] via-[#210f4a] to-[#160836] px-6 text-center text-[#eceafe]">
-                      <span className="tv-target-play-icon flex h-[74px] w-[74px] items-center justify-center rounded-full border border-white/30 bg-white/[0.14] text-white shadow-[0_10px_30px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.3)] backdrop-blur-md">
-                        <Icon name="play" size="lg" />
-                      </span>
-                      <p className="tv-target-video-title text-base font-medium tracking-wide text-purple-100/90 sm:text-lg">Video perusahaan</p>
-                    </div>
+                  aria-label={showGoldChart ? "Grafik harga LM Antam baru" : "Video perusahaan"}
+                  className={cx(
+                    "tv-target-video relative flex min-h-[260px] flex-1 items-center justify-center overflow-hidden rounded-[1.5rem] md:min-h-0",
+                    showGoldChart
+                      ? "border border-white/90 bg-transparent"
+                      : "border border-[#4c2e8a]/35 bg-[#120729] text-[#eceafe] shadow-[0_22px_50px_-18px_rgba(39,19,88,0.48),inset_0_1px_0_rgba(255,255,255,0.16)]",
                   )}
+                >
+                  {showGoldChart && hasChartHistory ? (
+                    <div className="h-full w-full">
+                      <TvGoldChart history={display?.gold_price_history ?? []} />
+                    </div>
+                  ) : null}
+                  <div
+                    className={cx(
+                      "overflow-hidden transition-all duration-500",
+                      showGoldChart && hasChartHistory
+                        ? "absolute bottom-3 right-3 z-20 aspect-video w-[180px] rounded-2xl border border-white/40 bg-[#120729] shadow-[0_14px_34px_rgba(15,5,44,0.45)] sm:w-[220px] lg:w-[250px]"
+                        : "absolute inset-0 z-10 h-full w-full",
+                    )}
+                  >
+                    {display && hasVideo ? (
+                      youtubeEmbedUrl ? (
+                        <iframe
+                          key={youtubeEmbedUrl}
+                          ref={youtubeFrameRef}
+                          src={youtubeEmbedUrl}
+                          allow="autoplay; encrypted-media; picture-in-picture"
+                          allowFullScreen
+                          onLoad={() => setLoadedYouTubeUrl(youtubeEmbedUrl)}
+                          className="h-full w-full border-0"
+                        />
+                      ) : videoError ? (
+                        <div className="flex h-full w-full items-center justify-center px-6 text-center text-sm font-bold text-amber-200" role="status">
+                          {videoError}
+                        </div>
+                      ) : (
+                        <video
+                          ref={videoElRef}
+                          key={videoUrl}
+                          src={mediaUrl(videoUrl)}
+                          autoPlay
+                          muted={effectiveVideoMuted}
+                          loop
+                          playsInline
+                          controls={!showGoldChart}
+                          preload="metadata"
+                          onError={() => setFailedVideoUrl(videoUrl)}
+                          onEnded={() => {
+                            const el = videoElRef.current;
+                            if (el) {
+                              el.currentTime = 0;
+                              void el.play();
+                            }
+                          }}
+                          id={`tv-video-${videoUrl}`}
+                          className="h-full w-full bg-[#120729] object-contain"
+                        />
+                      )
+                    ) : (
+                      <div className="tv-target-video-empty flex h-full w-full flex-col items-center justify-center gap-3.5 bg-gradient-to-br from-[#2b155e] via-[#210f4a] to-[#160836] px-6 text-center text-[#eceafe]">
+                        <span className={cx("tv-target-play-icon flex items-center justify-center rounded-full border border-white/30 bg-white/[0.14] text-white shadow-[0_10px_30px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.3)] backdrop-blur-md", showGoldChart ? "h-10 w-10" : "h-[74px] w-[74px]")}>
+                          <Icon name="play" size={showGoldChart ? "sm" : "lg"} />
+                        </span>
+                        <p className={cx("tv-target-video-title font-medium tracking-wide text-purple-100/90", showGoldChart ? "text-xs" : "text-base sm:text-lg")}>Video perusahaan</p>
+                      </div>
+                    )}
+                  </div>
                 </section>
 
                 <section

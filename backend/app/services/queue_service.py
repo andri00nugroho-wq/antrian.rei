@@ -24,7 +24,7 @@ from ..models import (
 )
 from ..state_machine import ensure_aware, transition, utcnow
 from .activity_service import record_ticket_activity
-from .gold_price_service import get_gold_prices
+from .gold_price_service import get_gold_price_history, get_gold_prices
 from .jobs import enqueue_job, enqueue_realtime_event
 from .settings_service import get_settings_map, render_template
 
@@ -211,9 +211,20 @@ async def get_display_payload(db: AsyncSession, branch: Branch) -> dict:
         await get_gold_prices(
             karat_region=branch.gold_karat_region,
             buyback_region=branch.gold_buyback_region,
+            db=db,
         )
         if settings["gold_prices_enabled"]
         else None
+    )
+    gold_price_history = (
+        await get_gold_price_history(
+            db,
+            buyback_region=branch.gold_buyback_region,
+            karat_region=branch.gold_karat_region,
+            days=7,
+        )
+        if settings["gold_prices_enabled"]
+        else []
     )
     services_result = await db.execute(
         select(Service).where(Service.branch_id == branch.id, Service.active).order_by(Service.sort_order, Service.code)
@@ -275,6 +286,7 @@ async def get_display_payload(db: AsyncSession, branch: Branch) -> dict:
             "title": str(settings["tv_video_title"] or ""),
         },
         "gold_prices": gold_prices,
+        "gold_price_history": gold_price_history,
         "services": [
             {
                 "id": service.id,

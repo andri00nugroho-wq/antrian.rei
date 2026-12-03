@@ -420,6 +420,12 @@ export interface GoldPriceData {
   tabel: Record<string, GoldPriceTable>;
 }
 
+export interface GoldPriceHistoryPoint {
+  date: string;
+  jual: number;
+  beli: number;
+}
+
 export interface DisplayData {
   branch: BranchIdentity;
   called: CalledTicket[];
@@ -428,6 +434,7 @@ export interface DisplayData {
   services: Service[];
   tv_video: TvVideoConfig;
   gold_prices: GoldPriceData | null;
+  gold_price_history?: GoldPriceHistoryPoint[];
   server_time: string;
 }
 
