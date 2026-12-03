@@ -440,7 +440,7 @@ async def process_wa_send(db, payload: dict[str, Any], branch_id: uuid.UUID) -> 
         payload["phone"],
         template_name,
         body_params,
-        ref_id=str(message.id),
+        ref_id=message.id.hex,
     )
     message.delivery_status = DeliveryStatus.SENT
     message.provider_message_id = provider_id

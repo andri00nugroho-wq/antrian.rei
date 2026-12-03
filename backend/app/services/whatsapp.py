@@ -124,9 +124,10 @@ class DialClient:
             raise WaGatewayError("Konfigurasi Dial.id API belum lengkap", retryable=False)
 
         to_phone = normalize_phone(phone)
+        clean_ref_id = re.sub(r"[^A-Za-z0-9]", "", ref_id)[:16]
         payload = {
             "clientSid": self.client_sid,
-            "refId": ref_id,
+            "refId": clean_ref_id,
             "key": self.api_key,
             "to": to_phone,
             "template": {
