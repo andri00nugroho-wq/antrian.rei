@@ -2520,9 +2520,9 @@ function WaTemplatesEditorCard({ branches }: { branches: Array<{ branch_id: Id; 
                 {field.key === "ticket" || field.key === "called" || field.key === "completed" ? (
                   <div className="mt-3 border-t border-line/70 pt-3">
                     <Field
-                      label="Nama Template Meta (api.co.id)"
+                      label="Nama Template Meta"
                       htmlFor={`superadmin-wa-meta-${field.key}`}
-                      hint="Opsional: isi nama template APPROVED di api.co.id untuk auto-create customer baru."
+                      hint="Opsional: isi nama template WhatsApp yang sudah disetujui (APPROVED)."
                     >
                       <Input
                         id={`superadmin-wa-meta-${field.key}`}
