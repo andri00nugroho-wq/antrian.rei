@@ -3,14 +3,20 @@ import logging
 import re
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from ..config import get_settings
-from ..models import Branch, Counter, Ticket
+from ..models import Branch, Counter, Ticket, TicketStatus
+from ..state_machine import ensure_aware, transition, utcnow
+from .activity_service import record_ticket_activity
 from .jobs import enqueue_branch_counter_updates
+from .queue_service import complete_ticket, enqueue_ticket_realtime_updates
 from .realtime import hub
 
 logger = logging.getLogger("antrian.monitor_cs")
@@ -127,8 +133,56 @@ async def _get_counter_state(counter_id: uuid.UUID) -> dict[str, Any] | None:
     return _local_counter_state.get(str(counter_id))
 
 
-async def process_monitor_cs_event(db: AsyncSession, payload: dict[str, Any]) -> dict[str, Any]:
-    """Process an event from monitor-cs /api/antrian/v1 webhook."""
+_POLL_CURSOR_KEY = "antrian:monitor_cs:poll_last_id"
+_local_poll_last_id: int | None = None
+
+
+def _parse_occurred_at(raw: Any) -> datetime | None:
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    try:
+        return ensure_aware(datetime.fromisoformat(raw.strip().replace("Z", "+00:00")))
+    except ValueError:
+        return None
+
+
+async def _load_active_counter_ticket(
+    db: AsyncSession,
+    *,
+    branch_id: uuid.UUID,
+    counter_id: uuid.UUID,
+) -> Ticket | None:
+    await db.scalar(
+        select(Counter.id)
+        .where(Counter.id == counter_id, Counter.branch_id == branch_id)
+        .with_for_update()
+    )
+    result = await db.execute(
+        select(Ticket)
+        .options(
+            selectinload(Ticket.service),
+            selectinload(Ticket.branch),
+            selectinload(Ticket.counter).selectinload(Counter.service),
+        )
+        .where(
+            Ticket.branch_id == branch_id,
+            Ticket.counter_id == counter_id,
+            Ticket.status.in_([TicketStatus.CALLED, TicketStatus.SERVING]),
+        )
+        .order_by(Ticket.called_at.desc())
+        .with_for_update()
+        .limit(1)
+    )
+    return result.scalar_one_or_none()
+
+
+async def process_monitor_cs_event(
+    db: AsyncSession,
+    payload: dict[str, Any],
+    *,
+    max_age_seconds: int | None = None,
+) -> dict[str, Any]:
+    """Process an event from monitor-cs /api/antrian/v1 webhook or polling."""
     if payload.get("test") is True:
         return {"received": True, "ignored": "test_event"}
 
@@ -148,7 +202,12 @@ async def process_monitor_cs_event(db: AsyncSession, payload: dict[str, Any]) ->
     last_id = await _get_last_event_id(ext_counter_id)
     if event_id <= last_id:
         return {"received": True, "ignored": "duplicate_or_stale"}
-    await _set_last_event_id(ext_counter_id, event_id)
+
+    if max_age_seconds is not None:
+        occurred_at = _parse_occurred_at(payload.get("occurred_at"))
+        if occurred_at is not None and (utcnow() - occurred_at).total_seconds() > max_age_seconds:
+            await _set_last_event_id(ext_counter_id, event_id)
+            return {"received": True, "ignored": "expired_event"}
 
     branch, counter = await _find_local_counter(
         db,
@@ -157,32 +216,75 @@ async def process_monitor_cs_event(db: AsyncSession, payload: dict[str, Any]) ->
     )
     if not branch or not counter:
         logger.warning("Monitor-CS counter not mapped: branch=%s counter=%s (%s)", branch_code, ext_counter_name, ext_counter_id)
+        await _set_last_event_id(ext_counter_id, event_id)
         return {"received": True, "ignored": "counter_not_mapped"}
 
     if event_name == "service.finished":
         result = str(service_obj.get("result") or "completed").strip().lower()
-        suggested = "no_transaction" if result == "cancelled" else "transacted"
-        await _set_counter_state(
-            counter.id,
-            {
-                "event_id": event_id,
-                "event": event_name,
-                "can_finish": True,
-                "result": result,
-                "service_no": service_obj.get("no"),
-                "suggested_outcome": suggested,
-                "occurred_at": payload.get("occurred_at"),
-            },
+        outcome = "no_transaction" if result == "cancelled" else "transacted"
+        active_ticket = await _load_active_counter_ticket(
+            db,
+            branch_id=branch.id,
+            counter_id=counter.id,
         )
+        completed_code: str | None = None
+        if active_ticket is not None:
+            await complete_ticket(
+                db,
+                active_ticket,
+                outcome=outcome,
+                actor=None,
+                summary=f"Pelayanan tiket {active_ticket.ticket_code} selesai otomatis dari Monitor-CS ({result})",
+                metadata={
+                    "transaction_outcome": outcome,
+                    "source": "monitor_cs",
+                    "monitor_cs_event_id": event_id,
+                    "monitor_cs_result": result,
+                    "service_no": service_obj.get("no"),
+                },
+            )
+            completed_code = active_ticket.ticket_code
         await enqueue_branch_counter_updates(
             db,
             branch.id,
-            {"event": "monitor_cs.finished", "counter_id": str(counter.id), "result": result},
+            {
+                "event": "monitor_cs.finished",
+                "counter_id": str(counter.id),
+                "ticket_code": completed_code,
+                "result": result,
+            },
         )
         await db.commit()
-        return {"received": True, "processed": "service.finished", "counter_id": str(counter.id)}
+        await clear_counter_monitor_state(counter.id)
+        await _set_last_event_id(ext_counter_id, event_id)
+        return {
+            "received": True,
+            "processed": "service.finished",
+            "counter_id": str(counter.id),
+            "completed_ticket": completed_code,
+        }
 
     if event_name == "service.started":
+        active_ticket = await _load_active_counter_ticket(
+            db,
+            branch_id=branch.id,
+            counter_id=counter.id,
+        )
+        if active_ticket is not None and active_ticket.status == TicketStatus.CALLED:
+            transition(active_ticket, TicketStatus.SERVING)
+            await record_ticket_activity(
+                db,
+                active_ticket,
+                actor=None,
+                action="ticket.started",
+                summary=f"Pelayanan tiket {active_ticket.ticket_code} dimulai otomatis dari Monitor-CS",
+                metadata={
+                    "source": "monitor_cs",
+                    "monitor_cs_event_id": event_id,
+                    "service_no": service_obj.get("no"),
+                },
+            )
+            await enqueue_ticket_realtime_updates(db, active_ticket)
         await _set_counter_state(
             counter.id,
             {
@@ -201,9 +303,77 @@ async def process_monitor_cs_event(db: AsyncSession, payload: dict[str, Any]) ->
             {"event": "monitor_cs.started", "counter_id": str(counter.id)},
         )
         await db.commit()
+        await _set_last_event_id(ext_counter_id, event_id)
         return {"received": True, "processed": "service.started", "counter_id": str(counter.id)}
 
+    await _set_last_event_id(ext_counter_id, event_id)
     return {"received": True, "ignored": f"unknown_event:{event_name}"}
+
+
+async def _get_poll_cursor() -> int | None:
+    redis_client = hub.redis
+    if redis_client is not None:
+        try:
+            raw = await redis_client.get(_POLL_CURSOR_KEY)
+            if raw is not None:
+                return int(raw)
+        except Exception:
+            pass
+    return _local_poll_last_id
+
+
+async def _set_poll_cursor(last_id: int) -> None:
+    global _local_poll_last_id
+    _local_poll_last_id = last_id
+    redis_client = hub.redis
+    if redis_client is not None:
+        try:
+            await redis_client.set(_POLL_CURSOR_KEY, str(last_id), ex=30 * 86_400)
+        except Exception:
+            pass
+
+
+async def poll_monitor_cs_events(db: AsyncSession) -> int:
+    """Poll GET /events from Monitor-CS (Cara B) and process new events."""
+    settings = get_settings()
+    api_key = settings.monitor_cs_api_key.get_secret_value().strip()
+    base_url = settings.monitor_cs_api_base_url.rstrip("/")
+    if not settings.monitor_cs_enabled or not settings.monitor_cs_poll_enabled or not api_key or not base_url:
+        return 0
+
+    headers = {"Authorization": f"Bearer {api_key}"}
+    cursor = await _get_poll_cursor()
+    processed_count = 0
+
+    async with httpx.AsyncClient(timeout=8.0) as client:
+        if cursor is None:
+            resp = await client.get(f"{base_url}/events", headers=headers)
+            resp.raise_for_status()
+            body = resp.json()
+            initial_id = int(body.get("last_id") or 0)
+            await _set_poll_cursor(initial_id)
+            return 0
+
+        while True:
+            resp = await client.get(
+                f"{base_url}/events",
+                params={"after": cursor, "limit": 50},
+                headers=headers,
+            )
+            resp.raise_for_status()
+            body = resp.json()
+            events = body.get("data") or []
+            for ev in events:
+                if isinstance(ev, dict):
+                    await process_monitor_cs_event(db, ev, max_age_seconds=900)
+                    processed_count += 1
+            new_last_id = body.get("last_id")
+            if new_last_id is not None:
+                cursor = max(cursor, int(new_last_id))
+                await _set_poll_cursor(cursor)
+            if not body.get("has_more"):
+                break
+    return processed_count
 
 
 async def get_ticket_monitor_status(ticket: Ticket) -> MonitorCsStatus:

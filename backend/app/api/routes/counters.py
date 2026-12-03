@@ -24,12 +24,13 @@ from ...services.monitor_cs import clear_counter_monitor_state, get_ticket_monit
 from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event
 from ...services.queue_service import (
     business_today,
+    complete_ticket,
     create_ticket,
     enqueue_message,
+    enqueue_ticket_realtime_updates as enqueue_counter_update,
     expire_ticket_if_needed,
     public_ticket_url,
     queue_metrics,
-    update_service_average,
 )
 from ...services.settings_service import get_settings_map, render_template
 from ...state_machine import transition, utcnow
@@ -81,38 +82,6 @@ async def ensure_no_other_active(db: AsyncSession, ticket: Ticket) -> None:
         if await expire_ticket_if_needed(db, other):
             continue
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Loket masih memiliki tiket aktif")
-
-
-async def enqueue_counter_update(db: AsyncSession, ticket: Ticket) -> None:
-    counter_name = ticket.counter.name if ticket.counter else None
-    await enqueue_realtime_event(
-        db,
-        f"counter.{ticket.counter_id}",
-        "counter.updated",
-        {"ticket_id": str(ticket.id), "ticket_code": ticket.ticket_code, "status": ticket.status.value},
-        branch_id=ticket.branch_id,
-    )
-    await enqueue_realtime_event(
-        db,
-        f"queue.{ticket.branch.code}.{ticket.service.code}",
-        "queue.updated",
-        {"ticket_code": ticket.ticket_code, "status": ticket.status.value, "counter_name": counter_name},
-        branch_id=ticket.branch_id,
-    )
-    await enqueue_realtime_event(
-        db,
-        f"ticket.{ticket.token}",
-        "ticket.status",
-        {"status": ticket.status.value, "ticket_code": ticket.ticket_code, "counter_name": counter_name},
-        branch_id=ticket.branch_id,
-    )
-    await enqueue_realtime_event(
-        db,
-        f"display.{ticket.branch.code}",
-        "display.updated",
-        {"ticket_code": ticket.ticket_code, "status": ticket.status.value, "counter_name": counter_name},
-        branch_id=ticket.branch_id,
-    )
 
 
 @router.get("/mine", response_model=CounterDashboard)
@@ -378,39 +347,7 @@ async def finish(
             detail=crm.message or "Menunggu CS menyelesaikan layanan di monitor-cs.",
         )
     outcome = payload.transaction_outcome if payload else "transacted"
-    transition(ticket, TicketStatus.COMPLETED)
-    ticket.transaction_outcome = outcome
-    await record_ticket_activity(
-        db,
-        ticket,
-        actor=user,
-        action="ticket.completed",
-        summary=f"Pelayanan tiket {ticket.ticket_code} selesai ({'Jadi transaksi' if outcome == 'transacted' else 'Tidak transaksi'})",
-        metadata={"transaction_outcome": outcome},
-    )
-    await update_service_average(db, ticket.service_id)
-    if ticket.phone:
-        settings = await get_settings_map(db, branch_id=ticket.branch_id)
-        rating_link = f"{get_settings().effective_tracking_base_url}/r/{ticket.token}"
-        text = render_template(
-            settings["wa_templates"]["completed"],
-            {
-                "nomor_antrian": ticket.ticket_code,
-                "kode": ticket.ticket_code,
-                "link_penilaian": rating_link,
-                "link": rating_link,
-            },
-        )
-        await enqueue_message(
-            db,
-            branch_id=ticket.branch_id,
-            phone=ticket.phone,
-            text=text,
-            kind="completed",
-            ticket_id=ticket.id,
-            unique_key=f"completed:{ticket.id}",
-        )
-    await enqueue_counter_update(db, ticket)
+    await complete_ticket(db, ticket, outcome=outcome, actor=user)
     await clear_counter_monitor_state(ticket.counter_id)
     await db.commit()
     return ActionResponse(ticket=TicketRead.model_validate(ticket), message="Pelayanan selesai")

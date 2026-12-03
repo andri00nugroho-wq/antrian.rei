@@ -21,6 +21,7 @@ x-backend-environment: &backend-environment
   SHORTENER_API_URL: ${SHORTENER_API_URL:-https://worker.rajaemas.cloud/api/shorten}
   SHORTENER_API_KEY: ${SHORTENER_API_KEY:-}
   MONITOR_CS_ENABLED: ${MONITOR_CS_ENABLED:-false}
+  MONITOR_CS_POLL_ENABLED: ${MONITOR_CS_POLL_ENABLED:-false}
   MONITOR_CS_API_BASE_URL: ${MONITOR_CS_API_BASE_URL:-https://monitor-cs.rajaemas.cloud/api/antrian/v1}
   MONITOR_CS_API_KEY: ${MONITOR_CS_API_KEY:-${RAJAEMAS_ANTRIAN_KEY:-}}
   DIAL_WEBHOOK_SECRET: ${DIAL_WEBHOOK_SECRET:-${DIAL_ID_WEBHOOK_SECRET:-}}

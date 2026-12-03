@@ -188,12 +188,17 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
     try {
       const res = await api.counterTicketCrmStatus(ticketId);
       setCrmStatus(res);
+      if (manual) {
+        await loadDashboard(true);
+      }
     } catch {
-      // Keep previous status if transient error occurs.
+      if (manual) {
+        await loadDashboard(true);
+      }
     } finally {
       if (manual) setCrmChecking(false);
     }
-  }, []);
+  }, [loadDashboard]);
 
   useEffect(() => {
     if (activeStatus !== "serving" || !active?.id) {
@@ -322,7 +327,7 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
                     </div>
                     {activeStatus === "serving" && crmStatus?.enabled && !crmStatus.can_finish ? (
                       <Alert tone="info" className="mt-3" title="Menunggu proses CS / XRF selesai">
-                        {crmStatus.message || "Tombol Selesaikan akan muncul setelah transaksi selesai di monitor-cs."}
+                        {crmStatus.message || "Antrian akan selesai otomatis setelah CS menekan 'Tutup & pelanggan berikutnya' di monitor-cs."}
                       </Alert>
                     ) : null}
                     <Button variant="ghost" icon="forward" loading={actionLoading === "skip"} disabled={activeStatus !== "called" || actionLoading !== null} onClick={() => { setSkipReason(""); setSkipReasonError(null); setSkipOpen(true); }} className="mt-2 w-full text-amber-700 hover:bg-amber-50">Lewati tiket ini</Button>

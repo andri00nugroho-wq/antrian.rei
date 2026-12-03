@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     shortener_api_url: str = "https://worker.rajaemas.cloud/api/shorten"
     shortener_api_key: SecretStr = SecretStr("")
     monitor_cs_enabled: bool = False
+    monitor_cs_poll_enabled: bool = False
     monitor_cs_api_base_url: str = "https://monitor-cs.rajaemas.cloud/api/antrian/v1"
     monitor_cs_api_key: SecretStr = Field(
         default=SecretStr(""),

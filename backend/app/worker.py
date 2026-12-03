@@ -30,6 +30,7 @@ from .models import (
     WaSession,
 )
 from .services.activity_service import record_activity, record_ticket_activity
+from .services.monitor_cs import poll_monitor_cs_events
 from .services.shortener import shorten_url
 from .services.whatsapp import DialClient, WaGatewayError
 from .services.branch_service import get_branch_by_id, resolve_branch_wa_config
@@ -861,11 +862,24 @@ async def run() -> None:
         await db.commit()
     last_scheduler = 0.0
     last_staff_sync = 0.0
+    last_monitor_cs_poll = 0.0
+    settings = get_settings()
     consumer = f"{socket.gethostname()}:{uuid.uuid4().hex[:12]}"
     try:
         while not _stop.is_set():
             await recover_stuck_jobs()
             current = asyncio.get_running_loop().time()
+            if (
+                settings.monitor_cs_enabled
+                and settings.monitor_cs_poll_enabled
+                and current - last_monitor_cs_poll >= 2.5
+            ):
+                try:
+                    async with SessionLocal() as db:
+                        await poll_monitor_cs_events(db)
+                except Exception as exc:
+                    logger.warning("Polling Monitor-CS events gagal: %s", exc)
+                last_monitor_cs_poll = current
             if current - last_scheduler >= 30:
                 try:
                     await scheduler_tick()

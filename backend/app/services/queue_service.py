@@ -25,8 +25,8 @@ from ..models import (
 from ..state_machine import ensure_aware, transition, utcnow
 from .activity_service import record_ticket_activity
 from .gold_price_service import get_gold_prices
-from .jobs import enqueue_job
-from .settings_service import get_settings_map
+from .jobs import enqueue_job, enqueue_realtime_event
+from .settings_service import get_settings_map, render_template
 
 
 def business_now() -> datetime:
@@ -371,3 +371,84 @@ async def enqueue_message(
         unique_key=unique_key,
     )
     return message
+
+
+async def enqueue_ticket_realtime_updates(db: AsyncSession, ticket: Ticket) -> None:
+    """Emit realtime updates for counter, queue, ticket tracking, and display channels."""
+    counter_name = ticket.counter.name if ticket.counter else None
+    await enqueue_realtime_event(
+        db,
+        f"counter.{ticket.counter_id}",
+        "counter.updated",
+        {"ticket_id": str(ticket.id), "ticket_code": ticket.ticket_code, "status": ticket.status.value},
+        branch_id=ticket.branch_id,
+    )
+    await enqueue_realtime_event(
+        db,
+        f"queue.{ticket.branch.code}.{ticket.service.code}",
+        "queue.updated",
+        {"ticket_code": ticket.ticket_code, "status": ticket.status.value, "counter_name": counter_name},
+        branch_id=ticket.branch_id,
+    )
+    await enqueue_realtime_event(
+        db,
+        f"ticket.{ticket.token}",
+        "ticket.status",
+        {"status": ticket.status.value, "ticket_code": ticket.ticket_code, "counter_name": counter_name},
+        branch_id=ticket.branch_id,
+    )
+    await enqueue_realtime_event(
+        db,
+        f"display.{ticket.branch.code}",
+        "display.updated",
+        {"ticket_code": ticket.ticket_code, "status": ticket.status.value, "counter_name": counter_name},
+        branch_id=ticket.branch_id,
+    )
+
+
+async def complete_ticket(
+    db: AsyncSession,
+    ticket: Ticket,
+    *,
+    outcome: str = "transacted",
+    actor: User | None = None,
+    summary: str | None = None,
+    metadata: dict | None = None,
+) -> None:
+    """Transition an active ticket (CALLED/SERVING) to COMPLETED and notify channels."""
+    if ticket.status == TicketStatus.CALLED:
+        transition(ticket, TicketStatus.SERVING)
+    transition(ticket, TicketStatus.COMPLETED)
+    ticket.transaction_outcome = outcome
+    await record_ticket_activity(
+        db,
+        ticket,
+        actor=actor,
+        action="ticket.completed",
+        summary=summary
+        or f"Pelayanan tiket {ticket.ticket_code} selesai ({'Jadi transaksi' if outcome == 'transacted' else 'Tidak transaksi'})",
+        metadata=metadata or {"transaction_outcome": outcome},
+    )
+    await update_service_average(db, ticket.service_id)
+    if ticket.phone:
+        settings = await get_settings_map(db, branch_id=ticket.branch_id)
+        rating_link = f"{get_settings().effective_tracking_base_url}/r/{ticket.token}"
+        text = render_template(
+            settings["wa_templates"]["completed"],
+            {
+                "nomor_antrian": ticket.ticket_code,
+                "kode": ticket.ticket_code,
+                "link_penilaian": rating_link,
+                "link": rating_link,
+            },
+        )
+        await enqueue_message(
+            db,
+            branch_id=ticket.branch_id,
+            phone=ticket.phone,
+            text=text,
+            kind="completed",
+            ticket_id=ticket.id,
+            unique_key=f"completed:{ticket.id}",
+        )
+    await enqueue_ticket_realtime_updates(db, ticket)
