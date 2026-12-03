@@ -33,7 +33,7 @@ function isTrackingHost(request: NextRequest): boolean {
 
 function isAllowedTrackingPath(pathname: string, method: string): boolean {
   if (pathname.startsWith("/t/") || pathname.startsWith("/r/") || pathname.startsWith("/antrian/")) return true;
-  if (pathname.startsWith("/_next/") || pathname === "/logo-rei-2.png" || pathname === "/favicon.ico") return true;
+  if (pathname.startsWith("/_next/") || pathname === "/logo-rei-2.webp" || pathname === "/favicon.ico") return true;
   if (pathname.startsWith("/api/ws/") || pathname.startsWith("/ws/")) return true;
   if (pathname.startsWith("/api/tickets/")) {
     const rest = pathname.slice("/api/tickets/".length);
@@ -94,8 +94,8 @@ export default function proxy(request: NextRequest) {
     pathname === "/manifest.webmanifest" ||
     pathname.startsWith("/logo-rei") ||
     pathname === "/login-background-685055ff3366.webp" ||
-    pathname === "/kiosk-emas.png" ||
-    pathname === "/emas-rei.jpg"
+    pathname === "/kiosk-emas.webp" ||
+    pathname === "/emas-rei.webp"
   ) {
     return NextResponse.next();
   }

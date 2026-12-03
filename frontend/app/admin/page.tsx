@@ -303,7 +303,7 @@ function AdminLogin({ notice, onSuccess }: { notice: string | null; onSuccess: (
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-10 top-1/2 h-[28rem] w-[28rem] -translate-y-1/2 bg-[url('/logo-rei-2.png')] bg-contain bg-right bg-no-repeat opacity-[0.14] drop-shadow-[0_0_45px_rgba(229,169,60,0.22)]"
+          className="pointer-events-none absolute -right-10 top-1/2 h-[28rem] w-[28rem] -translate-y-1/2 bg-[url('/logo-rei-2.webp')] bg-contain bg-right bg-no-repeat opacity-[0.14] drop-shadow-[0_0_45px_rgba(229,169,60,0.22)]"
         />
         <div className="relative flex items-center justify-between gap-4">
           <BrandLogo />

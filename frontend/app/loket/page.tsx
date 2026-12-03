@@ -349,7 +349,7 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
                         <path d="M78 40v27" stroke="#b98a12" strokeDasharray="3 3" strokeWidth="1.2" opacity=".75" />
                         <path d="M39 61h27M39 65h21" stroke="#9e7b20" strokeLinecap="round" strokeWidth="2" opacity=".45" />
                         <circle cx="89" cy="53" r="9" fill="#fff9df" />
-                        <image href="/logo-rei-2.png" x="81" y="45" width="16" height="16" preserveAspectRatio="xMidYMid meet" />
+                        <image href="/logo-rei-2.webp" x="81" y="45" width="16" height="16" preserveAspectRatio="xMidYMid meet" />
                       </g>
                       <path d="m25 28 1.8 4.2L31 34l-4.2 1.8L25 40l-1.8-4.2L19 34l4.2-1.8Z" fill="#e2bf50" />
                       <path d="m108 19 2.8 6.2L117 28l-6.2 2.8L108 37l-2.8-6.2L99 28l6.2-2.8Z" fill="#e2bf50" />
