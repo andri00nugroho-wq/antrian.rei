@@ -4,7 +4,9 @@ FROM python:3.12-slim AS backend
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_ROOT_USER_ACTION=ignore
 
 WORKDIR /app
 
@@ -17,8 +19,8 @@ RUN apt-get update \
 
 COPY backend/pyproject.toml ./
 RUN mkdir -p app && touch app/__init__.py \
-    && pip install hatchling \
-    && pip install --no-build-isolation . \
+    && pip install --prefer-binary hatchling \
+    && pip install --prefer-binary --no-build-isolation . \
     && pip uninstall -y sistem-antrian \
     && rm -rf app
 
@@ -38,6 +40,9 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 CMD ["sh", "-c", "alembic upgrade head && python -m app.bootstrap && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2"]
 
 FROM node:22-alpine AS frontend-base
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false \
+    NPM_CONFIG_FUND=false \
+    NPM_CONFIG_AUDIT=false
 WORKDIR /app
 
 FROM frontend-base AS frontend-deps
