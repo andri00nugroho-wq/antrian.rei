@@ -165,6 +165,7 @@ async def _authorize_external_api(
             if count == 1:
                 await redis_client.expire(req_key, 90000)
             if count > daily_quota:
+                await redis_client.decr(req_key)
                 raise HTTPException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                     detail=f"Kuota harian API ({daily_quota} request/hari) telah tercapai",
