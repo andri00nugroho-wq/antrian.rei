@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     dial_api_key: SecretStr = SecretStr("")
     dial_api_password: SecretStr = SecretStr("")
     dial_client_sid: str = ""
+    tiket_workers_enabled: bool = False
+    tiket_workers_api_url: str = "http://host.docker.internal:8000"
+    tiket_workers_api_key: SecretStr = SecretStr("")
     shortener_enabled: bool = False
     shortener_api_url: str = "https://worker.rajaemas.cloud/api/shorten"
     shortener_api_key: SecretStr = SecretStr("")

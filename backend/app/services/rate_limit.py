@@ -46,14 +46,27 @@ _POLICIES = (
 )
 
 
+def _is_trusted_proxy(host: str) -> bool:
+    try:
+        addr = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return addr.is_private or addr.is_loopback or addr.is_link_local
+
+
 def client_ip(request: Request | WebSocket) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    for candidate in (forwarded, request.client.host if request.client else ""):
-        try:
-            return str(ipaddress.ip_address(candidate))
-        except ValueError:
-            continue
-    return "unknown"
+    peer_host = request.client.host if request.client else ""
+    if peer_host and _is_trusted_proxy(peer_host):
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        if forwarded:
+            try:
+                return str(ipaddress.ip_address(forwarded))
+            except ValueError:
+                pass
+    try:
+        return str(ipaddress.ip_address(peer_host))
+    except ValueError:
+        return "unknown"
 
 
 def policy_for(method: str, path: str) -> RatePolicy | None:
@@ -67,7 +80,12 @@ def policy_for(method: str, path: str) -> RatePolicy | None:
         return _POLICIES[1]
     if method == "POST" and path == "/api/tickets/backup":
         return _POLICIES[2]
-    if method == "POST" and path in {"/api/webhooks/apico-id", "/api/webhooks/whatsapp", "/api/webhooks/dial-id"}:
+    if method == "POST" and path in {
+        "/api/webhooks/apico-id",
+        "/api/webhooks/whatsapp",
+        "/api/webhooks/dial-id",
+        "/api/webhooks/monitor-cs",
+    }:
         return _POLICIES[3]
     if method == "POST" and path == "/api/realtime/ticket":
         return _POLICIES[4]
@@ -75,7 +93,7 @@ def policy_for(method: str, path: str) -> RatePolicy | None:
         return _POLICIES[7]
     if method == "POST" and path == "/api/auth/change-password":
         return _POLICIES[8]
-    if path == "/api/prices":
+    if path in {"/api/prices", "/api/prices/history"}:
         return _POLICIES[9]
     if path.startswith("/api/display"):
         return _POLICIES[10]

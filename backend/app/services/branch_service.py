@@ -138,4 +138,13 @@ async def resolve_branch_wa_config(db: AsyncSession, branch: Branch) -> Resolved
             phone_number_id=settings.dial_client_sid,
             webhook_secret=settings.dial_id_webhook_secret.get_secret_value(),
         )
+    if settings.tiket_workers_enabled and settings.tiket_workers_api_url.strip():
+        return ResolvedWaConfig(
+            enabled=True,
+            api_base_url=settings.tiket_workers_api_url.strip(),
+            auth_token="",
+            wa_number="",
+            phone_number_id="tiket-workers",
+            webhook_secret="",
+        )
     return None

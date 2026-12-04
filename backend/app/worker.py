@@ -7,6 +7,7 @@ import uuid
 from datetime import date, time, timedelta
 from typing import Any
 
+import httpx
 import redis.asyncio as redis
 from redis.exceptions import RedisError, ResponseError
 from sqlalchemy import and_, or_, select
@@ -53,6 +54,8 @@ from .services.queue_service import (
     business_today,
     create_ticket,
     enqueue_message,
+    enqueue_ticket_realtime_updates,
+    expire_ticket_if_needed,
     public_ticket_url,
     queue_metrics,
 )
@@ -403,7 +406,8 @@ async def process_wa_send(db, payload: dict[str, Any], branch_id: uuid.UUID) -> 
         raise WaGatewayError("Cabang nonaktif", retryable=False)
 
     settings = get_settings()
-    if not settings.dial_api_enabled:
+    use_tiket_workers = settings.tiket_workers_enabled and not settings.dial_api_enabled
+    if not use_tiket_workers and not settings.dial_api_enabled:
         raise WaGatewayError("Dial.id WhatsApp API belum diaktifkan (DIAL_API_ENABLED=false)", retryable=False)
 
     template_name = await _resolve_dial_template_name(db, branch_id, message.kind)
@@ -439,6 +443,38 @@ async def process_wa_send(db, payload: dict[str, Any], branch_id: uuid.UUID) -> 
                     "{{1}}": ticket.ticket_code,
                     "{{2}}": rating_url,
                 }
+
+    if use_tiket_workers:
+        api_url = settings.tiket_workers_api_url.rstrip("/")
+        if not api_url:
+            raise WaGatewayError("TIKET_WORKERS_API_URL belum diisi", retryable=False)
+        tw_key = settings.tiket_workers_api_key.get_secret_value().strip()
+        tw_headers = {"X-API-Key": tw_key} if tw_key else {}
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.post(
+                    f"{api_url}/api/wa/send",
+                    headers=tw_headers,
+                    json={
+                        "no_wa": payload["phone"],
+                        "message": payload["text"],
+                        "template_name": template_name,
+                        "body_params": body_params,
+                        "ref_id": message.id.hex,
+                    },
+                )
+                resp.raise_for_status()
+                resp_data = resp.json()
+        except httpx.TimeoutException as exc:
+            raise WaGatewayError("Timeout menghubungi tiket-workers API", retryable=True) from exc
+        except httpx.HTTPError as exc:
+            raise WaGatewayError(f"Gagal menghubungi tiket-workers API: {exc}", retryable=True) from exc
+        message.delivery_status = DeliveryStatus.SENT
+        message.provider_message_id = str(resp_data.get("task_id") or "") or None
+        message.sent_at = utcnow()
+        message.error = None
+        await db.commit()
+        return
 
     client = DialClient()
     provider_id = await client.send_template(
@@ -758,6 +794,21 @@ async def scheduler_tick() -> None:
         today = business_today()
         now = business_now()
         for branch in branches:
+            called_expired = await db.execute(
+                select(Ticket)
+                .options(selectinload(Ticket.service), selectinload(Ticket.branch), selectinload(Ticket.counter))
+                .where(
+                    Ticket.branch_id == branch.id,
+                    Ticket.status == TicketStatus.CALLED,
+                    Ticket.call_count >= 3,
+                    Ticket.called_at.is_not(None),
+                    Ticket.called_at <= utcnow() - timedelta(minutes=15),
+                )
+            )
+            for exp_ticket in called_expired.scalars():
+                if await expire_ticket_if_needed(db, exp_ticket):
+                    await enqueue_ticket_realtime_updates(db, exp_ticket)
+
             settings = await get_settings_map(db, branch_id=branch.id)
             closing_time = time.fromisoformat(settings["closing_time"])
             if now.time() >= closing_time:

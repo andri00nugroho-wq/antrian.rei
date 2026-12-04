@@ -14,6 +14,7 @@ from ...services.whatsapp import WaGatewayError, normalize_phone
 from ...services.branch_service import get_branch, resolve_branch_wa_config
 from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event
 from ...services.queue_service import create_ticket, enqueue_message, queue_metrics
+from ...services.shortener import shorten_url
 from ...services.realtime import hub
 from ...services.settings_service import get_setting, get_settings_map, render_template
 from ...state_machine import utcnow
@@ -141,7 +142,7 @@ async def create_kiosk_ticket(
         if wa_config:
             settings = await get_settings_map(db, branch_id=branch_data.id)
             position, estimate, _ = await queue_metrics(db, ticket)
-            tracking_link = f"{get_settings().effective_tracking_base_url}/t/{ticket.token}"
+            tracking_link = await shorten_url(f"{get_settings().effective_tracking_base_url}/t/{ticket.token}")
             wa_text = render_template(
                 settings["wa_templates"]["ticket"],
                 {
