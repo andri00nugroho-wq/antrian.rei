@@ -24,13 +24,14 @@ from ...services.queue_service import (
     queue_metrics,
 )
 from ...state_machine import transition, utcnow
-from .counters import finish, recall, skip, start
+from .counters import cancel_service, finish, recall, skip, start
 
 router = APIRouter(prefix="/tickets", tags=["Tickets"])
 router.add_api_route("/{ticket_id}/recall", recall, methods=["POST"], response_model=ActionResponse)
 router.add_api_route("/{ticket_id}/skip", skip, methods=["POST"], response_model=ActionResponse)
 router.add_api_route("/{ticket_id}/start", start, methods=["POST"], response_model=ActionResponse)
 router.add_api_route("/{ticket_id}/finish", finish, methods=["POST"], response_model=ActionResponse)
+router.add_api_route("/{ticket_id}/cancel-service", cancel_service, methods=["POST"], response_model=ActionResponse)
 
 
 @router.get("/{token}", response_model=TicketDetail)

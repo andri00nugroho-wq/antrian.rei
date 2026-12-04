@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...database import get_db
 from ...schemas import DisplayRead
 from ...services.branch_service import get_branch
+from ...services.lm_rei_prices import get_lm_rei_chart_history, get_lm_rei_prices
 from ...services.queue_service import get_display_payload
 from ...services.realtime import hub
 
@@ -42,7 +43,10 @@ async def display(
         except Exception:
             pass
     branch_data = await get_branch(db, branch, active_only=True)
-    payload = DisplayRead.model_validate(await get_display_payload(db, branch_data))
+    raw_payload = await get_display_payload(db, branch_data)
+    raw_payload["lm_rei_prices"] = await get_lm_rei_prices(db=db)
+    raw_payload["gold_price_history"] = await get_lm_rei_chart_history(db, days=7)
+    payload = DisplayRead.model_validate(raw_payload)
     if redis_client is not None:
         try:
             await redis_client.setex(cache_key, 2, payload.model_dump_json())

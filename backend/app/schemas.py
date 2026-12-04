@@ -431,6 +431,20 @@ class GoldPriceHistoryPoint(BaseModel):
     beli: int
 
 
+class LmReiPriceItem(BaseModel):
+    code: str
+    name: str
+    weight_grams: float
+    price: int
+    price_format: str
+
+
+class LmReiPriceListRead(BaseModel):
+    source: str
+    updated_at: datetime
+    items: list[LmReiPriceItem] = Field(default_factory=list)
+
+
 class DisplayRead(BaseModel):
     branch: BranchIdentity
     called: list[DisplayCalled]
@@ -440,6 +454,7 @@ class DisplayRead(BaseModel):
     tv_video: TvVideoConfig
     gold_prices: GoldPriceRead | None = None
     gold_price_history: list[GoldPriceHistoryPoint] = Field(default_factory=list)
+    lm_rei_prices: LmReiPriceListRead | None = None
     server_time: datetime
 
 

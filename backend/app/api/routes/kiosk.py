@@ -1,3 +1,4 @@
+import re
 import secrets
 from datetime import timedelta
 from urllib.parse import quote
@@ -124,10 +125,18 @@ async def create_kiosk_ticket(
             pass
     wa_phone: str | None = None
     if payload.phone:
+        if re.search(r"[^\d\s+\-()]", payload.phone):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Format nomor HP/WhatsApp tidak valid",
+            )
         try:
             wa_phone = normalize_phone(payload.phone)
-        except WaGatewayError:
-            wa_phone = None
+        except WaGatewayError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Format nomor HP/WhatsApp tidak valid (gunakan 10-15 digit nomor Indonesia)",
+            ) from exc
 
     ticket = await create_ticket(
         db,

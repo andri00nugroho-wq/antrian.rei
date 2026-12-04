@@ -281,6 +281,8 @@ export const api = {
   surveyTicket: (token: string, rating: number, comment?: string) =>
     post<Ticket>(`/api/tickets/${encodeURIComponent(token)}/survey`, { rating, comment: comment || undefined }),
   display: (branch?: string) => request<DisplayData>(`/api/display${queryString({ branch })}`),
+  lmReiPrices: (refresh = false) =>
+    request<import("./types").LmReiPriceList>(`/api/prices/lm-rei${queryString({ refresh: refresh ? "true" : undefined })}`),
   prices: (branch?: string, allRegions?: boolean) => {
     const url = `/api/prices${queryString({ branch, all_regions: allRegions ? "true" : undefined })}`;
     return cachedGet<GoldPriceData>(`prices:${url}`, 30_000, () => request<GoldPriceData>(url));
@@ -298,7 +300,7 @@ export const api = {
   counterBookings: (date?: string) => request<Booking[]>(`/api/counters/bookings${queryString({ date })}`),
   convertCounterBooking: (id: Id) => post<Booking>(`/api/counters/bookings/${encodeURIComponent(String(id))}/convert`),
   callNext: (counterId: Id, serviceId?: Id, allServices?: boolean) => post<TicketActionResult>(`/api/counters/${encodeURIComponent(String(counterId))}/call-next${queryString({ service_id: serviceId, all_services: allServices })}`),
-  ticketAction: (ticketId: Id, action: "recall" | "skip" | "start" | "finish", body?: Record<string, unknown>) =>
+  ticketAction: (ticketId: Id, action: "recall" | "skip" | "start" | "finish" | "cancel-service", body?: Record<string, unknown>) =>
     post<TicketActionResult>(`/api/tickets/${encodeURIComponent(String(ticketId))}/${action}`, body),
   counterTicketCrmStatus: (ticketId: Id, sync = false) =>
     request<CrmTicketStatus>(`/api/counters/tickets/${encodeURIComponent(String(ticketId))}/crm-status${queryString({ sync: sync ? "true" : undefined })}`),

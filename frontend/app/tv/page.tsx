@@ -5,6 +5,7 @@ import Image from "next/image";
 import { KioskBackground } from "@/components/kiosk-background";
 import { Icon } from "@/components/icon";
 import { TvGoldChart } from "@/components/tv-gold-chart";
+import { TvLmReiPrices } from "@/components/tv-lm-rei-prices";
 import { ErrorState, LoadingState, cx } from "@/components/ui";
 import { api, mediaUrl } from "@/lib/api";
 import { errorMessage, formatClock, formatDate, formatGoldProductName, formatTime } from "@/lib/format";
@@ -62,7 +63,7 @@ export default function TvPage() {
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [failedVideoUrl, setFailedVideoUrl] = useState<string | null>(null);
   const [loadedYouTubeUrl, setLoadedYouTubeUrl] = useState<string | null>(null);
-  const [showGoldChart, setShowGoldChart] = useState(false);
+  const [rightPanelMode, setRightPanelMode] = useState<"video" | "lm_rei" | "chart">("video");
   const [callFlash, setCallFlash] = useState<CalledTicket | null>(null);
   const callFlashTimer = useRef<number | null>(null);
   const speakTimer = useRef<number | null>(null);
@@ -197,73 +198,84 @@ export default function TvPage() {
     }
   }, []);
 
-  const speakWithBrowserFallback = useCallback((batch: CalledTicket[]) => {
-    if (!("speechSynthesis" in window)) {
-      setSpeechError("Browser ini tidak mendukung pengumuman suara.");
+  const speechQueueRef = useRef<CalledTicket[]>([]);
+  const isSpeakingRef = useRef(false);
+
+  const playNextQueuedCall = useCallback(() => {
+    if (mutedRef.current || isSpeakingRef.current) return;
+    const nextCall = speechQueueRef.current.shift();
+    if (!nextCall) {
       setIsSpeaking(false);
       return;
     }
+    if (!("speechSynthesis" in window)) {
+      setSpeechError("Browser ini tidak mendukung pengumuman suara.");
+      speechQueueRef.current = [];
+      isSpeakingRef.current = false;
+      setIsSpeaking(false);
+      return;
+    }
+    isSpeakingRef.current = true;
+    setIsSpeaking(true);
+    void playCallChime();
+
     const voices = voicesRef.current.length ? voicesRef.current : window.speechSynthesis.getVoices();
     const voice = voices.find((item) => item.lang.toLowerCase() === "id-id") ?? voices.find((item) => item.lang.toLowerCase().startsWith("id"));
-    window.speechSynthesis.resume();
-    batch.forEach((call, index) => {
-      const spokenCode = call.ticket_code
-        .replace(/-/g, " ")
-        .split("")
-        .filter((char) => char.trim().length > 0)
-        .join(", ");
-      const text = `Nomor antrean ${spokenCode}, layanan ${call.service_name}, silakan menuju ${call.counter_name}.`;
+    const spokenCode = nextCall.ticket_code
+      .replace(/-/g, " ")
+      .split("")
+      .filter((char) => char.trim().length > 0)
+      .join(", ");
+    const text = `Nomor antrean ${spokenCode}, layanan ${nextCall.service_name}, silakan menuju ${nextCall.counter_name}.`;
+    setAnnouncement(text);
+
+    if (speakTimer.current) window.clearTimeout(speakTimer.current);
+    speakTimer.current = window.setTimeout(() => {
+      if (mutedRef.current) {
+        speechQueueRef.current = [];
+        isSpeakingRef.current = false;
+        setIsSpeaking(false);
+        return;
+      }
+      window.speechSynthesis.resume();
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = "id-ID";
       utterance.rate = 0.92;
       utterance.pitch = 1;
       if (voice) utterance.voice = voice;
-      if (index === 0) setAnnouncement(text);
+      const finishCurrent = () => {
+        isSpeakingRef.current = false;
+        playNextQueuedCall();
+      };
       utterance.onerror = (event) => {
         if (event.error === "not-allowed") {
           setAudioBlocked(true);
         } else if (event.error !== "canceled" && event.error !== "interrupted") {
           setSpeechError("Pengumuman suara gagal diputar. Klik tombol suara untuk mencoba lagi.");
         }
-        if (index === batch.length - 1) setIsSpeaking(false);
+        finishCurrent();
       };
-      if (index === batch.length - 1) {
-        utterance.onend = () => setIsSpeaking(false);
-      }
+      utterance.onend = finishCurrent;
       window.speechSynthesis.speak(utterance);
-    });
-  }, []);
+    }, 350);
+  }, [playCallChime]);
 
   const speakCalls = useCallback((calls: CalledTicket[]) => {
     if (!calls.length || mutedRef.current) return;
-    const sorted = [...calls].sort((a, b) => new Date(b.called_at ?? 0).getTime() - new Date(a.called_at ?? 0).getTime());
-    const batch = sorted.slice(0, 3);
-
-    if (speakTimer.current) window.clearTimeout(speakTimer.current);
-    window.speechSynthesis?.cancel();
-    setIsSpeaking(true);
-    void playCallChime();
-
-    const firstText = batch
-      .map((call) => {
-        const spokenCode = call.ticket_code
-          .replace(/-/g, " ")
-          .split("")
-          .filter((char) => char.trim().length > 0)
-          .join(", ");
-        return `Nomor antrean ${spokenCode}, layanan ${call.service_name}, silakan menuju ${call.counter_name}.`;
-      })
-      .join(" ");
-    setAnnouncement(firstText);
-
-    speakTimer.current = window.setTimeout(() => {
-      if (mutedRef.current) {
-        setIsSpeaking(false);
-        return;
+    const sorted = [...calls].sort((a, b) => new Date(a.called_at ?? 0).getTime() - new Date(b.called_at ?? 0).getTime());
+    const existingSigs = new Set(speechQueueRef.current.map(callSignature));
+    for (const call of sorted) {
+      const sig = callSignature(call);
+      if (!existingSigs.has(sig)) {
+        speechQueueRef.current.push(call);
+        existingSigs.add(sig);
       }
-      speakWithBrowserFallback(batch);
-    }, 420);
-  }, [playCallChime, speakWithBrowserFallback]);
+    }
+    if (speechQueueRef.current.length > 6) {
+      speechQueueRef.current = speechQueueRef.current.slice(-6);
+    }
+    playNextQueuedCall();
+  }, [playNextQueuedCall]);
 
   useEffect(() => {
     if (!display) return;
@@ -362,20 +374,31 @@ export default function TvPage() {
   const recentCalls = calls.filter((c) => c.id !== activeCall?.id).slice(0, 3);
   const nextTickets = display?.next.slice(0, 5) ?? [];
   const hasChartHistory = Boolean(display?.gold_price_history?.length);
+  const hasLmReiPrices = Boolean(display?.lm_rei_prices?.items?.length);
+  const hasVideo = Boolean(display?.tv_video.enabled && videoUrl);
 
   useEffect(() => {
-    if (!hasChartHistory) {
-      setShowGoldChart(false);
+    const modes: Array<"video" | "lm_rei" | "chart"> = [];
+    if (hasVideo || (!hasLmReiPrices && !hasChartHistory)) modes.push("video");
+    if (hasLmReiPrices) modes.push("lm_rei");
+    if (hasChartHistory) modes.push("chart");
+    if (modes.length <= 1) {
+      setRightPanelMode(modes[0] ?? "video");
       return;
     }
-    const delayMs = showGoldChart ? 2 * 60 * 1000 : 3 * 60 * 1000;
+    if (!modes.includes(rightPanelMode)) {
+      setRightPanelMode(modes[0]);
+      return;
+    }
+    const delayMs = rightPanelMode === "video" ? 2 * 60 * 1000 : 45 * 1000;
     const timer = window.setTimeout(() => {
-      setShowGoldChart((prev) => !prev);
+      const idx = modes.indexOf(rightPanelMode);
+      setRightPanelMode(modes[(idx + 1) % modes.length]);
     }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [hasChartHistory, showGoldChart]);
+  }, [hasVideo, hasLmReiPrices, hasChartHistory, rightPanelMode]);
 
-  const hasVideo = Boolean(display?.tv_video.enabled && videoUrl);
+  const showGoldChart = rightPanelMode !== "video";
 
   const goldTables = display?.gold_prices ? Object.entries(display.gold_prices.tabel) : [];
   const karatEntry = goldTables.find(([, t]) => !t.kolom.includes("kadar")) ?? goldTables[0];
@@ -653,7 +676,13 @@ export default function TvPage() {
               {/* RIGHT COLUMN: Video Perusahaan + Harga Emas Per Karat */}
               <div className="tv-target-right flex min-w-0 flex-col gap-3.5 md:min-h-0">
                 <section
-                  aria-label={showGoldChart ? "Grafik harga LM Antam baru" : "Video perusahaan"}
+                  aria-label={
+                    rightPanelMode === "lm_rei"
+                      ? "Harga LM Raja Emas Indonesia"
+                      : rightPanelMode === "chart"
+                        ? "Grafik harga LM Antam baru"
+                        : "Video perusahaan"
+                  }
                   className={cx(
                     "tv-target-video relative flex min-h-[260px] flex-1 items-center justify-center overflow-hidden rounded-[1.5rem] md:min-h-0",
                     showGoldChart
@@ -661,7 +690,11 @@ export default function TvPage() {
                       : "border border-[#4c2e8a]/35 bg-[#120729] text-[#eceafe] shadow-[0_22px_50px_-18px_rgba(39,19,88,0.48),inset_0_1px_0_rgba(255,255,255,0.16)]",
                   )}
                 >
-                  {showGoldChart && hasChartHistory ? (
+                  {rightPanelMode === "lm_rei" && display?.lm_rei_prices ? (
+                    <div className="h-full w-full">
+                      <TvLmReiPrices data={display.lm_rei_prices} />
+                    </div>
+                  ) : rightPanelMode === "chart" && hasChartHistory ? (
                     <div className="h-full w-full">
                       <TvGoldChart history={display?.gold_price_history ?? []} />
                     </div>
@@ -669,7 +702,7 @@ export default function TvPage() {
                   <div
                     className={cx(
                       "overflow-hidden transition-all duration-500",
-                      showGoldChart && hasChartHistory
+                      showGoldChart
                         ? "absolute bottom-3 right-3 z-20 aspect-video w-[180px] rounded-2xl border border-white/40 bg-[#120729] shadow-[0_14px_34px_rgba(15,5,44,0.45)] sm:w-[220px] lg:w-[250px]"
                         : "absolute inset-0 z-10 h-full w-full",
                     )}

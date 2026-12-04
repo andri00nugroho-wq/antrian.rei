@@ -145,13 +145,23 @@ export default function KioskPage() {
     };
   }, [customerPhone, branchCode, branchReady]);
 
-  const phoneDigits = customerPhone.replace(/\D/g, "");
+  const normalizePhoneDigits = (raw: string): string => {
+    const digits = raw.replace(/\D/g, "");
+    return digits.startsWith("0") ? `62${digits.slice(1)}` : digits;
+  };
+  const hasInvalidPhoneChars = /[^\d\s+\-()]/.test(customerPhone);
+  const phoneDigits = normalizePhoneDigits(customerPhone);
+  const isPhoneValid =
+    !hasInvalidPhoneChars &&
+    phoneDigits.startsWith("62") &&
+    phoneDigits.length >= 10 &&
+    phoneDigits.length <= 15;
   const phoneError = useMemo(() => {
     if (!touchedPhone) return "";
-    if (!phoneDigits.length) return "Nomor HP wajib diisi";
-    if (phoneDigits.length < 8) return "Format nomor HP belum sesuai";
+    if (!customerPhone.trim()) return "Nomor HP wajib diisi";
+    if (!isPhoneValid) return "Format nomor HP belum sesuai (10-15 digit nomor Indonesia)";
     return "";
-  }, [touchedPhone, phoneDigits]);
+  }, [touchedPhone, customerPhone, isPhoneValid]);
 
   const nameError = useMemo(() => {
     if (!touchedName) return "";
@@ -167,7 +177,7 @@ export default function KioskPage() {
   const canSubmit =
     online &&
     !issuing &&
-    phoneDigits.length >= 8 &&
+    isPhoneValid &&
     customerName.trim().length > 0 &&
     selectedService !== null;
 
@@ -175,10 +185,10 @@ export default function KioskPage() {
     event.preventDefault();
     setTouchedPhone(true);
     setTouchedName(true);
-    if (!online || !selectedService) return;
+    if (!online || !selectedService || issuing) return;
     const trimmedName = customerName.trim();
     const trimmedPhone = customerPhone.trim();
-    if (!trimmedName || trimmedPhone.replace(/\D/g, "").length < 8) {
+    if (!trimmedName || !isPhoneValid) {
       return;
     }
     setIssuing(true);
@@ -207,7 +217,10 @@ export default function KioskPage() {
     }
   };
 
-  const resetKiosk = () => {
+  const [printing, setPrinting] = useState(false);
+  const printResetTimerRef = useRef<number | null>(null);
+
+  const resetKiosk = useCallback(() => {
     idempotencyKeyRef.current = null;
     setIssuedTicket(null);
     setIssuedEstimateMinutes(null);
@@ -218,7 +231,35 @@ export default function KioskPage() {
     setTouchedPhone(false);
     setLookupFound(false);
     setTicketError(null);
+    setPrinting(false);
+  }, []);
+
+  const handlePrintTicket = () => {
+    if (printing) return;
+    setPrinting(true);
+    try {
+      window.print();
+    } finally {
+      if (printResetTimerRef.current) window.clearTimeout(printResetTimerRef.current);
+      printResetTimerRef.current = window.setTimeout(() => setPrinting(false), 1500);
+    }
   };
+
+  useEffect(() => {
+    if (!issuedTicket) return;
+    let timer = window.setTimeout(() => resetKiosk(), 45000);
+    const bumpIdle = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => resetKiosk(), 45000);
+    };
+    window.addEventListener("pointerdown", bumpIdle, { passive: true });
+    window.addEventListener("keydown", bumpIdle, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pointerdown", bumpIdle);
+      window.removeEventListener("keydown", bumpIdle);
+    };
+  }, [issuedTicket, resetKiosk]);
 
   const toggleFullscreen = async () => {
     try {
@@ -627,8 +668,9 @@ export default function KioskPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <button
                 type="button"
-                onClick={() => window.print()}
-                className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full border border-[#371f76] bg-white/70 px-7 text-lg font-semibold text-[#371f76] transition hover:bg-[#f6f6ff]"
+                disabled={printing}
+                onClick={handlePrintTicket}
+                className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full border border-[#371f76] bg-white/70 px-7 text-lg font-semibold text-[#371f76] transition hover:bg-[#f6f6ff] disabled:opacity-50"
               >
                 <svg
                   width="20"

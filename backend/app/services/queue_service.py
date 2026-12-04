@@ -181,6 +181,48 @@ async def queue_metrics(db: AsyncSession, ticket: Ticket) -> tuple[int, int, int
     return ahead + 1, (ahead + 1) * ticket.service.avg_duration_minutes, waiting_count
 
 
+async def enqueue_waiting_reminders(
+    db: AsyncSession,
+    *,
+    branch_id: uuid.UUID,
+    service_id: uuid.UUID | None = None,
+) -> None:
+    """Immediately enqueue reminder jobs for waiting tickets within the branch reminder threshold."""
+    from .jobs import enqueue_job
+    from .settings_service import get_setting
+
+    if not await get_setting(db, "reminder_enabled", True, branch_id=branch_id):
+        return
+    threshold = int(await get_setting(db, "reminder_threshold", 2, branch_id=branch_id))
+    if threshold <= 0:
+        return
+
+    query = (
+        select(Ticket)
+        .options(selectinload(Ticket.service))
+        .where(
+            Ticket.branch_id == branch_id,
+            Ticket.ticket_date == business_today(),
+            Ticket.status == TicketStatus.WAITING,
+            Ticket.phone.is_not(None),
+        )
+    )
+    if service_id is not None:
+        query = query.where(Ticket.service_id == service_id)
+    waiting_tickets = (await db.execute(query.order_by(Ticket.queue_number.asc()))).scalars().all()
+    for ticket in waiting_tickets:
+        position, _, _ = await queue_metrics(db, ticket)
+        if 1 <= position <= threshold:
+            await enqueue_job(
+                db,
+                "ticket.remind",
+                {"ticket_id": str(ticket.id)},
+                branch_id=branch_id,
+                unique_key=f"reminder-job:{ticket.ticket_date}:{ticket.id}",
+                delay_seconds=0,
+            )
+
+
 async def get_display_payload(db: AsyncSession, branch: Branch) -> dict:
     called_result = await db.execute(
         select(Ticket)

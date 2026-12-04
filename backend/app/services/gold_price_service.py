@@ -72,7 +72,11 @@ async def _save_snapshot(data: dict, *, db: AsyncSession | None = None) -> None:
             select(GoldPriceSnapshot).where(GoldPriceSnapshot.price_date == price_date)
         )
         if existing:
-            existing.payload = data
+            prev_payload = existing.payload if isinstance(existing.payload, dict) else {}
+            merged = dict(data)
+            if isinstance(prev_payload.get("lm_rei"), dict):
+                merged["lm_rei"] = prev_payload["lm_rei"]
+            existing.payload = merged
             existing.source_updated_at = source_updated
         else:
             session.add(

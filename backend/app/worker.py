@@ -381,6 +381,7 @@ _DIAL_DEFAULT_TEMPLATES = {
     "ticket": "tiketditerbitkan",
     "called": "nomordipanggil",
     "completed": "re_minta_ulasan",
+    "reminder": "pengingatantrian",
 }
 
 
@@ -443,6 +444,15 @@ async def process_wa_send(db, payload: dict[str, Any], branch_id: uuid.UUID) -> 
                     "{{1}}": ticket.ticket_code,
                     "{{2}}": rating_url,
                 }
+            elif message.kind == "reminder":
+                rem_pos, _, _ = await queue_metrics(db, ticket)
+                tracking_url = await shorten_url(public_ticket_url(ticket.token))
+                body_params = {
+                    "{{1}}": ticket.ticket_code,
+                    "{{2}}": customer_label,
+                    "{{3}}": str(rem_pos),
+                    "{{4}}": tracking_url,
+                }
 
     if use_tiket_workers:
         api_url = settings.tiket_workers_api_url.rstrip("/")
@@ -499,7 +509,7 @@ async def process_ticket_reminder(db, payload: dict[str, Any], branch_id: uuid.U
     if get_settings().dial_api_enabled and not await _resolve_dial_template_name(db, branch_id, "reminder"):
         return
     position, _, _ = await queue_metrics(db, ticket)
-    if position > int(await get_setting(db, "reminder_threshold", 3, branch_id=branch_id)):
+    if position > int(await get_setting(db, "reminder_threshold", 2, branch_id=branch_id)):
         return
     settings = await get_settings_map(db, branch_id=branch_id)
     text = render_template(
@@ -867,7 +877,7 @@ async def scheduler_tick() -> None:
                 )
 
             if settings.get("reminder_enabled", True):
-                threshold = int(settings.get("reminder_threshold", 3))
+                threshold = int(settings.get("reminder_threshold", 2))
                 result = await db.execute(
                     select(Ticket).where(
                         Ticket.branch_id == branch.id,
@@ -885,7 +895,7 @@ async def scheduler_tick() -> None:
                             {"ticket_id": str(ticket.id)},
                             branch_id=branch.id,
                             unique_key=f"reminder-job:{ticket.ticket_date}:{ticket.id}",
-                            delay_seconds=2,
+                            delay_seconds=0,
                         )
 
             result = await db.execute(
@@ -925,6 +935,7 @@ async def run() -> None:
     last_scheduler = 0.0
     last_staff_sync = 0.0
     last_monitor_cs_poll = 0.0
+    last_lm_rei_sync = 0.0
     settings = get_settings()
     consumer = f"{socket.gethostname()}:{uuid.uuid4().hex[:12]}"
     try:
@@ -948,6 +959,15 @@ async def run() -> None:
                 except Exception:
                     logger.exception("Scheduler tick gagal")
                 last_scheduler = current
+            if current - last_lm_rei_sync >= 120:
+                try:
+                    from .services.lm_rei_prices import get_lm_rei_prices
+
+                    async with SessionLocal() as db:
+                        await get_lm_rei_prices(db=db, force_refresh=True)
+                except Exception as exc:
+                    logger.warning("Sinkronisasi otomatis harga LM REI gagal: %s", exc)
+                last_lm_rei_sync = current
             if current - last_staff_sync >= 1800:
                 try:
                     async with SessionLocal() as db:
@@ -978,7 +998,7 @@ async def run() -> None:
                     await process_postgres_fallback()
                 except Exception:
                     logger.exception("Pemrosesan antrian PostgreSQL gagal")
-            await asyncio.sleep(0.2 if processed else 0.5)
+            await asyncio.sleep(0.05 if processed else 0.15)
     finally:
         await hub.shutdown()
 

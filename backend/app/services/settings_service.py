@@ -11,7 +11,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "business_address": "",
     "opening_time": "08:00",
     "closing_time": "17:00",
-    "reminder_threshold": 3,
+    "reminder_threshold": 2,
     "reminder_enabled": True,
     "qr_ttl_seconds": 300,
     "session_ttl_seconds": 600,

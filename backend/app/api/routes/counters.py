@@ -28,6 +28,7 @@ from ...services.queue_service import (
     create_ticket,
     enqueue_message,
     enqueue_ticket_realtime_updates as enqueue_counter_update,
+    enqueue_waiting_reminders,
     expire_ticket_if_needed,
     public_ticket_url,
     queue_metrics,
@@ -206,6 +207,7 @@ async def call_next(
             ticket_id=ticket.id,
             unique_key=f"called:{ticket.id}:{ticket.call_count}",
         )
+    await enqueue_waiting_reminders(db, branch_id=ticket.branch_id, service_id=ticket.service_id)
     await enqueue_counter_update(db, ticket)
     await enqueue_realtime_event(
         db,
@@ -257,6 +259,7 @@ async def recall(ticket_id: uuid.UUID, user: User = Depends(get_counter_user), d
             ticket_id=ticket.id,
             unique_key=f"called:{ticket.id}:{ticket.call_count}",
         )
+    await enqueue_waiting_reminders(db, branch_id=ticket.branch_id, service_id=ticket.service_id)
     await enqueue_counter_update(db, ticket)
     await enqueue_realtime_event(
         db,
@@ -288,6 +291,7 @@ async def skip(
         summary=summary,
         metadata={"reason": reason} if reason else None,
     )
+    await enqueue_waiting_reminders(db, branch_id=ticket.branch_id, service_id=ticket.service_id)
     await enqueue_counter_update(db, ticket)
     await clear_counter_monitor_state(ticket.counter_id)
     await db.commit()
@@ -306,6 +310,7 @@ async def start(ticket_id: uuid.UUID, user: User = Depends(get_counter_user), db
         action="ticket.started",
         summary=f"Pelayanan tiket {ticket.ticket_code} dimulai",
     )
+    await enqueue_waiting_reminders(db, branch_id=ticket.branch_id, service_id=ticket.service_id)
     await enqueue_counter_update(db, ticket)
     await clear_counter_monitor_state(ticket.counter_id)
     await db.commit()
@@ -357,6 +362,35 @@ async def finish(
     await clear_counter_monitor_state(ticket.counter_id)
     await db.commit()
     return ActionResponse(ticket=TicketRead.model_validate(ticket), message="Pelayanan selesai")
+
+
+async def cancel_service(
+    ticket_id: uuid.UUID,
+    payload: SkipTicketRequest | None = Body(default=None),
+    user: User = Depends(get_counter_user),
+    db: AsyncSession = Depends(get_db),
+):
+    ticket = await load_ticket(db, ticket_id, branch_id=user.branch_id)
+    authorize_ticket(user, ticket)
+    reason = (payload.reason or "").strip() if payload and payload.reason else "Hanya tanya harga"
+    ticket.transaction_outcome = "no_transaction"
+    transition(ticket, TicketStatus.CANCELLED)
+    await record_ticket_activity(
+        db,
+        ticket,
+        actor=user,
+        action="ticket.cancelled",
+        summary=f"Pelayanan tiket {ticket.ticket_code} dibatalkan ({reason})",
+        metadata={"reason": reason, "transaction_outcome": "no_transaction"},
+    )
+    await enqueue_waiting_reminders(db, branch_id=ticket.branch_id, service_id=ticket.service_id)
+    await enqueue_counter_update(db, ticket)
+    await clear_counter_monitor_state(ticket.counter_id)
+    await db.commit()
+    return ActionResponse(
+        ticket=TicketRead.model_validate(ticket),
+        message=f"Pelayanan dibatalkan ({reason})",
+    )
 
 
 @router.get("/bookings", response_model=list[BookingRead])

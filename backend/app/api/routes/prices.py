@@ -2,9 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...database import get_db
-from ...schemas import GoldPriceHistoryPoint, GoldPriceRead
+from ...schemas import GoldPriceHistoryPoint, GoldPriceRead, LmReiPriceListRead
 from ...services.branch_service import get_branch
-from ...services.gold_price_service import get_gold_price_history, get_gold_prices
+from ...services.gold_price_service import get_gold_prices
+from ...services.lm_rei_prices import get_lm_rei_chart_history, get_lm_rei_prices
 
 router = APIRouter(prefix="/prices", tags=["Harga Emas"])
 
@@ -42,10 +43,15 @@ async def gold_price_history(
     db: AsyncSession = Depends(get_db),
 ):
     response.headers["Cache-Control"] = "public, max-age=30, s-maxage=300, stale-while-revalidate=60"
-    branch_data = await get_branch(db, branch, active_only=True)
-    return await get_gold_price_history(
-        db,
-        buyback_region=branch_data.gold_buyback_region,
-        karat_region=branch_data.gold_karat_region,
-        days=days,
-    )
+    await get_branch(db, branch, active_only=True)
+    return await get_lm_rei_chart_history(db, days=days)
+
+
+@router.get("/lm-rei", response_model=LmReiPriceListRead)
+async def lm_rei_prices(
+    response: Response,
+    refresh: bool = Query(default=False),
+):
+    response.headers["Cache-Control"] = "public, max-age=30, s-maxage=120, stale-while-revalidate=60"
+    data = await get_lm_rei_prices(force_refresh=refresh)
+    return LmReiPriceListRead.model_validate(data)

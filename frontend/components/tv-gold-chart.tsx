@@ -85,12 +85,12 @@ export function TvGoldChart({ history }: TvGoldChartProps) {
 
   return (
     <section
-      aria-label="Grafik harga LM Antam baru"
+      aria-label="Grafik harga LM Raja Emas Indonesia"
       className="tv-v1-glass flex h-full w-full flex-col gap-3 rounded-[1.5rem] border border-white/90 px-5 py-4 text-[#0f052c] shadow-[0_18px_42px_-18px_rgba(39,19,88,0.16),0_2px_8px_rgba(15,5,44,0.04)] sm:px-7 sm:py-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-bold leading-6 sm:text-lg">
-          Harga LM Antam baru{" "}
+          Grafik LM Raja Emas Indonesia{" "}
           <span className="text-xs font-normal text-[#737373]">(per gram)</span>
         </h2>
         <p className="text-xs font-medium text-[#525252] sm:text-sm">
@@ -103,7 +103,7 @@ export function TvGoldChart({ history }: TvGoldChartProps) {
           <div className="flex flex-col gap-1">
             <p className="flex items-center gap-2 text-xs font-medium text-[#525252] sm:text-sm">
               <span aria-hidden="true" className="h-1 w-5 rounded-full bg-[#5532aa]" />
-              Harga jual hari ini
+              LM Raja Emas 1g hari ini
             </p>
             <p className="text-2xl font-semibold tracking-tight text-[#5532aa] tabular-nums sm:text-3xl">
               Rp{formatRupiah(jualToday)}
@@ -132,7 +132,7 @@ export function TvGoldChart({ history }: TvGoldChartProps) {
           <div className="flex flex-col gap-1">
             <p className="flex items-center gap-2 text-xs font-medium text-[#525252] sm:text-sm">
               <span aria-hidden="true" className="h-1 w-5 rounded-full bg-[#b98a12]" />
-              Harga beli hari ini
+              Kitkat Gold / gram hari ini
             </p>
             <p className="text-2xl font-semibold tracking-tight text-[#0f052c] tabular-nums sm:text-3xl">
               Rp{formatRupiah(beliToday)}

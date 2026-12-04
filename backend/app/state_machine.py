@@ -7,7 +7,7 @@ from .models import Ticket, TicketStatus
 ALLOWED_TRANSITIONS: dict[TicketStatus, set[TicketStatus]] = {
     TicketStatus.WAITING: {TicketStatus.CALLED, TicketStatus.CANCELLED},
     TicketStatus.CALLED: {TicketStatus.SERVING, TicketStatus.SKIPPED, TicketStatus.CANCELLED},
-    TicketStatus.SERVING: {TicketStatus.COMPLETED},
+    TicketStatus.SERVING: {TicketStatus.COMPLETED, TicketStatus.CANCELLED},
     TicketStatus.SKIPPED: {TicketStatus.CALLED, TicketStatus.SERVING, TicketStatus.CANCELLED},
     TicketStatus.COMPLETED: set(),
     TicketStatus.CANCELLED: set(),

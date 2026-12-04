@@ -11,7 +11,7 @@ import { elapsedMinutes, errorMessage, formatTime } from "@/lib/format";
 import type { Counter, CounterDashboard, CrmTicketStatus, Service, Ticket, TicketActionResult, User } from "@/lib/types";
 import { useQueueSocket } from "@/lib/ws";
 
-type PanelAction = "call-next" | "recall" | "skip" | "start" | "finish";
+type PanelAction = "call-next" | "recall" | "skip" | "start" | "finish" | "cancel-service";
 
 export default function LoketPage() {
   const [session, setSession] = useState<User | null>(null);
@@ -123,6 +123,7 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
   const [skipReason, setSkipReason] = useState("");
   const [skipReasonError, setSkipReasonError] = useState<string | null>(null);
   const [finishOpen, setFinishOpen] = useState(false);
+  const [cancelInquiryOpen, setCancelInquiryOpen] = useState(false);
   const [services, setServices] = useState<Service[]>([]);
   const [now, setNow] = useState(() => Date.now());
 
@@ -194,6 +195,7 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
       }
       setSkipOpen(false);
       setFinishOpen(false);
+      setCancelInquiryOpen(false);
       await loadDashboard(true);
     } catch (failure) {
       setActionError(errorMessage(failure));
@@ -396,7 +398,20 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
                         </button>
                       </>
                     ) : (
-                      <Button variant="primary" size="lg" icon="refresh" loading={crmChecking} onClick={() => void checkCrmStatus(active.id, true)} className="w-full rounded-full">Cek status CS/XRF</Button>
+                      <div className="space-y-2.5">
+                        <Button variant="primary" size="lg" icon="refresh" loading={crmChecking} disabled={actionLoading !== null} onClick={() => void checkCrmStatus(active.id, true)} className="w-full rounded-full">Cek status CS/XRF</Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="lg"
+                          icon="xmark"
+                          disabled={actionLoading !== null}
+                          onClick={() => setCancelInquiryOpen(true)}
+                          className="w-full rounded-full border-red-300 text-red-600 hover:bg-red-50"
+                        >
+                          Batalkan (Hanya tanya harga)
+                        </Button>
+                      </div>
                     )}
                     {activeStatus === "serving" ? (
                       <Alert tone="info" className="mt-3" title="Menunggu proses CS / XRF selesai">
@@ -407,31 +422,13 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
                 </>
               ) : (
                 <div className="flex min-h-[490px] flex-col items-center justify-center px-6 py-12 text-center">
-                  <div className="mb-8 h-24 w-32">
-                    <svg aria-hidden="true" viewBox="0 0 128 96" className="h-full w-full">
-                      <defs>
-                        <linearGradient id="loket-ticket-fill" x1="0" y1="0" x2="1" y2="1">
-                          <stop offset="0" stopColor="#fff4bd" />
-                          <stop offset="1" stopColor="#e6c45f" />
-                        </linearGradient>
-                      </defs>
-                      <ellipse cx="67" cy="81" rx="54" ry="5" fill="#806000" opacity=".14" />
-                      <path d="M39 21h59a6 6 0 0 1 6 6v8a8 8 0 0 0 0 16v8a6 6 0 0 1-6 6H39a6 6 0 0 1-6-6v-8a8 8 0 0 0 0-16v-8a6 6 0 0 1 6-6Z" fill="#fff9df" stroke="#b98a12" strokeWidth="1.5" />
-                      <g transform="rotate(-7 65 51)">
-                        <path d="M32 31h63a6 6 0 0 1 6 6v7a8 8 0 0 0 0 16v7a6 6 0 0 1-6 6H32a6 6 0 0 1-6-6v-7a8 8 0 0 0 0-16v-7a6 6 0 0 1 6-6Z" fill="url(#loket-ticket-fill)" stroke="#b98a12" strokeWidth="1.7" />
-                        <rect x="38" y="43" width="35" height="13" rx="4" fill="#371f76" />
-                        <circle cx="45" cy="49.5" r="1.8" fill="#f3d366" />
-                        <circle cx="54" cy="49.5" r="1.8" fill="#f3d366" />
-                        <circle cx="63" cy="49.5" r="1.8" fill="#f3d366" />
-                        <path d="M78 40v27" stroke="#b98a12" strokeDasharray="3 3" strokeWidth="1.2" opacity=".75" />
-                        <path d="M39 61h27M39 65h21" stroke="#9e7b20" strokeLinecap="round" strokeWidth="2" opacity=".45" />
-                        <circle cx="89" cy="53" r="9" fill="#fff9df" />
-                        <image href="/logo-rei-2.webp" x="81" y="45" width="16" height="16" preserveAspectRatio="xMidYMid meet" />
-                      </g>
-                      <path d="m25 28 1.8 4.2L31 34l-4.2 1.8L25 40l-1.8-4.2L19 34l4.2-1.8Z" fill="#e2bf50" />
-                      <path d="m108 19 2.8 6.2L117 28l-6.2 2.8L108 37l-2.8-6.2L99 28l6.2-2.8Z" fill="#e2bf50" />
-                    </svg>
-                  </div>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/loket-ticket.webp"
+                    alt=""
+                    aria-hidden="true"
+                    className="mb-8 h-24 w-auto object-contain drop-shadow-[0_10px_20px_rgba(150,110,14,0.22)]"
+                  />
                   <h3 className="text-lg font-semibold text-ink sm:text-xl">
                     {dashboard.waiting.length ? "Siap memanggil antrian" : "Belum ada antrian"}
                   </h3>
@@ -562,6 +559,34 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
             onClick={() => active && void runAction("finish", active.id)}
           >
             Ya, Selesaikan
+          </Button>
+        </div>
+      </Modal>
+      <Modal
+        open={cancelInquiryOpen}
+        onClose={() => { if (!actionLoading) setCancelInquiryOpen(false); }}
+        title={`Batalkan pelayanan ${active?.ticket_code ?? ""}?`}
+        description="Gunakan opsi ini jika pelanggan hanya bertanya harga tanpa transaksi. Antrian akan dibatalkan dan loket kembali siap memanggil."
+        size="sm"
+      >
+        <div className="flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={actionLoading !== null}
+            onClick={() => setCancelInquiryOpen(false)}
+          >
+            Kembali
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            icon="xmark"
+            loading={actionLoading === "cancel-service"}
+            disabled={actionLoading !== null}
+            onClick={() => active && void runAction("cancel-service", active.id, { reason: "Hanya tanya harga" })}
+          >
+            Ya, Batalkan
           </Button>
         </div>
       </Modal>

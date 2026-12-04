@@ -16,7 +16,7 @@ async def shorten_url(target_url: str) -> str:
         return target_url
 
     try:
-        async with httpx.AsyncClient(timeout=3.0) as client:
+        async with httpx.AsyncClient(timeout=1.5) as client:
             response = await client.post(
                 api_url,
                 json={"url": target_url},

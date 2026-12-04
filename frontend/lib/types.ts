@@ -426,6 +426,20 @@ export interface GoldPriceHistoryPoint {
   beli: number;
 }
 
+export interface LmReiPriceItem {
+  code: string;
+  name: string;
+  weight_grams: number;
+  price: number;
+  price_format: string;
+}
+
+export interface LmReiPriceList {
+  source: string;
+  updated_at: string;
+  items: LmReiPriceItem[];
+}
+
 export interface DisplayData {
   branch: BranchIdentity;
   called: CalledTicket[];
@@ -435,6 +449,7 @@ export interface DisplayData {
   tv_video: TvVideoConfig;
   gold_prices: GoldPriceData | null;
   gold_price_history?: GoldPriceHistoryPoint[];
+  lm_rei_prices?: LmReiPriceList | null;
   server_time: string;
 }
 

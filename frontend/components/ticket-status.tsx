@@ -76,6 +76,7 @@ export default function TicketStatus({ token }: { token: string }) {
   );
 
   const cancelTicket = async () => {
+    if (cancelling) return;
     setCancelling(true);
     setActionError(null);
     try {
@@ -84,6 +85,9 @@ export default function TicketStatus({ token }: { token: string }) {
       setCancelOpen(false);
     } catch (cancelError) {
       setActionError(errorMessage(cancelError));
+      if (cancelError instanceof ApiError && cancelError.status === 409) {
+        void loadTicket(true);
+      }
     } finally {
       setCancelling(false);
     }
@@ -474,8 +478,18 @@ export default function TicketStatus({ token }: { token: string }) {
 
               {/* SKIPPED / CANCELLED */}
               {ticket.status === "skipped" ? (
-                <Alert tone="warning" title="Nomor antrian dilewati">
-                  Hubungi petugas loket untuk mendapatkan arahan lebih lanjut. Nomor ini mungkin akan dipanggil kembali.
+                <Alert tone="warning" title="Antrian sudah terlewat">
+                  <div className="space-y-3">
+                    <p>
+                      Nomor antrian Anda sudah terlewat. Silakan hubungi petugas loket untuk konfirmasi atau ambil nomor antrian baru.
+                    </p>
+                    <a
+                      href="/kiosk"
+                      className="inline-flex h-9 items-center justify-center rounded-full bg-[#371f76] px-4 text-xs font-semibold text-white transition hover:bg-[#5436aa]"
+                    >
+                      Ambil nomor baru
+                    </a>
+                  </div>
                 </Alert>
               ) : null}
               {ticket.status === "cancelled" ? (
@@ -536,6 +550,7 @@ export default function TicketStatus({ token }: { token: string }) {
             <p className="mt-2 text-sm leading-relaxed text-[#525252]">
               Nomor antrian kamu akan dihapus. Kamu perlu mengambil nomor antrian baru jika ingin dilayani.
             </p>
+            {actionError ? <div className="mt-3"><Alert tone="danger">{actionError}</Alert></div> : null}
             <div className="mt-5 grid grid-cols-2 gap-3">
               <button
                 type="button"
