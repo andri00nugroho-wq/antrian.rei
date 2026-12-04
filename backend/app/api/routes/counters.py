@@ -20,7 +20,7 @@ from ...schemas import (
 )
 from ...security import get_counter_user
 from ...services.activity_service import record_activity, record_ticket_activity
-from ...services.monitor_cs import clear_counter_monitor_state, get_ticket_monitor_status
+from ...services.monitor_cs import clear_counter_monitor_state, get_ticket_monitor_status, poll_monitor_cs_events
 from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event
 from ...services.queue_service import (
     business_today,
@@ -315,11 +315,17 @@ async def start(ticket_id: uuid.UUID, user: User = Depends(get_counter_user), db
 @router.get("/tickets/{ticket_id}/crm-status", response_model=CrmTicketStatusRead)
 async def get_ticket_crm_status(
     ticket_id: uuid.UUID,
+    sync: bool = Query(default=False),
     user: User = Depends(get_counter_user),
     db: AsyncSession = Depends(get_db),
 ):
     ticket = await load_ticket(db, ticket_id, branch_id=user.branch_id)
     authorize_ticket(user, ticket)
+    if sync:
+        try:
+            await poll_monitor_cs_events(db, force=True)
+        except Exception:
+            pass
     crm = await get_ticket_monitor_status(ticket)
     return CrmTicketStatusRead(
         enabled=crm.enabled,

@@ -333,12 +333,12 @@ async def _set_poll_cursor(last_id: int) -> None:
             pass
 
 
-async def poll_monitor_cs_events(db: AsyncSession) -> int:
+async def poll_monitor_cs_events(db: AsyncSession, *, force: bool = False) -> int:
     """Poll GET /events from Monitor-CS (Cara B) and process new events."""
     settings = get_settings()
     api_key = settings.monitor_cs_api_key.get_secret_value().strip()
     base_url = settings.monitor_cs_api_base_url.rstrip("/")
-    if not settings.monitor_cs_enabled or not settings.monitor_cs_poll_enabled or not api_key or not base_url:
+    if not settings.monitor_cs_enabled or (not force and not settings.monitor_cs_poll_enabled) or not api_key or not base_url:
         return 0
 
     headers = {"Authorization": f"Bearer {api_key}"}

@@ -8,7 +8,7 @@ from typing import Any
 from urllib.parse import urlparse, urlsplit
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -17,6 +17,7 @@ from ...config import get_settings
 from ...database import get_db
 from ...models import (
     ActivityLog,
+    Booking,
     Branch,
     BranchSetting,
     Counter,
@@ -25,6 +26,7 @@ from ...models import (
     JobStatus,
     MediaAsset,
     MessageDirection,
+    QrToken,
     Service,
     Setting,
     Ticket,
@@ -50,6 +52,9 @@ from ...schemas import (
     BranchTrafficTicketRead,
     BranchUpdate,
     BranchWhatsAppUpdate,
+    BulkDeleteCustomersRequest,
+    BulkDeleteTicketsRequest,
+    BulkDeleteTicketsResponse,
     CustomerApiConfigRead,
     CustomerApiConfigUpdate,
     CustomerListResponse,
@@ -327,26 +332,17 @@ async def get_branch_traffic_detail(
     return BranchTrafficDetailRead(summary=summary, services=service_items, active_tickets=active_tickets)
 
 
-@router.get("/tickets", response_model=GlobalTicketListResponse)
-async def list_global_tickets(
+async def _build_global_ticket_filters(
+    db: AsyncSession,
+    *,
     branch_id: uuid.UUID | None = None,
-    ticket_date: date | None = Query(default=None, alias="date"),
-    ticket_status: TicketStatus | None = Query(default=None, alias="status"),
+    ticket_date: date | None = None,
+    ticket_status: TicketStatus | None = None,
     service_id: uuid.UUID | None = None,
-    service_code: str | None = Query(default=None, min_length=1, max_length=8),
-    search: str | None = Query(default=None, max_length=120),
-    limit: int = Query(default=100, ge=1, le=500),
-    offset: int = Query(default=0, ge=0),
-    _user: User = Depends(require_superadmin),
-    db: AsyncSession = Depends(get_db),
-):
-    query = select(Ticket).options(
-        selectinload(Ticket.branch),
-        selectinload(Ticket.service),
-        selectinload(Ticket.counter).selectinload(Counter.service),
-    )
-    count_query = select(func.count()).select_from(Ticket)
-    filters = []
+    service_code: str | None = None,
+    search: str | None = None,
+) -> list[Any]:
+    filters: list[Any] = []
     if branch_id:
         branch = await db.get(Branch, branch_id)
         if not branch:
@@ -374,6 +370,46 @@ async def list_global_tickets(
                 Ticket.phone.ilike(term),
             )
         )
+    return filters
+
+
+async def _delete_tickets_by_ids(db: AsyncSession, ticket_ids: list[uuid.UUID]) -> int:
+    if not ticket_ids:
+        return 0
+    for model in (QrToken, WaSession, WaMessage, Booking):
+        await db.execute(update(model).where(model.ticket_id.in_(ticket_ids)).values(ticket_id=None))
+    result = await db.execute(delete(Ticket).where(Ticket.id.in_(ticket_ids)))
+    return int(result.rowcount or len(ticket_ids))
+
+
+@router.get("/tickets", response_model=GlobalTicketListResponse)
+async def list_global_tickets(
+    branch_id: uuid.UUID | None = None,
+    ticket_date: date | None = Query(default=None, alias="date"),
+    ticket_status: TicketStatus | None = Query(default=None, alias="status"),
+    service_id: uuid.UUID | None = None,
+    service_code: str | None = Query(default=None, min_length=1, max_length=8),
+    search: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    _user: User = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_db),
+):
+    query = select(Ticket).options(
+        selectinload(Ticket.branch),
+        selectinload(Ticket.service),
+        selectinload(Ticket.counter).selectinload(Counter.service),
+    )
+    count_query = select(func.count()).select_from(Ticket)
+    filters = await _build_global_ticket_filters(
+        db,
+        branch_id=branch_id,
+        ticket_date=ticket_date,
+        ticket_status=ticket_status,
+        service_id=service_id,
+        service_code=service_code,
+        search=search,
+    )
     if filters:
         query = query.where(*filters)
         count_query = count_query.where(*filters)
@@ -413,6 +449,84 @@ async def get_global_ticket(
     detail = GlobalTicketDetail.model_validate(ticket)
     detail.activities = [ActivityLogRead.model_validate(log) for log in activity_result.scalars().all()]
     return detail
+
+
+@router.post("/tickets/bulk-delete", response_model=BulkDeleteTicketsResponse)
+async def bulk_delete_global_tickets(
+    payload: BulkDeleteTicketsRequest,
+    current_user: User = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_db),
+):
+    if not payload.delete_all and not payload.ticket_ids:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Pilih minimal satu data antrian atau gunakan hapus semua.",
+        )
+
+    if payload.delete_all:
+        filters = await _build_global_ticket_filters(
+            db,
+            branch_id=payload.branch_id,
+            ticket_date=payload.ticket_date,
+            ticket_status=payload.status,
+            service_id=payload.service_id,
+            service_code=payload.service_code,
+            search=payload.search,
+        )
+        id_query = select(Ticket.id)
+        if filters:
+            id_query = id_query.where(*filters)
+        ticket_ids = list((await db.scalars(id_query)).all())
+    else:
+        unique_ids = list(dict.fromkeys(payload.ticket_ids))
+        ticket_ids = list((await db.scalars(select(Ticket.id).where(Ticket.id.in_(unique_ids)))).all())
+
+    deleted_count = await _delete_tickets_by_ids(db, ticket_ids)
+    if deleted_count > 0:
+        await record_activity(
+            db,
+            actor=current_user,
+            branch_id=payload.branch_id,
+            action="superadmin.tickets.bulk_deleted",
+            entity_type="ticket",
+            entity_id=None,
+            summary=f"Menghapus {deleted_count} data antrian pelanggan ({'semua sesuai filter' if payload.delete_all else 'terpilih'})",
+            metadata={
+                "deleted_count": deleted_count,
+                "delete_all": payload.delete_all,
+                "branch_id": str(payload.branch_id) if payload.branch_id else None,
+            },
+        )
+    await db.commit()
+    return BulkDeleteTicketsResponse(deleted_count=deleted_count)
+
+
+@router.delete("/tickets/{ticket_id}", response_model=BulkDeleteTicketsResponse)
+async def delete_global_ticket(
+    ticket_id: uuid.UUID,
+    current_user: User = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_db),
+):
+    ticket = await db.get(Ticket, ticket_id)
+    if not ticket:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tiket tidak ditemukan")
+
+    ticket_code = ticket.ticket_code
+    branch_id = ticket.branch_id
+    customer_name = ticket.customer_name
+    deleted_count = await _delete_tickets_by_ids(db, [ticket.id])
+    await record_activity(
+        db,
+        actor=current_user,
+        branch_id=branch_id,
+        action="superadmin.ticket.deleted",
+        entity_type="ticket",
+        entity_id=str(ticket_id),
+        summary=f"Menghapus data antrian {ticket_code}" + (f" ({customer_name})" if customer_name else ""),
+        metadata={"ticket_code": ticket_code, "customer_name": customer_name},
+    )
+    await db.commit()
+    return BulkDeleteTicketsResponse(deleted_count=deleted_count)
 
 
 @router.get("/activity", response_model=ActivityLogListResponse)
@@ -1526,6 +1640,77 @@ async def list_superadmin_customers(
         limit=limit,
         offset=offset,
     )
+
+
+@router.post("/customers/bulk-delete", response_model=BulkDeleteTicketsResponse)
+async def bulk_delete_superadmin_customers(
+    payload: BulkDeleteCustomersRequest,
+    current_user: User = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_db),
+):
+    if not payload.delete_all and not payload.customers:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Pilih minimal satu data pelanggan atau gunakan hapus semua.",
+        )
+
+    if payload.delete_all:
+        filters: list[Any] = [
+            or_(
+                func.length(func.trim(func.coalesce(Ticket.phone, ""))) > 0,
+                func.length(func.trim(func.coalesce(Ticket.customer_name, ""))) > 0,
+            )
+        ]
+        if payload.branch_id is not None:
+            filters.append(Ticket.branch_id == payload.branch_id)
+        if payload.transaction_outcome in {"transacted", "no_transaction"}:
+            filters.append(Ticket.transaction_outcome == payload.transaction_outcome)
+        if payload.search and payload.search.strip():
+            term = f"%{payload.search.strip()}%"
+            filters.append(or_(Ticket.customer_name.ilike(term), Ticket.phone.ilike(term)))
+        ticket_ids = list((await db.scalars(select(Ticket.id).where(*filters))).all())
+    else:
+        match_clauses: list[Any] = []
+        for item in payload.customers:
+            phone = (item.phone or "").strip()
+            name = (item.customer_name or "").strip()
+            if phone:
+                match_clauses.append(
+                    and_(
+                        Ticket.branch_id == item.branch_id,
+                        func.trim(func.coalesce(Ticket.phone, "")) == phone,
+                    )
+                )
+            elif name:
+                match_clauses.append(
+                    and_(
+                        Ticket.branch_id == item.branch_id,
+                        func.length(func.trim(func.coalesce(Ticket.phone, ""))) == 0,
+                        func.lower(func.trim(func.coalesce(Ticket.customer_name, ""))) == name.lower(),
+                    )
+                )
+        if not match_clauses:
+            return BulkDeleteTicketsResponse(deleted_count=0)
+        ticket_ids = list((await db.scalars(select(Ticket.id).where(or_(*match_clauses)))).all())
+
+    deleted_count = await _delete_tickets_by_ids(db, ticket_ids)
+    if deleted_count > 0:
+        await record_activity(
+            db,
+            actor=current_user,
+            branch_id=payload.branch_id,
+            action="superadmin.customers.bulk_deleted",
+            entity_type="ticket",
+            entity_id=None,
+            summary=f"Menghapus {deleted_count} riwayat data customer ({'semua sesuai filter' if payload.delete_all else 'terpilih'})",
+            metadata={
+                "deleted_count": deleted_count,
+                "delete_all": payload.delete_all,
+                "branch_id": str(payload.branch_id) if payload.branch_id else None,
+            },
+        )
+    await db.commit()
+    return BulkDeleteTicketsResponse(deleted_count=deleted_count)
 
 
 @external_router.get("/customers", response_model=CustomerListResponse)

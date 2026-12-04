@@ -300,8 +300,8 @@ export const api = {
   callNext: (counterId: Id, serviceId?: Id, allServices?: boolean) => post<TicketActionResult>(`/api/counters/${encodeURIComponent(String(counterId))}/call-next${queryString({ service_id: serviceId, all_services: allServices })}`),
   ticketAction: (ticketId: Id, action: "recall" | "skip" | "start" | "finish", body?: Record<string, unknown>) =>
     post<TicketActionResult>(`/api/tickets/${encodeURIComponent(String(ticketId))}/${action}`, body),
-  counterTicketCrmStatus: (ticketId: Id) =>
-    request<CrmTicketStatus>(`/api/counters/tickets/${encodeURIComponent(String(ticketId))}/crm-status`),
+  counterTicketCrmStatus: (ticketId: Id, sync = false) =>
+    request<CrmTicketStatus>(`/api/counters/tickets/${encodeURIComponent(String(ticketId))}/crm-status${queryString({ sync: sync ? "true" : undefined })}`),
   dailyReport: (date: string) => request<DailyReport>(`/api/reports/daily${queryString({ date })}`),
   busyHours: (date: string) => request<BusyHoursReport>(`/api/reports/busy-hours${queryString({ date })}`),
   uploadMedia: (file: File) => {
@@ -385,6 +385,18 @@ export const api = {
     request<GlobalTicketListResponse>(`/api/superadmin/tickets${queryString({ ...filters, limit: filters.limit ?? 50, offset: filters.offset ?? 0 })}`),
   superadminTicket: (ticketId: Id) =>
     request<GlobalTicketDetail>(`/api/superadmin/tickets/${encodeURIComponent(String(ticketId))}`),
+  superadminDeleteTicket: (ticketId: Id) =>
+    remove<{ deleted_count: number }>(`/api/superadmin/tickets/${encodeURIComponent(String(ticketId))}`),
+  superadminBulkDeleteTickets: (body: {
+    ticket_ids?: Id[];
+    delete_all?: boolean;
+    branch_id?: Id;
+    ticket_date?: string;
+    status?: string;
+    service_id?: Id;
+    service_code?: string;
+    search?: string;
+  }) => post<{ deleted_count: number }>("/api/superadmin/tickets/bulk-delete", body),
   superadminActivity: (filters: SuperadminActivityFilters = {}) =>
     request<ActivityLogListResponse>(`/api/superadmin/activity${queryString({ ...filters, limit: filters.limit ?? 50, offset: filters.offset ?? 0 })}`),
   superadminDialIdWebhooks: (filters: { limit?: number; offset?: number } = {}) =>
@@ -432,6 +444,13 @@ export const api = {
     put<CustomerApiConfig>("/api/superadmin/customer-api-config", body),
   superadminCustomers: (filters: { branch_id?: Id; search?: string; date_from?: string; date_to?: string; transaction_outcome?: string; limit?: number; offset?: number } = {}) =>
     request<CustomerListResponse>(`/api/superadmin/customers${queryString(filters)}`),
+  superadminBulkDeleteCustomers: (body: {
+    customers?: Array<{ branch_id: Id; phone?: string | null; customer_name?: string | null }>;
+    delete_all?: boolean;
+    branch_id?: Id;
+    search?: string;
+    transaction_outcome?: string;
+  }) => post<{ deleted_count: number }>("/api/superadmin/customers/bulk-delete", body),
   superadminStaffDirectory: (filters: { branch?: string; search?: string; limit?: number; offset?: number } = {}) =>
     request<StaffDirectoryListResponse>(`/api/superadmin/staff-directory${queryString(filters)}`),
   superadminSyncStaffDirectory: () =>

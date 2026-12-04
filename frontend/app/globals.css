@@ -729,8 +729,9 @@ select:disabled {
   .print-ticket * { visibility: visible !important; }
   .print-ticket {
     display: block !important;
-    position: absolute !important;
-    inset: 0 auto auto 0 !important;
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
     width: 100% !important;
     max-width: none !important;
     border: 1px solid #0f052c !important;

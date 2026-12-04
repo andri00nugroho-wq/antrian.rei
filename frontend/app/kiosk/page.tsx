@@ -244,7 +244,7 @@ export default function KioskPage() {
       <KioskBackground />
 
       {/* Glass Navbar */}
-      <header className="sticky top-0 z-20 h-16 shrink-0 border-b border-white/60 bg-white/30 backdrop-blur-xl sm:h-20">
+      <header className="print-hidden sticky top-0 z-20 h-16 shrink-0 border-b border-white/60 bg-white/30 backdrop-blur-xl sm:h-20">
         <div className="mx-auto flex h-full w-full max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-8 lg:px-12">
           <DisplayBrand />
 
@@ -275,7 +275,7 @@ export default function KioskPage() {
 
       {/* Main Content */}
       {!issuedTicket ? (
-        <main className="relative z-10 mx-auto grid w-full max-w-[1280px] flex-1 content-start items-start gap-6 px-4 py-6 sm:px-8 sm:py-8 lg:grid-cols-[340px_minmax(0,1fr)] lg:gap-8 lg:px-12 lg:py-10">
+        <main className="print-hidden relative z-10 mx-auto grid w-full max-w-[1280px] flex-1 content-start items-start gap-6 px-4 py-6 sm:px-8 sm:py-8 lg:grid-cols-[340px_minmax(0,1fr)] lg:gap-8 lg:px-12 lg:py-10">
           {/* Welcome Card */}
           <section
             aria-labelledby="brand-title"
@@ -581,7 +581,7 @@ export default function KioskPage() {
           )}
         </main>
       ) : (
-        <main className="relative z-10 mx-auto flex w-full max-w-[1280px] flex-1 items-center justify-center px-4 py-8 sm:px-8 sm:pb-16">
+        <main className="print-hidden relative z-10 mx-auto flex w-full max-w-[1280px] flex-1 items-center justify-center px-4 py-8 sm:px-8 sm:pb-16">
           <section
             aria-live="polite"
             aria-labelledby="ok-title"

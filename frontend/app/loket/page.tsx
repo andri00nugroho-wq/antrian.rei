@@ -210,7 +210,7 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
   const checkCrmStatus = useCallback(async (ticketId: Ticket["id"], manual = false) => {
     if (manual) setCrmChecking(true);
     try {
-      const res = await api.counterTicketCrmStatus(ticketId);
+      const res = await api.counterTicketCrmStatus(ticketId, manual);
       setCrmStatus(res);
       if (manual) {
         await loadDashboard(true);
@@ -395,14 +395,12 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
                           <span>Lewati nomor ini</span>
                         </button>
                       </>
-                    ) : !crmStatus?.enabled || crmStatus.can_finish ? (
-                      <Button variant="primary" size="lg" icon="circleCheck" loading={actionLoading === "finish"} disabled={actionLoading !== null} onClick={() => setFinishOpen(true)} className="w-full rounded-full">Selesaikan layanan</Button>
                     ) : (
                       <Button variant="primary" size="lg" icon="refresh" loading={crmChecking} onClick={() => void checkCrmStatus(active.id, true)} className="w-full rounded-full">Cek status CS/XRF</Button>
                     )}
-                    {activeStatus === "serving" && crmStatus?.enabled && !crmStatus.can_finish ? (
+                    {activeStatus === "serving" ? (
                       <Alert tone="info" className="mt-3" title="Menunggu proses CS / XRF selesai">
-                        {crmStatus.message || "Antrian akan selesai otomatis setelah CS menekan 'Tutup & pelanggan berikutnya' di monitor-cs."}
+                        {crmStatus?.message || "Antrian akan selesai otomatis setelah CS menekan 'Tutup & pelanggan berikutnya' di monitor-cs."}
                       </Alert>
                     ) : null}
                   </div>

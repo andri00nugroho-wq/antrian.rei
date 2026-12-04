@@ -614,6 +614,35 @@ class GlobalTicketListResponse(BaseModel):
     total: int
 
 
+class BulkDeleteTicketsRequest(BaseModel):
+    ticket_ids: list[uuid.UUID] = []
+    delete_all: bool = False
+    branch_id: uuid.UUID | None = None
+    ticket_date: date | None = None
+    status: TicketStatus | None = None
+    service_id: uuid.UUID | None = None
+    service_code: str | None = Field(default=None, min_length=1, max_length=8)
+    search: str | None = Field(default=None, max_length=120)
+
+
+class CustomerDeleteKey(BaseModel):
+    branch_id: uuid.UUID
+    phone: str | None = None
+    customer_name: str | None = None
+
+
+class BulkDeleteCustomersRequest(BaseModel):
+    customers: list[CustomerDeleteKey] = []
+    delete_all: bool = False
+    branch_id: uuid.UUID | None = None
+    search: str | None = Field(default=None, max_length=120)
+    transaction_outcome: str | None = None
+
+
+class BulkDeleteTicketsResponse(BaseModel):
+    deleted_count: int
+
+
 class ActivityLogRead(ORMModel):
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 

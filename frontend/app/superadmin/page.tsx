@@ -416,6 +416,15 @@ function GlobalTicketsSection() {
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
   const [selectedTicket, setSelectedTicket] = useState<GlobalTicket | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [deleteConfirm, setDeleteConfirm] = useState<
+    | { mode: "single"; ticket: GlobalTicket }
+    | { mode: "selected"; ids: string[] }
+    | { mode: "all" }
+    | null
+  >(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteNotice, setDeleteNotice] = useState<{ tone: "success" | "danger"; message: string } | null>(null);
   const branches = useRemoteData<BranchListResponse>(() => api.superadminBranches(), []);
   const tickets = useRemoteData(() => api.superadminTickets({
     branch_id: branchFilter || undefined,
@@ -428,6 +437,13 @@ function GlobalTicketsSection() {
   }), [branchFilter, dateFilter, statusFilter, serviceFilter, search, offset]);
   const hasFilters = Boolean(branchFilter || dateFilter || statusFilter || serviceFilter || search);
   const total = tickets.data?.total ?? 0;
+  const pageItems = tickets.data?.items ?? [];
+  const selectedSet = new Set(selectedIds);
+  const allOnPageSelected = pageItems.length > 0 && pageItems.every((item) => selectedSet.has(String(item.id)));
+
+  useEffect(() => {
+    setSelectedIds([]);
+  }, [tickets.data]);
 
   useEffect(() => {
     if (!tickets.data) return;
@@ -451,14 +467,62 @@ function GlobalTicketsSection() {
     setOffset(0);
   };
 
+  const toggleSelectAllOnPage = () => {
+    if (allOnPageSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(pageItems.map((item) => String(item.id)));
+    }
+  };
+
+  const toggleSelectRow = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  };
+
+  const executeDelete = async () => {
+    if (!deleteConfirm) return;
+    setDeleting(true);
+    setDeleteNotice(null);
+    try {
+      let res: { deleted_count: number };
+      if (deleteConfirm.mode === "single") {
+        res = await api.superadminDeleteTicket(deleteConfirm.ticket.id);
+        if (selectedTicket && String(selectedTicket.id) === String(deleteConfirm.ticket.id)) {
+          setSelectedTicket(null);
+        }
+      } else if (deleteConfirm.mode === "selected") {
+        res = await api.superadminBulkDeleteTickets({ ticket_ids: deleteConfirm.ids });
+      } else {
+        res = await api.superadminBulkDeleteTickets({
+          delete_all: true,
+          branch_id: branchFilter || undefined,
+          ticket_date: dateFilter || undefined,
+          status: statusFilter || undefined,
+          service_code: serviceFilter || undefined,
+          search: search || undefined,
+        });
+      }
+      setDeleteConfirm(null);
+      setSelectedIds([]);
+      setDeleteNotice({ tone: "success", message: `${res.deleted_count} data antrian pelanggan berhasil dihapus.` });
+      await tickets.reload(true);
+    } catch (err) {
+      setDeleteNotice({ tone: "danger", message: errorMessage(err) });
+      setDeleteConfirm(null);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader
         eyebrow="Antrian seluruh cabang"
         title="Antrian global"
-        description="Akses baca-saja untuk memantau tiket di semua cabang tanpa mencampur data operasional antar cabang."
+        description="Pantau dan kelola data antrian pelanggan di seluruh cabang."
         actions={<RefreshButton loading={tickets.refreshing || branches.refreshing} onClick={() => { void tickets.reload(true); void branches.reload(true); }} />}
       />
+      {deleteNotice ? <div className="mb-4"><Alert tone={deleteNotice.tone}>{deleteNotice.message}</Alert></div> : null}
       {branches.error ? <div className="mb-4"><ErrorState error={branches.error} onRetry={() => void branches.reload()} /></div> : null}
       <Card className="overflow-hidden">
         <form onSubmit={submitSearch} className="space-y-4 border-b border-line p-4 sm:p-5">
@@ -499,28 +563,122 @@ function GlobalTicketsSection() {
           </div>
         </form>
         {tickets.loading ? <LoadingState label="Memuat antrian global..." /> : tickets.error ? <div className="p-6"><ErrorState error={tickets.error} onRetry={() => void tickets.reload()} /></div> : tickets.data?.items.length ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px]">
-              <thead className="bg-slate-50"><tr><th className={TABLE_HEAD}>Tiket</th><th className={TABLE_HEAD}>Cabang</th><th className={TABLE_HEAD}>Layanan</th><th className={TABLE_HEAD}>Pelanggan</th><th className={TABLE_HEAD}>Status</th><th className={TABLE_HEAD}>Waktu</th></tr></thead>
-              <tbody className="divide-y divide-line">
-                {tickets.data.items.map((ticket) => (
-                  <tr key={ticket.id} onClick={() => setSelectedTicket(ticket)} className="cursor-pointer hover:bg-slate-50/70">
-                    <td className={TABLE_CELL}><p className="font-mono font-black text-brand">{ticket.ticket_code}</p><p className="text-[11px] text-muted">{formatDate(ticket.ticket_date)}</p></td>
-                    <td className={TABLE_CELL}><p className="font-bold">{formatBranchDisplayName(ticket.branch.name)}</p><p className="text-[11px] text-muted">{ticket.branch.code}</p></td>
-                    <td className={TABLE_CELL}>{ticket.service.name}</td>
-                    <td className={TABLE_CELL}><p className="font-bold">{ticket.customer_name || "-"}</p><p className="font-mono text-[11px] text-muted">{ticket.phone || "-"}</p></td>
-                    <td className={TABLE_CELL}><TicketBadge status={ticket.status} /></td>
-                    <td className={TABLE_CELL}><p className="text-xs font-bold">{formatTime(ticket.queued_at)}</p></td>
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-slate-50/60 px-4 py-3 sm:px-5">
+              <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-muted">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-ink">
+                  <input
+                    type="checkbox"
+                    checked={allOnPageSelected}
+                    onChange={toggleSelectAllOnPage}
+                    className="h-4 w-4 rounded border-line text-brand focus:ring-brand"
+                  />
+                  <span>Pilih semua di halaman ({pageItems.length})</span>
+                </label>
+                {selectedIds.length > 0 ? <Badge tone="info">{selectedIds.length} dipilih</Badge> : null}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="danger"
+                  icon="trash"
+                  disabled={selectedIds.length === 0 || deleting}
+                  onClick={() => setDeleteConfirm({ mode: "selected", ids: selectedIds })}
+                >
+                  Hapus terpilih ({selectedIds.length})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  icon="trash"
+                  disabled={total === 0 || deleting}
+                  className="border-red-200 text-red-700 hover:bg-red-50"
+                  onClick={() => setDeleteConfirm({ mode: "all" })}
+                >
+                  {hasFilters ? `Hapus semua hasil filter (${total})` : `Hapus semua (${total})`}
+                </Button>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[900px]">
+                <thead className="bg-slate-50">
+                  <tr>
+                    <th className="w-10 px-4 py-3 text-left">
+                      <input
+                        type="checkbox"
+                        aria-label="Pilih semua antrian di halaman ini"
+                        checked={allOnPageSelected}
+                        onChange={toggleSelectAllOnPage}
+                        className="h-4 w-4 rounded border-line text-brand focus:ring-brand"
+                      />
+                    </th>
+                    <th className={TABLE_HEAD}>Tiket</th>
+                    <th className={TABLE_HEAD}>Cabang</th>
+                    <th className={TABLE_HEAD}>Layanan</th>
+                    <th className={TABLE_HEAD}>Pelanggan</th>
+                    <th className={TABLE_HEAD}>Status</th>
+                    <th className={TABLE_HEAD}>Waktu</th>
+                    <th className={`${TABLE_HEAD} text-right`}>Aksi</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {tickets.data.items.map((ticket) => {
+                    const checked = selectedSet.has(String(ticket.id));
+                    return (
+                      <tr key={ticket.id} onClick={() => setSelectedTicket(ticket)} className={cx("cursor-pointer hover:bg-slate-50/70", checked && "bg-red-50/40")}>
+                        <td className="w-10 px-4 py-3" onClick={(event) => event.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            aria-label={`Pilih tiket ${ticket.ticket_code}`}
+                            checked={checked}
+                            onChange={() => toggleSelectRow(String(ticket.id))}
+                            className="h-4 w-4 rounded border-line text-brand focus:ring-brand"
+                          />
+                        </td>
+                        <td className={TABLE_CELL}><p className="font-mono font-black text-brand">{ticket.ticket_code}</p><p className="text-[11px] text-muted">{formatDate(ticket.ticket_date)}</p></td>
+                        <td className={TABLE_CELL}><p className="font-bold">{formatBranchDisplayName(ticket.branch.name)}</p><p className="text-[11px] text-muted">{ticket.branch.code}</p></td>
+                        <td className={TABLE_CELL}>{ticket.service.name}</td>
+                        <td className={TABLE_CELL}><p className="font-bold">{ticket.customer_name || "-"}</p><p className="font-mono text-[11px] text-muted">{ticket.phone || "-"}</p></td>
+                        <td className={TABLE_CELL}><TicketBadge status={ticket.status} /></td>
+                        <td className={TABLE_CELL}><p className="text-xs font-bold">{formatTime(ticket.queued_at)}</p></td>
+                        <td className={`${TABLE_CELL} text-right`} onClick={(event) => event.stopPropagation()}>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            icon="trash"
+                            className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                            onClick={() => setDeleteConfirm({ mode: "single", ticket })}
+                            aria-label={`Hapus tiket ${ticket.ticket_code}`}
+                          >
+                            Hapus
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         ) : <EmptyState icon="ticket" title="Belum ada tiket" description="Tidak ada antrian yang sesuai dengan filter." />}
         <ListPagination offset={offset} total={total} limit={LIST_PAGE_SIZE} loading={tickets.loading} onOffsetChange={setOffset} label="Paginasi antrian global" noun="tiket" />
       </Card>
       {selectedTicket ? (
-        <Modal open onClose={() => setSelectedTicket(null)} title={`Tiket ${selectedTicket.ticket_code}`} description={`${selectedTicket.branch.name} · ${selectedTicket.service.name}`}>
+        <Modal
+          open
+          onClose={() => setSelectedTicket(null)}
+          title={`Tiket ${selectedTicket.ticket_code}`}
+          description={`${selectedTicket.branch.name} · ${selectedTicket.service.name}`}
+          footer={
+            <>
+              <Button variant="outline" onClick={() => setSelectedTicket(null)}>Tutup</Button>
+              <Button variant="danger" icon="trash" onClick={() => setDeleteConfirm({ mode: "single", ticket: selectedTicket })}>Hapus Data</Button>
+            </>
+          }
+        >
           <dl className="divide-y divide-line text-sm">
             <Detail label="Pelanggan" value={selectedTicket.customer_name || "-"} />
             <Detail label="Telepon" value={selectedTicket.phone || "-"} />
@@ -530,6 +688,29 @@ function GlobalTicketsSection() {
           </dl>
         </Modal>
       ) : null}
+      <ConfirmDialog
+        open={Boolean(deleteConfirm)}
+        onClose={() => { if (!deleting) setDeleteConfirm(null); }}
+        onConfirm={() => void executeDelete()}
+        loading={deleting}
+        confirmLabel={deleteConfirm?.mode === "all" ? "Ya, Hapus Semua" : "Ya, Hapus"}
+        title={
+          deleteConfirm?.mode === "single"
+            ? `Hapus tiket ${deleteConfirm.ticket.ticket_code}?`
+            : deleteConfirm?.mode === "selected"
+              ? `Hapus ${deleteConfirm.ids.length} data antrian terpilih?`
+              : hasFilters
+                ? `Hapus semua ${total} data antrian sesuai filter?`
+                : `Hapus semua ${total} data antrian pelanggan?`
+        }
+        description={
+          deleteConfirm?.mode === "single"
+            ? `Data pelanggan ${deleteConfirm.ticket.customer_name || "-"} (${deleteConfirm.ticket.phone || "-"}) untuk tiket ini akan dihapus permanen.`
+            : deleteConfirm?.mode === "selected"
+              ? `${deleteConfirm.ids.length} data antrian pelanggan yang diceklis akan dihapus permanen.`
+              : `Seluruh ${total} data antrian pelanggan${hasFilters ? " yang cocok dengan filter saat ini" : ""} akan dihapus permanen.`
+        }
+      />
     </div>
   );
 }
@@ -1720,6 +1901,14 @@ function CustomerApiSection() {
   const [search, setSearch] = useState("");
   const [outcome, setOutcome] = useState("");
   const [offset, setOffset] = useState(0);
+  const [selectedCustomerKeys, setSelectedCustomerKeys] = useState<string[]>([]);
+  const [deleteCustomerConfirm, setDeleteCustomerConfirm] = useState<
+    | { mode: "single"; item: CustomerListResponse["items"][number] }
+    | { mode: "selected"; keys: string[] }
+    | { mode: "all" }
+    | null
+  >(null);
+  const [deletingCustomers, setDeletingCustomers] = useState(false);
 
   const [staffList, setStaffList] = useState<StaffDirectoryListResponse | null>(null);
   const [loadingStaff, setLoadingStaff] = useState(false);
@@ -1779,6 +1968,71 @@ function CustomerApiSection() {
       setLoadingCustomers(false);
     }
   }, [branchId, outcome, offset, search]);
+
+  useEffect(() => {
+    setSelectedCustomerKeys([]);
+  }, [customers]);
+
+  const customerRowKey = (item: CustomerListResponse["items"][number]) =>
+    `${item.branch_id}::${item.phone ?? ""}::${item.customer_name ?? ""}`;
+
+  const customerItems = customers?.items ?? [];
+  const selectedCustomerSet = new Set(selectedCustomerKeys);
+  const allCustomersSelected =
+    customerItems.length > 0 && customerItems.every((item) => selectedCustomerSet.has(customerRowKey(item)));
+
+  const toggleSelectAllCustomers = () => {
+    if (allCustomersSelected) {
+      setSelectedCustomerKeys([]);
+    } else {
+      setSelectedCustomerKeys(customerItems.map(customerRowKey));
+    }
+  };
+
+  const toggleSelectCustomer = (key: string) => {
+    setSelectedCustomerKeys((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  };
+
+  const executeDeleteCustomers = async () => {
+    if (!deleteCustomerConfirm) return;
+    setDeletingCustomers(true);
+    setNotice(null);
+    try {
+      let res: { deleted_count: number };
+      if (deleteCustomerConfirm.mode === "single") {
+        const item = deleteCustomerConfirm.item;
+        res = await api.superadminBulkDeleteCustomers({
+          customers: [{ branch_id: item.branch_id, phone: item.phone, customer_name: item.customer_name }],
+        });
+      } else if (deleteCustomerConfirm.mode === "selected") {
+        const chosen = customerItems.filter((item) => deleteCustomerConfirm.keys.includes(customerRowKey(item)));
+        res = await api.superadminBulkDeleteCustomers({
+          customers: chosen.map((item) => ({
+            branch_id: item.branch_id,
+            phone: item.phone,
+            customer_name: item.customer_name,
+          })),
+        });
+      } else {
+        res = await api.superadminBulkDeleteCustomers({
+          delete_all: true,
+          branch_id: branchId || undefined,
+          search: search.trim() || undefined,
+          transaction_outcome: outcome || undefined,
+        });
+      }
+      setDeleteCustomerConfirm(null);
+      setSelectedCustomerKeys([]);
+      setNotice({ tone: "success", message: `${res.deleted_count} riwayat data customer berhasil dihapus.` });
+      await loadCustomers(0);
+      setOffset(0);
+    } catch (delError) {
+      setNotice({ tone: "danger", message: errorMessage(delError) });
+      setDeleteCustomerConfirm(null);
+    } finally {
+      setDeletingCustomers(false);
+    }
+  };
 
   const loadStaffDirectory = useCallback(async (nextOffset = staffOffset) => {
     setLoadingStaff(true);
@@ -2111,6 +2365,27 @@ function CustomerApiSection() {
             <p className="mt-1 text-xs text-muted">Data teragregasi per pelanggan dari seluruh cabang (hanya dapat diakses Superadmin).</p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              icon="trash"
+              disabled={selectedCustomerKeys.length === 0 || deletingCustomers}
+              onClick={() => setDeleteCustomerConfirm({ mode: "selected", keys: selectedCustomerKeys })}
+            >
+              Hapus terpilih ({selectedCustomerKeys.length})
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              icon="trash"
+              disabled={!customers?.total || deletingCustomers}
+              className="border-red-200 text-red-700 hover:bg-red-50"
+              onClick={() => setDeleteCustomerConfirm({ mode: "all" })}
+            >
+              Hapus semua ({customers?.total ?? 0})
+            </Button>
             <Button type="button" variant="outline" size="sm" onClick={exportCsv} disabled={!customers?.items.length}>
               Export CSV
             </Button>
@@ -2163,20 +2438,42 @@ function CustomerApiSection() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] border-collapse">
+          <table className="w-full min-w-[900px] border-collapse">
             <thead>
               <tr className="border-b border-line bg-slate-50/70">
+                <th className="w-10 px-4 py-3 text-left">
+                  <input
+                    type="checkbox"
+                    aria-label="Pilih semua customer di halaman ini"
+                    checked={allCustomersSelected}
+                    onChange={toggleSelectAllCustomers}
+                    className="h-4 w-4 rounded border-line text-brand focus:ring-brand"
+                  />
+                </th>
                 <th className={TABLE_HEAD}>Customer</th>
                 <th className={TABLE_HEAD}>Cabang</th>
                 <th className={TABLE_HEAD}>Kunjungan</th>
                 <th className={TABLE_HEAD}>Transaksi</th>
                 <th className={TABLE_HEAD}>Terakhir</th>
                 <th className={TABLE_HEAD}>Hasil / Rating</th>
+                <th className={`${TABLE_HEAD} text-right`}>Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {customers?.items.length ? customers.items.map((item, idx) => (
-                <tr key={`${item.branch_id}-${item.phone ?? item.customer_name ?? idx}`} className="hover:bg-slate-50/60">
+              {customers?.items.length ? customers.items.map((item) => {
+                const rowKey = customerRowKey(item);
+                const checked = selectedCustomerSet.has(rowKey);
+                return (
+                <tr key={rowKey} className={cx("hover:bg-slate-50/60", checked && "bg-red-50/40")}>
+                  <td className="w-10 px-4 py-3">
+                    <input
+                      type="checkbox"
+                      aria-label={`Pilih customer ${item.customer_name || item.phone || "tanpa nama"}`}
+                      checked={checked}
+                      onChange={() => toggleSelectCustomer(rowKey)}
+                      className="h-4 w-4 rounded border-line text-brand focus:ring-brand"
+                    />
+                  </td>
                   <td className={TABLE_CELL}>
                     <p className="font-extrabold text-ink">{item.customer_name || "Tanpa nama"}</p>
                     <p className="font-mono text-xs text-muted">{item.phone || "-"}</p>
@@ -2203,10 +2500,23 @@ function CustomerApiSection() {
                     <p className="text-xs font-bold text-ink">{item.last_xrf_result ? `XRF: ${item.last_xrf_result}` : "-"}</p>
                     <p className="text-xs text-muted">{item.last_rating ? `Rating: ${item.last_rating}/5` : "Belum ada rating"}</p>
                   </td>
+                  <td className={`${TABLE_CELL} text-right`}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      icon="trash"
+                      className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                      onClick={() => setDeleteCustomerConfirm({ mode: "single", item })}
+                    >
+                      Hapus
+                    </Button>
+                  </td>
                 </tr>
-              )) : (
+                );
+              }) : (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-sm font-semibold text-muted">
+                  <td colSpan={8} className="px-4 py-10 text-center text-sm font-semibold text-muted">
                     Belum ada data customer sesuai filter.
                   </td>
                 </tr>
@@ -2214,6 +2524,27 @@ function CustomerApiSection() {
             </tbody>
           </table>
         </div>
+        <ConfirmDialog
+          open={Boolean(deleteCustomerConfirm)}
+          onClose={() => { if (!deletingCustomers) setDeleteCustomerConfirm(null); }}
+          onConfirm={() => void executeDeleteCustomers()}
+          loading={deletingCustomers}
+          confirmLabel={deleteCustomerConfirm?.mode === "all" ? "Ya, Hapus Semua" : "Ya, Hapus"}
+          title={
+            deleteCustomerConfirm?.mode === "single"
+              ? `Hapus data customer ${deleteCustomerConfirm.item.customer_name || deleteCustomerConfirm.item.phone || "ini"}?`
+              : deleteCustomerConfirm?.mode === "selected"
+                ? `Hapus ${deleteCustomerConfirm.keys.length} customer terpilih?`
+                : `Hapus semua ${customers?.total ?? 0} data customer?`
+          }
+          description={
+            deleteCustomerConfirm?.mode === "single"
+              ? `Seluruh riwayat antrian milik ${deleteCustomerConfirm.item.customer_name || "-"} (${deleteCustomerConfirm.item.phone || "-"}) di ${deleteCustomerConfirm.item.branch_name} akan dihapus permanen.`
+              : deleteCustomerConfirm?.mode === "selected"
+                ? `Seluruh riwayat antrian untuk ${deleteCustomerConfirm.keys.length} customer yang diceklis akan dihapus permanen.`
+                : `Seluruh riwayat antrian untuk ${customers?.total ?? 0} customer sesuai filter saat ini akan dihapus permanen.`
+          }
+        />
         <ListPagination
           offset={offset}
           total={customers?.total ?? 0}
