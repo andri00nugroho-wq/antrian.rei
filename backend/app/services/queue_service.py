@@ -181,6 +181,79 @@ async def queue_metrics(db: AsyncSession, ticket: Ticket) -> tuple[int, int, int
     return ahead + 1, (ahead + 1) * ticket.service.avg_duration_minutes, waiting_count
 
 
+async def call_next_ticket_for_counter(
+    db: AsyncSession,
+    *,
+    branch_id: uuid.UUID,
+    counter: Counter,
+    service_id: uuid.UUID | None = None,
+    all_services: bool = False,
+    actor: User | None = None,
+) -> Ticket | None:
+    """Call the next waiting ticket for a counter, enqueueing WA, reminders, and realtime updates."""
+    from .settings_service import get_settings_map, render_template
+
+    query = select(Ticket).where(Ticket.branch_id == branch_id, Ticket.status == TicketStatus.WAITING)
+    if service_id:
+        query = query.where(Ticket.service_id == service_id).order_by(
+            Ticket.queue_number, Ticket.queued_at, Ticket.id
+        )
+    elif all_services or not counter.service_id:
+        query = query.order_by(Ticket.queued_at, Ticket.id)
+    else:
+        query = query.where(Ticket.service_id == counter.service_id).order_by(
+            Ticket.queue_number, Ticket.queued_at, Ticket.id
+        )
+    result = await db.execute(
+        query.options(selectinload(Ticket.service), selectinload(Ticket.branch), selectinload(Ticket.counter))
+        .with_for_update(skip_locked=True)
+        .limit(1)
+    )
+    ticket = result.scalar_one_or_none()
+    if not ticket:
+        return None
+
+    transition(ticket, TicketStatus.CALLED, counter_id=counter.id, user_id=actor.id if actor else None)
+    await record_ticket_activity(
+        db,
+        ticket,
+        actor=actor,
+        actor_name=actor.name if actor else "Monitor-CS",
+        action="ticket.called",
+        summary=f"Tiket {ticket.ticket_code} dipanggil ke {counter.name}",
+    )
+    if ticket.phone:
+        settings = await get_settings_map(db, branch_id=ticket.branch_id)
+        text = render_template(
+            settings["wa_templates"]["called"],
+            {
+                "nomor_antrian": ticket.ticket_code,
+                "kode": ticket.ticket_code,
+                "nama": ticket.customer_name or ticket.phone or ticket.ticket_code,
+                "loket": counter.name,
+            },
+        )
+        await enqueue_message(
+            db,
+            branch_id=ticket.branch_id,
+            phone=ticket.phone,
+            text=text,
+            kind="called",
+            ticket_id=ticket.id,
+            unique_key=f"called:{ticket.id}:{ticket.call_count}",
+        )
+    await enqueue_waiting_reminders(db, branch_id=ticket.branch_id, service_id=ticket.service_id)
+    await enqueue_ticket_realtime_updates(db, ticket)
+    await enqueue_realtime_event(
+        db,
+        f"display.{ticket.branch.code}",
+        "ticket.called",
+        {"ticket_code": ticket.ticket_code, "counter_name": counter.name},
+        branch_id=ticket.branch_id,
+    )
+    return ticket
+
+
 async def enqueue_waiting_reminders(
     db: AsyncSession,
     *,

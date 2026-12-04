@@ -32,7 +32,7 @@ from .models import (
 )
 from .services.activity_service import record_activity, record_ticket_activity
 from .services.gold_price_service import get_gold_prices
-from .services.monitor_cs import poll_monitor_cs_events
+from .services.monitor_cs import poll_monitor_cs_events, sync_monitor_cs_counters
 from .services.shortener import shorten_url
 from .services.whatsapp import DialClient, WaGatewayError
 from .services.branch_service import get_branch_by_id, resolve_branch_wa_config
@@ -935,6 +935,7 @@ async def run() -> None:
     last_scheduler = 0.0
     last_staff_sync = 0.0
     last_monitor_cs_poll = 0.0
+    last_monitor_cs_counters_sync = 0.0
     last_lm_rei_sync = 0.0
     settings = get_settings()
     consumer = f"{socket.gethostname()}:{uuid.uuid4().hex[:12]}"
@@ -953,6 +954,13 @@ async def run() -> None:
                 except Exception as exc:
                     logger.warning("Polling Monitor-CS events gagal: %s", exc)
                 last_monitor_cs_poll = current
+            if settings.monitor_cs_enabled and current - last_monitor_cs_counters_sync >= 60:
+                try:
+                    async with SessionLocal() as db:
+                        await sync_monitor_cs_counters(db)
+                except Exception as exc:
+                    logger.warning("Sinkronisasi counter Monitor-CS gagal: %s", exc)
+                last_monitor_cs_counters_sync = current
             if current - last_scheduler >= 30:
                 try:
                     await scheduler_tick()

@@ -56,7 +56,10 @@ ARG NEXT_PUBLIC_TRACKING_BASE_URL=
 ENV NEXT_PUBLIC_TRACKING_BASE_URL=${NEXT_PUBLIC_TRACKING_BASE_URL}
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=frontend-deps /app/node_modules ./node_modules
-COPY frontend/ ./
+COPY frontend/package.json frontend/package-lock.json frontend/next.config.ts frontend/tsconfig.json frontend/postcss.config.mjs frontend/next-env.d.ts frontend/proxy.ts ./
+COPY frontend/app ./app
+COPY frontend/components ./components
+COPY frontend/lib ./lib
 RUN npm run build
 
 FROM frontend-base AS frontend
@@ -70,7 +73,7 @@ RUN addgroup --system --gid 1001 nodejs \
 
 COPY --from=frontend-builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=frontend-builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-COPY --from=frontend-builder --chown=nextjs:nodejs /app/public ./public
+COPY --chown=nextjs:nodejs frontend/public ./public
 COPY --chown=nextjs:nodejs frontend/cluster.mjs ./cluster.mjs
 
 USER nextjs

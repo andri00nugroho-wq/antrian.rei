@@ -12,16 +12,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..config import get_settings
-from ..models import Branch, Counter, Ticket, TicketStatus
+from ..models import Branch, Counter, Setting, Ticket, TicketStatus
 from ..state_machine import ensure_aware, transition, utcnow
 from .activity_service import record_ticket_activity
 from .jobs import enqueue_branch_counter_updates
-from .queue_service import complete_ticket, enqueue_ticket_realtime_updates
+from .queue_service import call_next_ticket_for_counter, complete_ticket, enqueue_ticket_realtime_updates
 from .realtime import hub
 
 logger = logging.getLogger("antrian.monitor_cs")
 
 _STATE_TTL_SECONDS = 86_400
+_MONITOR_COUNTERS_KEY = "monitor_cs_counters"
+_MONITOR_PAUSED_KEY = "monitor_cs_paused_counters"
 _local_last_event_by_ext_counter: dict[str, int] = {}
 _local_counter_state: dict[str, dict[str, Any]] = {}
 
@@ -49,12 +51,60 @@ def _normalize_counter_name(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
+async def is_counter_paused(db: AsyncSession, counter_id: uuid.UUID) -> bool:
+    row = await db.get(Setting, _MONITOR_PAUSED_KEY)
+    if not row or not isinstance(row.value, dict):
+        return False
+    return bool(row.value.get(str(counter_id), False))
+
+
+async def set_counter_paused(db: AsyncSession, counter_id: uuid.UUID, paused: bool) -> bool:
+    row = await db.get(Setting, _MONITOR_PAUSED_KEY)
+    data = dict(row.value) if row and isinstance(row.value, dict) else {}
+    data[str(counter_id)] = bool(paused)
+    if row is None:
+        db.add(Setting(key=_MONITOR_PAUSED_KEY, value=data))
+    else:
+        row.value = data
+    await db.flush()
+    return bool(paused)
+
+
+async def get_counter_monitor_staff_name(db: AsyncSession, counter_id: uuid.UUID) -> str | None:
+    row = await db.get(Setting, _MONITOR_COUNTERS_KEY)
+    if not row or not isinstance(row.value, dict):
+        return None
+    by_local = row.value.get("by_local_id")
+    if isinstance(by_local, dict):
+        entry = by_local.get(str(counter_id))
+        if isinstance(entry, dict):
+            name = entry.get("staff_name")
+            return str(name).strip() or None if name else None
+    return None
+
+
 async def _find_local_counter(
     db: AsyncSession,
     *,
     branch_code: str,
     ext_counter_name: str,
+    ext_counter_id: str | None = None,
 ) -> tuple[Branch | None, Counter | None]:
+    if ext_counter_id:
+        map_row = await db.get(Setting, _MONITOR_COUNTERS_KEY)
+        by_ext = map_row.value.get("by_ext_id") if map_row and isinstance(map_row.value, dict) else None
+        if isinstance(by_ext, dict) and isinstance(by_ext.get(ext_counter_id), dict):
+            local_id_raw = by_ext[ext_counter_id].get("local_counter_id")
+            if local_id_raw:
+                try:
+                    local_counter = await db.get(Counter, uuid.UUID(str(local_id_raw)))
+                    if local_counter and local_counter.active:
+                        local_branch = await db.get(Branch, local_counter.branch_id)
+                        if local_branch:
+                            return local_branch, local_counter
+                except ValueError:
+                    pass
+
     branch = await db.scalar(select(Branch).where(Branch.code == branch_code.strip().upper()))
     if not branch and branch_code.strip().upper() == "PST":
         branch = await db.scalar(select(Branch).where(Branch.code == "PUSAT"))
@@ -213,6 +263,7 @@ async def process_monitor_cs_event(
         db,
         branch_code=branch_code,
         ext_counter_name=ext_counter_name,
+        ext_counter_id=ext_counter_id,
     )
     if not branch or not counter:
         logger.warning("Monitor-CS counter not mapped: branch=%s counter=%s (%s)", branch_code, ext_counter_name, ext_counter_id)
@@ -244,6 +295,19 @@ async def process_monitor_cs_event(
                 },
             )
             completed_code = active_ticket.ticket_code
+
+        auto_called_code: str | None = None
+        if payload.get("call_next") is True and not await is_counter_paused(db, counter.id):
+            next_ticket = await call_next_ticket_for_counter(
+                db,
+                branch_id=branch.id,
+                counter=counter,
+                all_services=True,
+                actor=None,
+            )
+            if next_ticket is not None:
+                auto_called_code = next_ticket.ticket_code
+
         await enqueue_branch_counter_updates(
             db,
             branch.id,
@@ -251,6 +315,7 @@ async def process_monitor_cs_event(
                 "event": "monitor_cs.finished",
                 "counter_id": str(counter.id),
                 "ticket_code": completed_code,
+                "auto_called_ticket": auto_called_code,
                 "result": result,
             },
         )
@@ -262,15 +327,39 @@ async def process_monitor_cs_event(
             "processed": "service.finished",
             "counter_id": str(counter.id),
             "completed_ticket": completed_code,
+            "auto_called_ticket": auto_called_code,
         }
 
     if event_name == "service.started":
+        new_service_id = str(service_obj.get("id") or "").strip() or None
+        prev_state = await _get_counter_state(counter.id)
+        prev_service_id = str(prev_state.get("service_id") or "").strip() or None if prev_state else None
+
         active_ticket = await _load_active_counter_ticket(
             db,
             branch_id=branch.id,
             counter_id=counter.id,
         )
-        if active_ticket is not None and active_ticket.status == TicketStatus.CALLED:
+        if (
+            active_ticket is not None
+            and active_ticket.status == TicketStatus.SERVING
+            and prev_service_id
+            and new_service_id
+            and prev_service_id != new_service_id
+        ):
+            await complete_ticket(
+                db,
+                active_ticket,
+                outcome="transacted",
+                actor=None,
+                summary=f"Pelayanan tiket {active_ticket.ticket_code} ditutup otomatis karena transaksi baru dibuka di Monitor-CS",
+                metadata={
+                    "source": "monitor_cs",
+                    "monitor_cs_event_id": event_id,
+                    "superseded_by_service_id": new_service_id,
+                },
+            )
+        elif active_ticket is not None and active_ticket.status == TicketStatus.CALLED:
             transition(active_ticket, TicketStatus.SERVING)
             await record_ticket_activity(
                 db,
@@ -281,6 +370,7 @@ async def process_monitor_cs_event(
                 metadata={
                     "source": "monitor_cs",
                     "monitor_cs_event_id": event_id,
+                    "service_id": new_service_id,
                     "service_no": service_obj.get("no"),
                 },
             )
@@ -292,6 +382,7 @@ async def process_monitor_cs_event(
                 "event": event_name,
                 "can_finish": False,
                 "result": None,
+                "service_id": new_service_id,
                 "service_no": service_obj.get("no"),
                 "suggested_outcome": None,
                 "occurred_at": payload.get("occurred_at"),
@@ -374,6 +465,74 @@ async def poll_monitor_cs_events(db: AsyncSession, *, force: bool = False) -> in
             if not body.get("has_more"):
                 break
     return processed_count
+
+
+async def sync_monitor_cs_counters(db: AsyncSession) -> int:
+    """Pull GET /counters from Monitor-CS every 1 minute to sync counter.id mapping, names, and active CS staff."""
+    settings = get_settings()
+    api_key = settings.monitor_cs_api_key.get_secret_value().strip()
+    base_url = settings.monitor_cs_api_base_url.rstrip("/")
+    if not settings.monitor_cs_enabled or not api_key or not base_url:
+        return 0
+
+    headers = {"Authorization": f"Bearer {api_key}"}
+    async with httpx.AsyncClient(timeout=8.0) as client:
+        resp = await client.get(f"{base_url}/counters", headers=headers)
+        resp.raise_for_status()
+        body = resp.json()
+
+    items = body.get("data") if isinstance(body, dict) else None
+    if not isinstance(items, list):
+        return 0
+
+    by_ext_id: dict[str, dict[str, Any]] = {}
+    by_local_id: dict[str, dict[str, Any]] = {}
+    synced = 0
+
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        ext_id = str(item.get("id") or "").strip()
+        ext_name = str(item.get("name") or "").strip()
+        branch_obj = item.get("branch") if isinstance(item.get("branch"), dict) else {}
+        staff_obj = item.get("staff") if isinstance(item.get("staff"), dict) else {}
+        branch_code = str(branch_obj.get("code") or "").strip()
+        if not ext_id or not branch_code:
+            continue
+
+        branch, counter = await _find_local_counter(
+            db,
+            branch_code=branch_code,
+            ext_counter_name=ext_name,
+            ext_counter_id=ext_id,
+        )
+        if not branch or not counter:
+            continue
+        if ext_name and counter.name != ext_name:
+            counter.name = ext_name
+
+        staff_name = str(staff_obj.get("name") or "").strip() or None if staff_obj else None
+        entry = {
+            "ext_counter_id": ext_id,
+            "local_counter_id": str(counter.id),
+            "branch_id": str(branch.id),
+            "name": counter.name,
+            "staff_name": staff_name,
+            "status": str(item.get("status") or "available"),
+        }
+        by_ext_id[ext_id] = entry
+        by_local_id[str(counter.id)] = entry
+        synced += 1
+
+    if synced:
+        row = await db.get(Setting, _MONITOR_COUNTERS_KEY)
+        payload = {"by_ext_id": by_ext_id, "by_local_id": by_local_id}
+        if row is None:
+            db.add(Setting(key=_MONITOR_COUNTERS_KEY, value=payload))
+        else:
+            row.value = payload
+        await db.commit()
+    return synced
 
 
 async def get_ticket_monitor_status(ticket: Ticket) -> MonitorCsStatus:

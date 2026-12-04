@@ -363,16 +363,6 @@ export default function TicketStatus({ token }: { token: string }) {
                       <span>Diperbarui {formatUpdatedClock(lastUpdated)}</span>
                     </button>
                   </section>
-
-                  {actionError ? <Alert tone="danger">{actionError}</Alert> : null}
-
-                  <button
-                    type="button"
-                    onClick={() => setCancelOpen(true)}
-                    className="inline-flex h-12 w-full items-center justify-center rounded-full border border-[#dc2626] bg-transparent px-5 text-sm font-semibold text-[#b91c1c] transition hover:bg-red-50/70 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-200"
-                  >
-                    Batalkan antrian
-                  </button>
                 </>
               ) : null}
 
@@ -500,29 +490,44 @@ export default function TicketStatus({ token }: { token: string }) {
             </div>
 
             {/* Right / Detail Column */}
-            <section
-              aria-labelledby="dt-heading"
-              className={cx(glassCardClass, "flex flex-col gap-3 p-5 sm:p-6")}
-            >
-              <h2 id="dt-heading" className="text-lg font-bold text-[#0f052c]">
-                Detail antrian
-              </h2>
-              <dl className="m-0 flex flex-col">
-                {detailRows.map((row, idx) => (
-                  <div key={row.label}>
-                    <div className="flex items-start justify-between gap-3 py-2.5">
-                      <dt className="shrink-0 text-[15px] text-[#525252]">{row.label}</dt>
-                      <dd className="m-0 text-right text-[15px] font-medium text-[#0f052c]">
-                        {row.value}
-                      </dd>
+            <div className="flex flex-col gap-5">
+              <section
+                aria-labelledby="dt-heading"
+                className={cx(glassCardClass, "flex flex-col gap-3 p-5 sm:p-6")}
+              >
+                <h2 id="dt-heading" className="text-lg font-bold text-[#0f052c]">
+                  Detail antrian
+                </h2>
+                <dl className="m-0 flex flex-col">
+                  {detailRows.map((row, idx) => (
+                    <div key={row.label}>
+                      <div className="flex items-start justify-between gap-3 py-2.5">
+                        <dt className="shrink-0 text-[15px] text-[#525252]">{row.label}</dt>
+                        <dd className="m-0 text-right text-[15px] font-medium text-[#0f052c]">
+                          {row.value}
+                        </dd>
+                      </div>
+                      {idx < detailRows.length - 1 ? (
+                        <div role="presentation" className="h-px bg-[#eceafe]" />
+                      ) : null}
                     </div>
-                    {idx < detailRows.length - 1 ? (
-                      <div role="presentation" className="h-px bg-[#eceafe]" />
-                    ) : null}
-                  </div>
-                ))}
-              </dl>
-            </section>
+                  ))}
+                </dl>
+              </section>
+
+              {ticket.status === "waiting" ? (
+                <div className="flex flex-col gap-3">
+                  {actionError ? <Alert tone="danger">{actionError}</Alert> : null}
+                  <button
+                    type="button"
+                    onClick={() => setCancelOpen(true)}
+                    className="inline-flex h-12 w-full items-center justify-center rounded-full border border-[#dc2626] bg-transparent px-5 text-sm font-semibold text-[#b91c1c] transition hover:bg-red-50/70 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-200"
+                  >
+                    Batalkan antrian
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
         )}
       </main>

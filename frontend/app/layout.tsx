@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Nunito } from "next/font/google";
 import { headers } from "next/headers";
 import "@fortawesome/fontawesome-svg-core/styles.css";
+import { TopLoader } from "@/components/top-loader";
 import "./globals.css";
 
 const nunito = Nunito({
@@ -32,7 +33,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="id" className={nunito.variable} data-scroll-behavior="smooth" data-csp-nonce={nonce} suppressHydrationWarning>
-      <body className="min-h-dvh antialiased">{children}</body>
+      <body className="min-h-dvh antialiased">
+        <TopLoader />
+        {children}
+      </body>
     </html>
   );
 }

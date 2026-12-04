@@ -462,6 +462,18 @@ class CounterDashboard(BaseModel):
     counter: CounterRead
     active_ticket: TicketRead | None
     waiting: list[TicketRead]
+    paused: bool = False
+    monitor_cs_staff_name: str | None = None
+
+
+class CounterPauseRequest(BaseModel):
+    paused: bool
+
+
+class CounterPauseResponse(BaseModel):
+    counter_id: uuid.UUID
+    paused: bool
+    message: str
 
 
 class ActionResponse(BaseModel):

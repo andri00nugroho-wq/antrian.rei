@@ -300,6 +300,8 @@ export const api = {
   counterBookings: (date?: string) => request<Booking[]>(`/api/counters/bookings${queryString({ date })}`),
   convertCounterBooking: (id: Id) => post<Booking>(`/api/counters/bookings/${encodeURIComponent(String(id))}/convert`),
   callNext: (counterId: Id, serviceId?: Id, allServices?: boolean) => post<TicketActionResult>(`/api/counters/${encodeURIComponent(String(counterId))}/call-next${queryString({ service_id: serviceId, all_services: allServices })}`),
+  pauseCounter: (counterId: Id, paused: boolean) =>
+    post<{ counter_id: Id; paused: boolean; message: string }>(`/api/counters/${encodeURIComponent(String(counterId))}/pause`, { paused }),
   ticketAction: (ticketId: Id, action: "recall" | "skip" | "start" | "finish" | "cancel-service", body?: Record<string, unknown>) =>
     post<TicketActionResult>(`/api/tickets/${encodeURIComponent(String(ticketId))}/${action}`, body),
   counterTicketCrmStatus: (ticketId: Id, sync = false) =>

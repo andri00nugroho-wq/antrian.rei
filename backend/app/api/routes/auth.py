@@ -24,18 +24,40 @@ PERMANENT_LOGIN_BLOCK_ATTEMPT = 9
 MAX_PASSWORD_CHANGES = 3
 
 
+async def _enforce_login_rate_limit(category: str, identifier: str, limit: int, window_seconds: int) -> dict[str, str]:
+    try:
+        return await enforce_rate_limit(category, identifier, limit, window_seconds)
+    except HTTPException as exc:
+        retry_after = max(1, int((exc.headers or {}).get("Retry-After", window_seconds)))
+        wait_minutes = max(1, math.ceil(retry_after / 60))
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Terlalu banyak percobaan login. Tunggu {wait_minutes} menit sebelum mencoba lagi.",
+            headers=exc.headers,
+        ) from exc
+
+
 @router.post("/login", response_model=TokenResponse)
 async def login(payload: LoginRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     email = payload.email.lower()
-    ip_headers = await enforce_rate_limit("login-ip", client_ip(request), 15, 300)
-    rl_headers = await enforce_rate_limit("login", request_identity(request, email), 10, 300)
+    ip_headers = await _enforce_login_rate_limit("login-ip", client_ip(request), 15, 300)
+    rl_headers = await _enforce_login_rate_limit("login", request_identity(request, email), 10, 300)
     merged_headers = {**ip_headers, **rl_headers}
     for header_key, header_val in merged_headers.items():
         response.headers[header_key] = header_val
     result = await db.execute(select(User).where(User.email == email).with_for_update())
     user = result.scalar_one_or_none()
     if not user:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Email atau password salah", headers=merged_headers)
+        remaining = min(
+            int(ip_headers.get("X-RateLimit-Remaining", "0")),
+            int(rl_headers.get("X-RateLimit-Remaining", "0")),
+        )
+        detail = (
+            f"Email atau password salah. Sisa {remaining} kali percobaan sebelum jeda 5 menit."
+            if remaining > 0
+            else "Email atau password salah."
+        )
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail, headers=merged_headers)
     if user.login_blocked:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -53,9 +75,10 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
         locked_until = ensure_aware(user.login_locked_until)
         if now < locked_until:
             retry_after = max(1, math.ceil((locked_until - now).total_seconds()))
+            wait_minutes = max(1, math.ceil(retry_after / 60))
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Terlalu banyak percobaan login. Tunggu hingga waktu jeda berakhir.",
+                detail=f"Terlalu banyak percobaan login. Tunggu {wait_minutes} menit lagi sebelum mencoba kembali.",
                 headers={**merged_headers, "Retry-After": str(retry_after)},
             )
         user.login_locked_until = None
@@ -95,7 +118,13 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
                 detail=f"Terlalu banyak percobaan login. Tunggu {int(cooldown.total_seconds()) // 60} menit sebelum mencoba lagi.",
                 headers={**merged_headers, "Retry-After": str(int(cooldown.total_seconds()))},
             )
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Email atau password salah", headers=merged_headers)
+        if failures < FIRST_LOGIN_COOLDOWN_ATTEMPT:
+            remaining = FIRST_LOGIN_COOLDOWN_ATTEMPT - failures
+            detail = f"Email atau password salah. Sisa {remaining} kali percobaan sebelum jeda 5 menit."
+        else:
+            remaining = SECOND_LOGIN_COOLDOWN_ATTEMPT - failures
+            detail = f"Email atau password salah. Sisa {remaining} kali percobaan sebelum jeda 10 menit."
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail, headers=merged_headers)
 
     user.login_failed_attempts = 0
     user.login_locked_until = None

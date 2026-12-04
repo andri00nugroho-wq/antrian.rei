@@ -11,7 +11,7 @@ import { elapsedMinutes, errorMessage, formatTime } from "@/lib/format";
 import type { Counter, CounterDashboard, CrmTicketStatus, Service, Ticket, TicketActionResult, User } from "@/lib/types";
 import { useQueueSocket } from "@/lib/ws";
 
-type PanelAction = "call-next" | "recall" | "skip" | "start" | "finish" | "cancel-service";
+type PanelAction = "call-next" | "recall" | "skip" | "start" | "finish" | "cancel-service" | "pause";
 
 export default function LoketPage() {
   const [session, setSession] = useState<User | null>(null);
@@ -179,7 +179,7 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
   );
 
   const runAction = async (action: PanelAction, ticketId?: Ticket["id"], body?: Record<string, unknown>) => {
-    if (!dashboard) return;
+    if (!dashboard || action === "pause") return;
     setActionLoading(action);
     setActionError(null);
     setActionMessage(null);
@@ -196,6 +196,23 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
       setSkipOpen(false);
       setFinishOpen(false);
       setCancelInquiryOpen(false);
+      await loadDashboard(true);
+    } catch (failure) {
+      setActionError(errorMessage(failure));
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const togglePause = async () => {
+    if (!dashboard) return;
+    const nextPaused = !dashboard.paused;
+    setActionLoading("pause");
+    setActionError(null);
+    setActionMessage(null);
+    try {
+      const result = await api.pauseCounter(dashboard.counter.id, nextPaused);
+      setActionMessage(result.message);
       await loadDashboard(true);
     } catch (failure) {
       setActionError(errorMessage(failure));
@@ -281,11 +298,26 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
       <div className="relative z-[1] mx-auto max-w-[1440px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <div className="mb-6 flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-brand-dark sm:text-3xl">{dashboard?.counter.name ?? "Loket Anda"}</h1>
-            <p className="mt-1.5 flex items-center gap-2 text-sm font-normal text-muted">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-gold-dark" aria-hidden="true"><path d="M12 21s-6-5.686-6-10a6 6 0 1 1 12 0c0 4.314-6 10-6 10z" /><circle cx="12" cy="11" r="2.5" /></svg>
-              {formatLocationEnDash(session.branch?.name)}
-            </p>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-2xl font-semibold tracking-tight text-brand-dark sm:text-3xl">{dashboard?.counter.name ?? "Loket Anda"}</h1>
+              {dashboard?.paused ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">
+                  Sedang Jeda
+                </span>
+              ) : null}
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-normal text-muted">
+              <p className="flex items-center gap-2">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-gold-dark" aria-hidden="true"><path d="M12 21s-6-5.686-6-10a6 6 0 1 1 12 0c0 4.314-6 10-6 10z" /><circle cx="12" cy="11" r="2.5" /></svg>
+                {formatLocationEnDash(session.branch?.name)}
+              </p>
+              {dashboard?.monitor_cs_staff_name ? (
+                <p className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-dark">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                  CS Monitor: {dashboard.monitor_cs_staff_name}
+                </p>
+              ) : null}
+            </div>
           </div>
           <div className="grid items-end gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap">
             {session.role === "admin" ? (
@@ -329,6 +361,22 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
             >
               Segarkan
             </Button>
+            {dashboard ? (
+              <Button
+                variant={dashboard.paused ? "primary" : "outline"}
+                size="md"
+                loading={actionLoading === "pause"}
+                onClick={() => void togglePause()}
+                className={cx(
+                  "rounded-full",
+                  dashboard.paused
+                    ? "bg-amber-600 text-white hover:bg-amber-700"
+                    : "border-amber-300 text-amber-800 hover:bg-amber-50",
+                )}
+              >
+                {dashboard.paused ? "Lanjutkan" : "Jeda"}
+              </Button>
+            ) : null}
           </div>
         </div>
         {actionMessage ? <Alert tone="success" className="mb-4" title="Berhasil">{actionMessage}</Alert> : null}{actionError ? <Alert tone="danger" className="mb-4">{actionError}</Alert> : null}

@@ -13,6 +13,8 @@ from ...schemas import (
     ActionResponse,
     BookingRead,
     CounterDashboard,
+    CounterPauseRequest,
+    CounterPauseResponse,
     CrmTicketStatusRead,
     FinishTicketRequest,
     SkipTicketRequest,
@@ -20,10 +22,18 @@ from ...schemas import (
 )
 from ...security import get_counter_user
 from ...services.activity_service import record_activity, record_ticket_activity
-from ...services.monitor_cs import clear_counter_monitor_state, get_ticket_monitor_status, poll_monitor_cs_events
+from ...services.monitor_cs import (
+    clear_counter_monitor_state,
+    get_counter_monitor_staff_name,
+    get_ticket_monitor_status,
+    is_counter_paused,
+    poll_monitor_cs_events,
+    set_counter_paused,
+)
 from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event
 from ...services.queue_service import (
     business_today,
+    call_next_ticket_for_counter,
     complete_ticket,
     create_ticket,
     enqueue_message,
@@ -132,7 +142,43 @@ async def my_counter(
             Ticket.queue_number, Ticket.queued_at, Ticket.id
         )
     waiting_result = await db.execute(waiting_query.limit(50))
-    return CounterDashboard(counter=counter, active_ticket=active_result.scalar_one_or_none(), waiting=waiting_result.scalars().all())
+    return CounterDashboard(
+        counter=counter,
+        active_ticket=active_result.scalar_one_or_none(),
+        waiting=waiting_result.scalars().all(),
+        paused=await is_counter_paused(db, counter.id),
+        monitor_cs_staff_name=await get_counter_monitor_staff_name(db, counter.id),
+    )
+
+
+@router.post("/{counter_id}/pause", response_model=CounterPauseResponse)
+async def pause_counter(
+    counter_id: uuid.UUID,
+    payload: CounterPauseRequest,
+    user: User = Depends(get_counter_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if user.role != UserRole.ADMIN and user.counter_id != counter_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Anda hanya dapat mengoperasikan loket sendiri")
+    counter = await db.scalar(select(Counter).where(Counter.id == counter_id, Counter.branch_id == user.branch_id, Counter.active))
+    if not counter:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Loket tidak tersedia")
+    paused = await set_counter_paused(db, counter.id, payload.paused)
+    await record_activity(
+        db,
+        actor=user,
+        branch_id=user.branch_id,
+        action="counter.paused" if paused else "counter.resumed",
+        entity_type="counter",
+        entity_id=str(counter.id),
+        summary=f"{counter.name} {'dijeda' if paused else 'dilanjutkan'} oleh {user.name}",
+    )
+    await db.commit()
+    return CounterPauseResponse(
+        counter_id=counter.id,
+        paused=paused,
+        message="Loket dijeda (auto-call dinonaktifkan sementara)" if paused else "Loket aktif kembali",
+    )
 
 
 @router.post("/{counter_id}/call-next", response_model=ActionResponse)
@@ -160,62 +206,16 @@ async def call_next(
     )
     if active_result.scalar_one_or_none():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Selesaikan atau lewati tiket aktif terlebih dahulu")
-    query = select(Ticket).where(Ticket.branch_id == user.branch_id, Ticket.status == TicketStatus.WAITING)
-    if service_id:
-        query = query.where(Ticket.service_id == service_id).order_by(
-            Ticket.queue_number, Ticket.queued_at, Ticket.id
-        )
-    elif all_services or not counter.service_id:
-        query = query.order_by(Ticket.queued_at, Ticket.id)
-    else:
-        query = query.where(Ticket.service_id == counter.service_id).order_by(
-            Ticket.queue_number, Ticket.queued_at, Ticket.id
-        )
-    result = await db.execute(
-        query.options(selectinload(Ticket.service), selectinload(Ticket.branch), selectinload(Ticket.counter))
-        .with_for_update(skip_locked=True)
-        .limit(1)
+    ticket = await call_next_ticket_for_counter(
+        db,
+        branch_id=user.branch_id,
+        counter=counter,
+        service_id=service_id,
+        all_services=all_services,
+        actor=user,
     )
-    ticket = result.scalar_one_or_none()
     if not ticket:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Belum ada antrian berikutnya")
-    transition(ticket, TicketStatus.CALLED, counter_id=counter.id, user_id=user.id)
-    await record_ticket_activity(
-        db,
-        ticket,
-        actor=user,
-        action="ticket.called",
-        summary=f"Tiket {ticket.ticket_code} dipanggil ke {counter.name}",
-    )
-    if ticket.phone:
-        settings = await get_settings_map(db, branch_id=ticket.branch_id)
-        text = render_template(
-            settings["wa_templates"]["called"],
-            {
-                "nomor_antrian": ticket.ticket_code,
-                "kode": ticket.ticket_code,
-                "nama": ticket.customer_name or ticket.phone or ticket.ticket_code,
-                "loket": counter.name,
-            },
-        )
-        await enqueue_message(
-            db,
-            branch_id=ticket.branch_id,
-            phone=ticket.phone,
-            text=text,
-            kind="called",
-            ticket_id=ticket.id,
-            unique_key=f"called:{ticket.id}:{ticket.call_count}",
-        )
-    await enqueue_waiting_reminders(db, branch_id=ticket.branch_id, service_id=ticket.service_id)
-    await enqueue_counter_update(db, ticket)
-    await enqueue_realtime_event(
-        db,
-        f"display.{ticket.branch.code}",
-        "ticket.called",
-        {"ticket_code": ticket.ticket_code, "counter_name": counter.name},
-        branch_id=ticket.branch_id,
-    )
     await db.commit()
     await db.refresh(ticket, ["service", "counter"])
     return ActionResponse(ticket=TicketRead.model_validate(ticket), message=f"Nomor {ticket.ticket_code} dipanggil")

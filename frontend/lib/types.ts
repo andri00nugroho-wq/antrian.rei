@@ -457,6 +457,8 @@ export interface CounterDashboard {
   counter: Counter;
   active_ticket: Ticket | null;
   waiting: Ticket[];
+  paused?: boolean;
+  monitor_cs_staff_name?: string | null;
 }
 
 export interface DailyReportItem {
