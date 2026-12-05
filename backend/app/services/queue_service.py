@@ -46,7 +46,7 @@ def is_ticket_expired(ticket: Ticket, now: datetime | None = None) -> bool:
         return True
     current_now = now or utcnow()
     if ticket.status in {TicketStatus.COMPLETED, TicketStatus.SKIPPED, TicketStatus.CANCELLED}:
-        ended_at = ticket.completed_at or ticket.cancelled_at or ticket.updated_at
+        ended_at = ticket.completed_at or ticket.cancelled_at or ticket.called_at or ticket.started_at or ticket.created_at
         if ended_at is None:
             return True
         return ensure_aware(ended_at) + timedelta(minutes=TICKET_END_GRACE_MINUTES) <= current_now
@@ -138,6 +138,14 @@ async def create_ticket(
         summary=f"Tiket {ticket.ticket_code} dibuat melalui {source}",
         metadata={"source": source, "queue_number": ticket.queue_number},
     )
+    if get_settings().monitor_cs_enabled:
+        try:
+            from .monitor_cs import dispatch_ready_monitor_cs_counters
+
+            async with db.begin_nested():
+                await dispatch_ready_monitor_cs_counters(db, ticket.branch_id)
+        except Exception:
+            pass
     return ticket
 
 

@@ -15,6 +15,7 @@ from ..config import get_settings
 from ..models import Branch, Counter, Setting, Ticket, TicketStatus
 from ..state_machine import ensure_aware, transition, utcnow
 from .activity_service import record_ticket_activity
+from .branch_service import ensure_standard_services
 from .jobs import enqueue_branch_counter_updates
 from .queue_service import call_next_ticket_for_counter, complete_ticket, enqueue_ticket_realtime_updates
 from .realtime import hub
@@ -24,6 +25,7 @@ logger = logging.getLogger("antrian.monitor_cs")
 _STATE_TTL_SECONDS = 86_400
 _MONITOR_COUNTERS_KEY = "monitor_cs_counters"
 _MONITOR_PAUSED_KEY = "monitor_cs_paused_counters"
+_MONITOR_READY_COUNTERS_KEY = "monitor_cs_ready_counters"
 _local_last_event_by_ext_counter: dict[str, int] = {}
 _local_counter_state: dict[str, dict[str, Any]] = {}
 
@@ -66,8 +68,64 @@ async def set_counter_paused(db: AsyncSession, counter_id: uuid.UUID, paused: bo
         db.add(Setting(key=_MONITOR_PAUSED_KEY, value=data))
     else:
         row.value = data
+    if paused:
+        await set_counter_ready_for_next(db, counter_id, False)
     await db.flush()
     return bool(paused)
+
+
+async def set_counter_ready_for_next(db: AsyncSession, counter_id: uuid.UUID, ready: bool) -> None:
+    row = await db.get(Setting, _MONITOR_READY_COUNTERS_KEY)
+    data = dict(row.value) if row and isinstance(row.value, dict) else {}
+    key = str(counter_id)
+    if ready:
+        data[key] = True
+    else:
+        data.pop(key, None)
+    if row is None:
+        if data:
+            db.add(Setting(key=_MONITOR_READY_COUNTERS_KEY, value=data))
+    else:
+        row.value = data
+    await db.flush()
+
+
+async def dispatch_ready_monitor_cs_counters(db: AsyncSession, branch_id: uuid.UUID) -> int:
+    """Call next waiting ticket automatically for counters marked ready when queue was previously empty."""
+    row = await db.get(Setting, _MONITOR_READY_COUNTERS_KEY)
+    if not row or not isinstance(row.value, dict) or not row.value:
+        return 0
+    ready_ids = [key for key, is_ready in row.value.items() if is_ready]
+    if not ready_ids:
+        return 0
+
+    called = 0
+    for raw_id in ready_ids:
+        try:
+            cid = uuid.UUID(raw_id)
+        except ValueError:
+            continue
+        counter = await db.get(Counter, cid)
+        if not counter or counter.branch_id != branch_id or not counter.active:
+            continue
+        if await is_counter_paused(db, counter.id):
+            await set_counter_ready_for_next(db, counter.id, False)
+            continue
+        active_ticket = await _load_active_counter_ticket(db, branch_id=branch_id, counter_id=counter.id)
+        if active_ticket is not None:
+            await set_counter_ready_for_next(db, counter.id, False)
+            continue
+        next_ticket = await call_next_ticket_for_counter(
+            db,
+            branch_id=branch_id,
+            counter=counter,
+            all_services=True,
+            actor=None,
+        )
+        if next_ticket is not None:
+            await set_counter_ready_for_next(db, counter.id, False)
+            called += 1
+    return called
 
 
 async def get_counter_monitor_staff_name(db: AsyncSession, counter_id: uuid.UUID) -> str | None:
@@ -307,6 +365,11 @@ async def process_monitor_cs_event(
             )
             if next_ticket is not None:
                 auto_called_code = next_ticket.ticket_code
+                await set_counter_ready_for_next(db, counter.id, False)
+            else:
+                await set_counter_ready_for_next(db, counter.id, True)
+        else:
+            await set_counter_ready_for_next(db, counter.id, False)
 
         await enqueue_branch_counter_updates(
             db,
@@ -375,6 +438,7 @@ async def process_monitor_cs_event(
                 },
             )
             await enqueue_ticket_realtime_updates(db, active_ticket)
+        await set_counter_ready_for_next(db, counter.id, False)
         await _set_counter_state(
             counter.id,
             {
@@ -487,6 +551,8 @@ async def sync_monitor_cs_counters(db: AsyncSession) -> int:
 
     by_ext_id: dict[str, dict[str, Any]] = {}
     by_local_id: dict[str, dict[str, Any]] = {}
+    seen_local_counter_ids: set[uuid.UUID] = set()
+    synced_branch_ids: set[uuid.UUID] = set()
     synced = 0
 
     for item in items:
@@ -497,6 +563,7 @@ async def sync_monitor_cs_counters(db: AsyncSession) -> int:
         branch_obj = item.get("branch") if isinstance(item.get("branch"), dict) else {}
         staff_obj = item.get("staff") if isinstance(item.get("staff"), dict) else {}
         branch_code = str(branch_obj.get("code") or "").strip()
+        ext_branch_name = str(branch_obj.get("name") or "").strip()
         if not ext_id or not branch_code:
             continue
 
@@ -506,23 +573,69 @@ async def sync_monitor_cs_counters(db: AsyncSession) -> int:
             ext_counter_name=ext_name,
             ext_counter_id=ext_id,
         )
-        if not branch or not counter:
-            continue
-        if ext_name and counter.name != ext_name:
-            counter.name = ext_name
+        if not branch:
+            branch = Branch(
+                code=branch_code.upper()[:24],
+                name=(ext_branch_name or branch_code.upper())[:120],
+                active=True,
+            )
+            db.add(branch)
+            await db.flush()
+            await ensure_standard_services(db, branch.id)
+        elif ext_branch_name and branch.name != ext_branch_name[:120]:
+            branch.name = ext_branch_name[:120]
 
+        synced_branch_ids.add(branch.id)
+
+        if not counter:
+            candidate_name = (ext_name or f"Counter {ext_id[:6]}")[:80]
+            existing_same_name = await db.scalar(
+                select(Counter).where(Counter.branch_id == branch.id, Counter.name == candidate_name)
+            )
+            if existing_same_name:
+                counter = existing_same_name
+            else:
+                counter = Counter(branch_id=branch.id, name=candidate_name, active=True)
+                db.add(counter)
+                await db.flush()
+        else:
+            counter.active = True
+            if ext_name and counter.name != ext_name[:80]:
+                collision = await db.scalar(
+                    select(Counter).where(
+                        Counter.branch_id == branch.id,
+                        Counter.name == ext_name[:80],
+                        Counter.id != counter.id,
+                    )
+                )
+                if not collision:
+                    counter.name = ext_name[:80]
+
+        seen_local_counter_ids.add(counter.id)
         staff_name = str(staff_obj.get("name") or "").strip() or None if staff_obj else None
         entry = {
             "ext_counter_id": ext_id,
             "local_counter_id": str(counter.id),
             "branch_id": str(branch.id),
+            "ext_branch_id": str(branch_obj.get("id") or "") or None,
+            "crm_outlet_id": branch_obj.get("crm_outlet_id"),
             "name": counter.name,
+            "staff_id": str(staff_obj.get("id") or "") or None if staff_obj else None,
+            "crm_cs_id": staff_obj.get("crm_cs_id") if staff_obj else None,
             "staff_name": staff_name,
             "status": str(item.get("status") or "available"),
         }
         by_ext_id[ext_id] = entry
         by_local_id[str(counter.id)] = entry
         synced += 1
+
+    if synced_branch_ids:
+        all_branch_counters = (
+            await db.execute(select(Counter).where(Counter.branch_id.in_(list(synced_branch_ids))))
+        ).scalars().all()
+        for local_counter in all_branch_counters:
+            if local_counter.id not in seen_local_counter_ids and local_counter.active:
+                local_counter.active = False
 
     if synced:
         row = await db.get(Setting, _MONITOR_COUNTERS_KEY)
