@@ -146,8 +146,10 @@ services:
       args:
         BACKEND_API_URL: http://backend:8000
         NEXT_PUBLIC_TRACKING_BASE_URL: ${NEXT_PUBLIC_TRACKING_BASE_URL:-}
-    mem_limit: 768m
-    cpus: "2.0"
+    mem_limit: 512m
+    cpus: "1.5"
+    deploy: 
+        replicas: 3
     environment:
       BACKEND_API_URL: http://backend:8000
       NEXT_PUBLIC_API_URL: ""
