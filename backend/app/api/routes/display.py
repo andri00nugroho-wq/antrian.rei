@@ -6,8 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...database import get_db
+from ...models import User
 from ...schemas import DisplayRead
-from ...services.branch_service import get_branch
+from ...security import get_current_user, resolve_user_branch
 from ...services.lm_rei_prices import get_lm_rei_chart_history, get_lm_rei_prices
 from ...services.queue_service import get_display_payload
 from ...services.realtime import hub
@@ -29,11 +30,12 @@ def _synthesize_tts_mp3(text: str) -> bytes:
 async def display(
     response: Response,
     branch: str | None = Query(default=None, min_length=2, max_length=24),
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    response.headers["Cache-Control"] = "public, max-age=1, stale-while-revalidate=2"
-    branch_code = (branch or "PUSAT").strip().upper()
-    cache_key = f"antrian:cache:display:{branch_code}"
+    response.headers["Cache-Control"] = "private, no-store"
+    branch_data = await resolve_user_branch(db, user, branch)
+    cache_key = f"antrian:cache:display:{branch_data.code}"
     redis_client = hub.redis
     if redis_client is not None:
         try:
@@ -42,7 +44,6 @@ async def display(
                 return DisplayRead.model_validate_json(cached)
         except Exception:
             pass
-    branch_data = await get_branch(db, branch, active_only=True)
     raw_payload = await get_display_payload(db, branch_data)
     raw_payload["lm_rei_prices"] = await get_lm_rei_prices(db=db)
     raw_payload["gold_price_history"] = await get_lm_rei_chart_history(db, days=7)

@@ -128,3 +128,21 @@ async def get_counter_user(
         if counter:
             return user
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Pengguna belum ditugaskan ke loket aktif")
+
+
+async def resolve_user_branch(db: AsyncSession, user: User, requested_branch: str | None) -> Branch:
+    from .services.branch_service import get_branch
+
+    if user.role == UserRole.SUPERADMIN:
+        return await get_branch(db, requested_branch, active_only=True)
+    if not user.branch_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Pengguna belum ditugaskan ke cabang")
+    branch = await db.get(Branch, user.branch_id)
+    if not branch or not branch.active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cabang pengguna nonaktif")
+    if requested_branch and requested_branch.strip().upper() != branch.code.upper():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Akses ditolak: akun Anda hanya dapat mengakses cabang {branch.code}",
+        )
+    return branch

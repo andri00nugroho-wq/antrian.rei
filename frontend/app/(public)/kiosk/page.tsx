@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BranchDeviceGate } from "@/components/branch-device-gate";
 import { KioskBackground } from "@/components/kiosk-background";
 import { DisplayBrand } from "@/components/public-shell";
 import { Icon } from "@/components/icon";
@@ -44,8 +45,15 @@ function formatWaDisplay(phone: string): string {
 }
 
 export default function KioskPage() {
-  const [branchCode, setBranchCode] = useState("PUSAT");
-  const [branchReady, setBranchReady] = useState(false);
+  return (
+    <BranchDeviceGate label="Kiosk">
+      {({ branchCode }) => <KioskContent branchCode={branchCode} />}
+    </BranchDeviceGate>
+  );
+}
+
+function KioskContent({ branchCode }: { branchCode: string }) {
+  const branchReady = true;
   const [services, setServices] = useState<Service[]>([]);
   const [branchLabel, setBranchLabel] = useState<string>("");
   const [loadingServices, setLoadingServices] = useState(true);
@@ -79,19 +87,6 @@ export default function KioskPage() {
   }, [branchCode]);
 
   useEffect(() => {
-    const requestedBranch = new URLSearchParams(window.location.search).get("branch")?.toUpperCase();
-    if (requestedBranch) setBranchCode(requestedBranch);
-    setBranchReady(true);
-    const onPopState = () => {
-      const nextBranch = new URLSearchParams(window.location.search).get("branch")?.toUpperCase();
-      setBranchCode(nextBranch || "PUSAT");
-    };
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, []);
-
-  useEffect(() => {
-    if (!branchReady) return;
     setIssuedTicket(null);
     setSelectedServiceId(null);
     void loadServices();
@@ -104,7 +99,7 @@ export default function KioskPage() {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
     };
-  }, [branchReady, branchCode, loadServices]);
+  }, [branchCode, loadServices]);
 
   useQueueSocket(
     branchReady ? `display.${branchCode}` : null,

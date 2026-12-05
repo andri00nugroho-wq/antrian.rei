@@ -9,10 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...config import get_settings
 from ...database import get_db
-from ...models import CrmCustomer, QrToken, Ticket
+from ...models import CrmCustomer, QrToken, Ticket, User
 from ...schemas import KioskTicketCreate, KioskTicketReceipt, QrRead
+from ...security import get_current_user, resolve_user_branch
 from ...services.whatsapp import WaGatewayError, normalize_phone
-from ...services.branch_service import get_branch, resolve_branch_wa_config
+from ...services.branch_service import resolve_branch_wa_config
 from ...services.crm_customers import lookup_and_cache_crm_customer_by_phone
 from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event
 from ...services.queue_service import create_ticket, enqueue_message, queue_metrics
@@ -28,9 +29,10 @@ router = APIRouter(prefix="/kiosk", tags=["Kiosk"])
 async def get_qr(
     kiosk_id: str = Query(default="kiosk-1", min_length=1, max_length=80),
     branch: str | None = Query(default=None, min_length=2, max_length=24),
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    branch_data = await get_branch(db, branch, active_only=True)
+    branch_data = await resolve_user_branch(db, user, branch)
     wa_config = await resolve_branch_wa_config(db, branch_data)
     if not wa_config or not wa_config.wa_number:
         raise HTTPException(
@@ -84,10 +86,11 @@ async def lookup_customer(
     response: Response,
     phone: str = Query(min_length=4, max_length=32),
     branch: str | None = Query(default=None, min_length=2, max_length=24),
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     response.headers["Cache-Control"] = "private, no-store"
-    branch_data = await get_branch(db, branch, active_only=True)
+    branch_data = await resolve_user_branch(db, user, branch)
     clean_phone = "".join(ch for ch in phone if ch.isdigit())
     if len(clean_phone) < 6:
         return {"found": False, "customer_name": None}
@@ -124,9 +127,10 @@ async def create_kiosk_ticket(
     payload: KioskTicketCreate,
     branch: str | None = Query(default=None, min_length=2, max_length=24),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", max_length=128),
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    branch_data = await get_branch(db, branch, active_only=True)
+    branch_data = await resolve_user_branch(db, user, branch)
     clean_idem = idempotency_key.strip() if idempotency_key else None
     idem_cache_key = f"antrian:idem:kiosk:{branch_data.code}:{clean_idem}" if clean_idem else None
     redis_client = hub.redis

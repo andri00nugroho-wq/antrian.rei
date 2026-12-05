@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import { BranchDeviceGate } from "@/components/branch-device-gate";
 import { KioskBackground } from "@/components/kiosk-background";
 import { Icon } from "@/components/icon";
 import { TvGoldChart } from "@/components/tv-gold-chart";
@@ -48,8 +49,15 @@ function getYouTubeEmbedUrl(id: string): string {
 }
 
 export default function TvPage() {
+  return (
+    <BranchDeviceGate label="TV Display">
+      {({ branchCode }) => <TvContent branchCode={branchCode} />}
+    </BranchDeviceGate>
+  );
+}
+
+function TvContent({ branchCode }: { branchCode: string }) {
   const [display, setDisplay] = useState<DisplayData | null>(null);
-  const [branchCode, setBranchCode] = useState("PUSAT");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -92,11 +100,6 @@ export default function TvPage() {
       setRefreshing(false);
     }
   }, [branchCode]);
-
-  useEffect(() => {
-    const requestedBranch = new URLSearchParams(window.location.search).get("branch")?.toUpperCase();
-    if (requestedBranch) setBranchCode(requestedBranch);
-  }, []);
 
   useEffect(() => {
     initialized.current = false;
