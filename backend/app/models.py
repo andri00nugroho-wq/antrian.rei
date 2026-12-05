@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
@@ -426,5 +427,24 @@ class GoldPriceSnapshot(Base):
     price_date: Mapped[date] = mapped_column(Date, unique=True, nullable=False, index=True)
     source_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class CrmCustomer(Base):
+    __tablename__ = "crm_customers"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    crm_id: Mapped[int] = mapped_column(BigInteger, unique=True, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(180), nullable=False, index=True)
+    phone: Mapped[str | None] = mapped_column(String(32), index=True)
+    phone_normalized: Mapped[str | None] = mapped_column(String(24), index=True)
+    email: Mapped[str | None] = mapped_column(String(255), index=True)
+    gender: Mapped[str | None] = mapped_column(String(32))
+    religion: Mapped[str | None] = mapped_column(String(64))
+    birth_date: Mapped[date | None] = mapped_column(Date)
+    is_google_maps_reviewed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    crm_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

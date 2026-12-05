@@ -1,5 +1,8 @@
 from .common import *
 from .common import _delete_tickets_by_ids, _load_customer_api_state
+from ....models import CrmCustomer
+from ....schemas import CrmCustomerListResponse, CrmCustomerRead, CrmCustomerSyncStatusRead
+from ....services.crm_customers import CRM_CUSTOMER_SYNC_STATE_KEY
 
 def _mask_api_key(value: str | None) -> str | None:
     if not value:
@@ -573,3 +576,59 @@ async def external_list_staff(
     )
     data = await _query_staff_directory(db, branch=branch, search=search, limit=effective_limit, offset=offset)
     return await _finalize_external_response(response, raw, data)
+
+
+@router.get("/crm-customers", response_model=CrmCustomerListResponse)
+async def list_crm_customers(
+    search: str | None = None,
+    reviewed: bool | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    _current_user: User = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_db),
+):
+    filters = []
+    if reviewed is not None:
+        filters.append(CrmCustomer.is_google_maps_reviewed.is_(reviewed))
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        digits = "".join(ch for ch in search if ch.isdigit())
+        search_clauses = [
+            CrmCustomer.name.ilike(term),
+            CrmCustomer.phone.ilike(term),
+            CrmCustomer.email.ilike(term),
+        ]
+        if digits:
+            search_clauses.append(CrmCustomer.phone_normalized.ilike(f"%{digits}%"))
+        filters.append(or_(*search_clauses))
+
+    total = int(await db.scalar(select(func.count()).select_from(CrmCustomer).where(*filters)) or 0)
+    rows = (
+        await db.execute(
+            select(CrmCustomer)
+            .where(*filters)
+            .order_by(CrmCustomer.crm_id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    ).scalars().all()
+
+    settings = get_settings()
+    state_row = await db.get(Setting, CRM_CUSTOMER_SYNC_STATE_KEY)
+    state = state_row.value if state_row and isinstance(state_row.value, dict) else {}
+    configured = bool(settings.crm_api_base_url.strip() and settings.crm_api_key.get_secret_value().strip())
+    sync_status = CrmCustomerSyncStatusRead(
+        enabled=bool(settings.crm_api_enabled),
+        configured=configured,
+        interval_seconds=max(60, int(settings.crm_customer_sync_interval_seconds)),
+        backfill_done=bool(state.get("backfill_done", False)),
+        last_synced_crm_id=int(state.get("last_synced_crm_id") or 0),
+        last_synced_at=_parse_iso_dt(state.get("last_synced_at")),
+        total_remote=int(state["total_remote"]) if state.get("total_remote") is not None else None,
+        last_error=str(state.get("last_error")) if state.get("last_error") else None,
+    )
+    return CrmCustomerListResponse(
+        total=total,
+        items=[CrmCustomerRead.model_validate(item) for item in rows],
+        sync_status=sync_status,
+    )

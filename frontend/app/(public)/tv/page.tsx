@@ -599,10 +599,10 @@ export default function TvPage() {
                     >
                       {activeCall ? activeCall.ticket_code : "---"}
                     </p>
-                    <p className={cx("tv-target-counter mt-2 inline-flex items-center gap-2.5 px-2 py-0.5 text-xl font-bold text-[#5532aa] sm:text-2xl", callFlash && "tv-v1-call")}>
-                      <span aria-hidden="true" className="tv-target-counter-rule h-[2.5px] w-5 rounded-full bg-[#5532aa]" />
+                    <p className={cx("tv-target-counter mt-2 inline-flex items-center gap-2.5 px-2 py-0.5 text-xl font-bold text-[#8f670c] sm:text-2xl", callFlash && "tv-v1-call")}>
+                      <span aria-hidden="true" className="tv-target-counter-rule h-[2.5px] w-5 rounded-full bg-[#8f670c]" />
                       <span>{activeCall ? activeCall.counter_name || "Loket" : "Menunggu"}</span>
-                      <span aria-hidden="true" className="tv-target-counter-rule h-[2.5px] w-5 rounded-full bg-[#5532aa]" />
+                      <span aria-hidden="true" className="tv-target-counter-rule h-[2.5px] w-5 rounded-full bg-[#8f670c]" />
                     </p>
                   </div>
 
@@ -619,7 +619,11 @@ export default function TvPage() {
                             </li>
                           ))
                         ) : (
-                          <li className="tv-target-queue-code font-mono text-xl font-semibold text-[#a3a3a3] sm:text-2xl">—</li>
+                          <li className="flex h-7 items-center gap-1.5" aria-label="Kosong">
+                            <span className="h-[3px] w-3.5 rounded-full bg-purple-200" />
+                            <span className="h-[3px] w-3.5 rounded-full bg-purple-200" />
+                            <span className="h-[3px] w-3.5 rounded-full bg-purple-200" />
+                          </li>
                         )}
                       </ul>
                     </div>
@@ -636,7 +640,11 @@ export default function TvPage() {
                             </li>
                           ))
                         ) : (
-                          <li className="tv-target-queue-code font-mono text-xl font-semibold text-[#a3a3a3] sm:text-2xl">—</li>
+                          <li className="flex h-7 items-center gap-1.5" aria-label="Kosong">
+                            <span className="h-[3px] w-3.5 rounded-full bg-purple-200" />
+                            <span className="h-[3px] w-3.5 rounded-full bg-purple-200" />
+                            <span className="h-[3px] w-3.5 rounded-full bg-purple-200" />
+                          </li>
                         )}
                       </ul>
                     </div>
@@ -659,7 +667,7 @@ export default function TvPage() {
                           <span className="tv-target-buyback-name truncate text-sm font-medium text-[#525252] sm:text-[0.9375rem]" title={row.produk}>
                             {formatGoldProductName(row.produk)}
                           </span>
-                          <span className="tv-target-buyback-value shrink-0 font-mono text-sm font-bold text-[#0f052c] sm:text-base">
+                          <span className="tv-target-buyback-value shrink-0 font-mono text-sm font-bold text-[#371f76] sm:text-base">
                             {formatRpPrice(row.harga_format, row.harga)}
                           </span>
                         </li>
@@ -799,7 +807,7 @@ export default function TvPage() {
                                   >
                                     {formatGoldProductName(row.produk)}
                                   </span>
-                                  <span className="tv-target-karat-value whitespace-nowrap font-mono text-sm font-bold text-[#0f052c] sm:text-[0.9375rem]">
+                                  <span className="tv-target-karat-value whitespace-nowrap font-mono text-sm font-bold text-[#371f76] sm:text-[0.9375rem]">
                                     {formatKaratPrice(row.harga_format || goldCurrency.format(row.harga))}
                                   </span>
                                 </div>

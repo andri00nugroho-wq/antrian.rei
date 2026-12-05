@@ -123,16 +123,21 @@ export default function TicketStatus({ token }: { token: string }) {
     error instanceof ApiError && error.status === 410
       ? true
       : Boolean(error) &&
-        (errorMessage(error).toLowerCase().includes("hangus") ||
+        (errorMessage(error).toLowerCase().includes("tidak aktif") ||
+          errorMessage(error).toLowerCase().includes("hangus") ||
           errorMessage(error).toLowerCase().includes("kedaluwarsa"));
 
   const detailRows = useMemo(() => {
     if (!ticket) return [];
+    const rawService = ticket.service.name.trim();
+    const serviceLabel = rawService
+      ? rawService.charAt(0).toUpperCase() + rawService.slice(1).toLowerCase()
+      : "-";
     const rows: Array<{ label: string; value: string }> = [];
     if (ticket.customer_name) rows.push({ label: "Nama", value: ticket.customer_name });
     if (ticket.phone) rows.push({ label: "Nomor HP", value: maskPhone(ticket.phone) });
-    rows.push({ label: "Layanan", value: ticket.service.name });
-    if (ticket.counter?.name) rows.push({ label: "Loket", value: ticket.counter.name });
+    rows.push({ label: "Layanan", value: serviceLabel });
+    if (ticket.counter?.name && ticket.status !== "called") rows.push({ label: "Loket", value: ticket.counter.name });
     rows.push({ label: "Waktu ambil nomor", value: formatDateTime(ticket.queued_at) });
     return rows;
   }, [ticket]);
@@ -169,7 +174,10 @@ export default function TicketStatus({ token }: { token: string }) {
               alt="Logo Raja Emas Indonesia"
               className="h-9 w-9 shrink-0 object-contain"
             />
-            <span className="translate-y-[1px] text-[15px] font-bold tracking-[0.01em] text-[#966E0E] whitespace-nowrap">
+            <span
+              className="translate-y-[1px] text-[15px] font-bold tracking-[0.01em] text-[#966E0E] whitespace-nowrap"
+              style={{ fontFamily: "var(--font-open-sans), 'Open Sans', ui-sans-serif, system-ui, sans-serif" }}
+            >
               RAJA EMAS INDONESIA
             </span>
           </div>
@@ -268,12 +276,30 @@ export default function TicketStatus({ token }: { token: string }) {
           </div>
         ) : error ? (
           isExpiredOrGone ? (
-            <div className={cx(glassCardClass, "p-6")}>
-              <EmptyState
-                icon="clock"
-                title="Link Tracking Sudah Hangus"
-                description={errorMessage(error)}
-              />
+            <div className={cx(glassCardClass, "p-6 text-left")}>
+              <div className="flex items-center gap-2.5">
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  className="shrink-0 text-[#737373]"
+                >
+                  <path d="M9 15l6 -6" />
+                  <path d="M11 6l.463 -.536a5 5 0 0 1 7.071 7.072l-.534 .464" />
+                  <path d="M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463" />
+                  <path d="M3 3l18 18" />
+                </svg>
+                <h2 className="text-base font-semibold text-[#0f052c]">Antrian sudah tidak aktif</h2>
+              </div>
+              <p className="mt-2 text-sm leading-relaxed text-[#525252]">
+                Silakan ambil nomor antrian baru di cabang Raja Emas Indonesia.
+              </p>
             </div>
           ) : (
             <div className={cx(glassCardClass, "p-6")}>
@@ -335,7 +361,7 @@ export default function TicketStatus({ token }: { token: string }) {
                     <div className="flex items-center justify-between gap-3">
                       <p className="text-sm text-[#525252] sm:text-[15px]">Estimasi waktu tunggu</p>
                       <p className="text-base font-semibold text-[#0f052c] sm:text-lg">
-                        ± {minutesLabel(ticket.estimate_minutes)}
+                        {minutesLabel(ticket.estimate_minutes)}
                       </p>
                     </div>
 

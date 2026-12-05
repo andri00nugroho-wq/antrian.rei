@@ -27,6 +27,8 @@ export type SuperadminSection =
   | "antrian"
   | "aktivitas"
   | "webhooks"
+  | "pelanggan"
+  | "crm_customers"
   | "api_customer"
   | "pengaturan";
 
@@ -41,6 +43,8 @@ export const SUPERADMIN_ROUTES: Record<SuperadminSection, string> = {
   antrian: "/superadmin/antrian",
   aktivitas: "/superadmin/aktivitas",
   webhooks: "/superadmin/webhooks",
+  pelanggan: "/superadmin/pelanggan",
+  crm_customers: "/superadmin/crm-customers",
   api_customer: "/superadmin/api",
   pengaturan: "/superadmin/pengaturan",
 };
@@ -54,6 +58,8 @@ export const SUPERADMIN_NAVIGATION: Array<{ id: SuperadminSection; href: string;
   { id: "antrian", href: SUPERADMIN_ROUTES.antrian, label: "Antrian", icon: "ticket" },
   { id: "aktivitas", href: SUPERADMIN_ROUTES.aktivitas, label: "Log Aktivitas", icon: "clockRotate" },
   { id: "webhooks", href: SUPERADMIN_ROUTES.webhooks, label: "Webhook Dial.id", icon: "clockRotate" },
+  { id: "pelanggan", href: SUPERADMIN_ROUTES.pelanggan, label: "Pelanggan Kiosk", icon: "users" },
+  { id: "crm_customers", href: SUPERADMIN_ROUTES.crm_customers, label: "Customer CRM", icon: "users" },
   { id: "api_customer", href: SUPERADMIN_ROUTES.api_customer, label: "API", icon: "lock" },
   { id: "pengaturan", href: SUPERADMIN_ROUTES.pengaturan, label: "Pengaturan", icon: "gear" },
 ];

@@ -914,4 +914,35 @@ class HealthRead(BaseModel):
     redis: Literal["ok", "unavailable"]
 
 
+class CrmCustomerRead(ORMModel):
+    id: uuid.UUID
+    crm_id: int
+    name: str
+    phone: str | None = None
+    email: str | None = None
+    gender: str | None = None
+    religion: str | None = None
+    birth_date: date | None = None
+    is_google_maps_reviewed: bool = False
+    crm_created_at: datetime | None = None
+    synced_at: datetime
+
+
+class CrmCustomerSyncStatusRead(BaseModel):
+    enabled: bool = False
+    configured: bool = False
+    interval_seconds: int = 300
+    backfill_done: bool = False
+    last_synced_crm_id: int = 0
+    last_synced_at: datetime | None = None
+    total_remote: int | None = None
+    last_error: str | None = None
+
+
+class CrmCustomerListResponse(BaseModel):
+    total: int
+    items: list[CrmCustomerRead]
+    sync_status: CrmCustomerSyncStatusRead
+
+
 TokenResponse.model_rebuild()

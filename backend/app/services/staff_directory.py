@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-import csv
-import io
+import asyncio
 import logging
 import re
 from dataclasses import dataclass
@@ -11,6 +10,7 @@ import httpx
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..config import get_settings
 from ..models import Branch, StaffDirectoryRecord, User, UserRole
 from ..security import hash_password
 from ..state_machine import utcnow
@@ -58,87 +58,92 @@ def _normalize_phone(value: str) -> str:
     return digits
 
 
-def normalize_sheet_csv_url(url: str | None) -> str:
-    candidate = (url or "").strip() or DEFAULT_STAFF_SHEET_URL
-    match = re.search(r"docs\.google\.com/spreadsheets/d/([a-zA-Z0-9_-]+)", candidate)
-    if match and "/export" not in candidate:
-        sheet_id = match.group(1)
-        gid_match = re.search(r"gid=([0-9]+)", candidate)
-        gid = f"&gid={gid_match.group(1)}" if gid_match else ""
-        return f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=csv{gid}"
-    return candidate
+def _build_ionbit_cs_url(base_url: str) -> str:
+    clean = base_url.strip().rstrip("/")
+    if not clean:
+        return ""
+    if clean.endswith("/api/v1"):
+        return f"{clean}/customer-services"
+    if clean.endswith("/customer-services"):
+        return clean
+    return f"{clean}/api/v1/customer-services"
+
+
+async def fetch_ionbit_customer_services() -> list[StaffSheetEntry]:
+    settings = get_settings()
+    api_key = settings.crm_api_key.get_secret_value().strip()
+    endpoint = _build_ionbit_cs_url(settings.crm_api_base_url)
+    if not endpoint or not api_key:
+        raise StaffDirectoryError("Konfigurasi IONBIT CRM API (IONBIT_API_BASE_URL / IONBIT_API_KEY) belum lengkap", status_code=503)
+
+    headers = {"X-API-Key": api_key, "Accept": "application/json"}
+    entries: list[StaffSheetEntry] = []
+    page = 1
+    rate_limit_retries = 0
+
+    try:
+        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, follow_redirects=True) as client:
+            while True:
+                response = await client.get(
+                    endpoint,
+                    headers=headers,
+                    params={"per_page": 200, "page": page},
+                )
+                if response.status_code == 429:
+                    rate_limit_retries += 1
+                    if rate_limit_retries <= 3:
+                        retry_after = max(2, min(30, int(response.headers.get("Retry-After") or 5)))
+                        await asyncio.sleep(retry_after)
+                        continue
+                    raise StaffDirectoryError("API IONBIT rate limit (429) saat mengambil data CS", status_code=429)
+                rate_limit_retries = 0
+                if response.status_code >= 400:
+                    raise StaffDirectoryError(f"API IONBIT mengembalikan status {response.status_code}")
+
+                payload = response.json()
+                items = payload.get("data") or []
+                meta = payload.get("meta") or {}
+                last_page = max(1, int(meta.get("last_page") or 1))
+
+                for item in items:
+                    cs_id = item.get("id")
+                    name = str(item.get("name") or "").strip()
+                    if cs_id is None or not name:
+                        continue
+                    outlet = item.get("outlet") if isinstance(item.get("outlet"), dict) else None
+                    outlet_name = str(outlet.get("name") or "").strip() if outlet else ""
+                    raw_email = str(item.get("email") or "").strip().lower()
+                    if "@" not in raw_email or " " in raw_email:
+                        raw_email = ""
+                    entries.append(
+                        StaffSheetEntry(
+                            nip=f"CS-{cs_id}"[:64],
+                            name=name[:120],
+                            branch_label=outlet_name[:120],
+                            company="Raja Emas Indonesia",
+                            sub_division="",
+                            position="Customer Service",
+                            employment_status="Aktif",
+                            phone="",
+                            email=raw_email[:255],
+                        )
+                    )
+
+                if page >= last_page or not items:
+                    break
+                page += 1
+                await asyncio.sleep(0.15)
+    except StaffDirectoryError:
+        raise
+    except httpx.HTTPError as exc:
+        raise StaffDirectoryError(f"Gagal mengambil data CS dari API IONBIT: {exc}") from exc
+
+    return entries
 
 
 async def fetch_staff_sheet(sheet_url: str | None = None) -> list[StaffSheetEntry]:
-    url = normalize_sheet_csv_url(sheet_url)
-    try:
-        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, follow_redirects=True) as client:
-            response = await client.get(url)
-    except httpx.HTTPError as exc:
-        raise StaffDirectoryError(f"Gagal mengambil data staff dari Google Sheets: {exc}") from exc
-
-    if response.status_code >= 400:
-        raise StaffDirectoryError(f"Google Sheets mengembalikan status {response.status_code}")
-
-    text = response.content.decode("utf-8-sig", errors="replace")
-    rows = list(csv.reader(io.StringIO(text)))
-    if not rows:
-        return []
-
-    header_index = -1
-    for idx, row in enumerate(rows[:10]):
-        normalized = [cell.strip().lower() for cell in row]
-        if "nip" in normalized and "nama" in normalized:
-            header_index = idx
-            break
-    if header_index == -1:
-        raise StaffDirectoryError("Format header Google Sheets data staff tidak dikenali")
-
-    header = [cell.strip().lower() for cell in rows[header_index]]
-
-    def col_idx(name: str, fallback: int) -> int:
-        for i, h in enumerate(header):
-            if h == name:
-                return i
-        return fallback
-
-    idx_nip = col_idx("nip", 1)
-    idx_name = col_idx("nama", 2)
-    idx_branch = 3
-    idx_company = col_idx("perusahaan", 4)
-    idx_sub_div = col_idx("sub divisi", 5)
-    idx_position = col_idx("posisi/jabatan", 6)
-    idx_status = col_idx("status kerja", 9)
-    idx_phone = col_idx("no hp", 24)
-    idx_email = col_idx("email", 25)
-
-    def cell(row: list[str], index: int) -> str:
-        return row[index].strip() if index < len(row) else ""
-
-    entries: list[StaffSheetEntry] = []
-    for row in rows[header_index + 1 :]:
-        name = cell(row, idx_name)
-        nip = cell(row, idx_nip)
-        if not name or not nip:
-            continue
-        raw_email = cell(row, idx_email).lower()
-        if "@" not in raw_email or " " in raw_email:
-            slug = re.sub(r"[^a-z0-9]+", ".", nip.lower()).strip(".") or "staff"
-            raw_email = f"{slug}@staff.rajaemasindonesia.local"
-        entries.append(
-            StaffSheetEntry(
-                nip=nip,
-                name=name[:120],
-                branch_label=cell(row, idx_branch),
-                company=cell(row, idx_company),
-                sub_division=cell(row, idx_sub_div),
-                position=cell(row, idx_position),
-                employment_status=cell(row, idx_status),
-                phone=_normalize_phone(cell(row, idx_phone)),
-                email=raw_email[:255],
-            )
-        )
-    return entries
+    _ = sheet_url
+    return await fetch_ionbit_customer_services()
 
 
 def branch_label_matches(branch_name: str, sheet_label: str) -> bool:
@@ -160,6 +165,17 @@ def branch_label_matches(branch_name: str, sheet_label: str) -> bool:
         return True
     if branch_tokens and len(branch_tokens) >= 2 and branch_tokens.issubset(label_tokens):
         return True
+
+    # Strip "REI" prefix/word (e.g. IONBIT "REI - Cibinong" vs "Cibinong" / "Bogor - Cibinong")
+    clean_label_tokens = label_tokens - {"rei"}
+    clean_branch_tokens = branch_tokens - {"rei"}
+    if clean_label_tokens and clean_branch_tokens:
+        if clean_label_tokens == clean_branch_tokens:
+            return True
+        if suffix and " ".join(sorted(clean_label_tokens)) == " ".join(sorted(set(suffix.split()) - {"rei"})):
+            return True
+        if len(clean_label_tokens) >= 1 and clean_label_tokens.issubset(clean_branch_tokens) and len(clean_label_tokens) == len(clean_branch_tokens):
+            return True
 
     # Handle numbered sheet labels like "Cikini 1" / "Cikini 2" matching "Jakarta Pusat - Cikini"
     if not re.search(r"\d+$", norm_branch):
@@ -348,7 +364,7 @@ async def sync_branch_staff_from_sheet(
         )
         for row in db_rows
     ]
-    matched = match_branch_staff(branch.name, entries)
+    matched = [entry for entry in match_branch_staff(branch.name, entries) if entry.email and "@" in entry.email]
     if not matched:
         return {
             "created_count": 0,

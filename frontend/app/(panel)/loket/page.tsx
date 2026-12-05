@@ -416,7 +416,7 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
                       {formatSentenceCase(active.service.name)}
                     </span>
                   </div>
-                  <div className="grid divide-y divide-line border-y border-line bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                  <div className="mx-5 grid divide-y divide-line border-y border-line bg-white sm:mx-6 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                     {[
                       { label: "Nama pelanggan", value: active.customer_name || "Umum" },
                       { label: "Waktu ambil antrian", value: formatTime(active.queued_at) },
@@ -446,7 +446,7 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
                         </button>
                       </>
                     ) : (
-                      <div className="space-y-2.5">
+                      <div className="grid gap-2.5 sm:grid-cols-2">
                         <Button variant="primary" size="lg" icon="refresh" loading={crmChecking} disabled={actionLoading !== null} onClick={() => void checkCrmStatus(active.id, true)} className="w-full rounded-full">Cek status CS/XRF</Button>
                         <Button
                           type="button"
@@ -539,6 +539,8 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
         title={`Lewati nomor ${active?.ticket_code ?? ""}?`}
         description="Masukkan keterangan alasan melewati nomor. Tiket yang dilewati tidak akan dipanggil ulang secara otomatis."
         size="sm"
+        hideCloseButton
+        hideHeaderDivider
       >
         <div className="space-y-4">
           <div className="flex items-center gap-2 text-red-600">
@@ -585,28 +587,32 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
       <Modal
         open={finishOpen}
         onClose={() => { if (!actionLoading) setFinishOpen(false); }}
-        title={`Selesaikan tiket ${active?.ticket_code ?? ""}?`}
-        description={`Pelayanan untuk nomor ${active?.ticket_code ?? ""} akan dicatat selesai dan link tracking pelanggan akan hangus.`}
+        title={`Selesaikan layanan ${active?.ticket_code ?? ""}?`}
+        description={`Pelayanan untuk nomor ${active?.ticket_code ?? ""} akan dicatat selesai dan pelanggan masih dapat melihat ringkasan status selama beberapa menit.`}
         size="sm"
+        hideCloseButton
+        hideHeaderDivider
       >
-        <div className="flex justify-end gap-2">
+        <div className="grid grid-cols-2 gap-2.5">
           <Button
             type="button"
             variant="outline"
             disabled={actionLoading !== null}
             onClick={() => setFinishOpen(false)}
+            className="w-full rounded-full"
           >
-            Batal
+            Batalkan
           </Button>
           <Button
             type="button"
-            variant="gold"
+            variant="primary"
             icon="circleCheck"
             loading={actionLoading === "finish"}
             disabled={actionLoading !== null}
             onClick={() => active && void runAction("finish", active.id)}
+            className="w-full rounded-full"
           >
-            Ya, Selesaikan
+            Selesaikan layanan
           </Button>
         </div>
       </Modal>

@@ -728,3 +728,34 @@ export interface SuperadminQueueAutomationUpdate {
   session_ttl_seconds?: number;
   reset_to_default?: boolean;
 }
+
+export interface CrmCustomerRecord {
+  id: Id;
+  crm_id: number;
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+  gender?: string | null;
+  religion?: string | null;
+  birth_date?: string | null;
+  is_google_maps_reviewed: boolean;
+  crm_created_at?: string | null;
+  synced_at: string;
+}
+
+export interface CrmCustomerSyncStatus {
+  enabled: boolean;
+  configured: boolean;
+  interval_seconds: number;
+  backfill_done: boolean;
+  last_synced_crm_id: number;
+  last_synced_at?: string | null;
+  total_remote?: number | null;
+  last_error?: string | null;
+}
+
+export interface CrmCustomerListResponse {
+  total: number;
+  items: CrmCustomerRecord[];
+  sync_status: CrmCustomerSyncStatus;
+}

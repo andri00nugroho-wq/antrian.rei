@@ -9,10 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...config import get_settings
 from ...database import get_db
-from ...models import QrToken, Ticket
+from ...models import CrmCustomer, QrToken, Ticket
 from ...schemas import KioskTicketCreate, KioskTicketReceipt, QrRead
 from ...services.whatsapp import WaGatewayError, normalize_phone
 from ...services.branch_service import get_branch, resolve_branch_wa_config
+from ...services.crm_customers import lookup_and_cache_crm_customer_by_phone
 from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event
 from ...services.queue_service import create_ticket, enqueue_message, queue_metrics
 from ...services.shortener import shorten_url
@@ -102,6 +103,19 @@ async def lookup_customer(
         .limit(1)
     )
     name = result.scalar_one_or_none()
+    if not name:
+        crm_result = await db.execute(
+            select(CrmCustomer.name)
+            .where(
+                CrmCustomer.phone_normalized.is_not(None),
+                CrmCustomer.phone_normalized.ilike(f"%{clean_phone[-8:]}"),
+            )
+            .order_by(CrmCustomer.crm_id.desc())
+            .limit(1)
+        )
+        name = crm_result.scalar_one_or_none()
+    if not name:
+        name = await lookup_and_cache_crm_customer_by_phone(db, clean_phone)
     return {"found": bool(name), "customer_name": name}
 
 

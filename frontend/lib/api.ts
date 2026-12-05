@@ -18,6 +18,7 @@ import type {
   BusyHoursReport,
   Counter,
   CounterDashboard,
+  CrmCustomerListResponse,
   CrmTicketStatus,
   CustomerApiConfig,
   CustomerApiConfigUpdate,
@@ -448,6 +449,8 @@ export const api = {
     put<CustomerApiConfig>("/api/superadmin/customer-api-config", body),
   superadminCustomers: (filters: { branch_id?: Id; search?: string; date_from?: string; date_to?: string; transaction_outcome?: string; limit?: number; offset?: number } = {}) =>
     request<CustomerListResponse>(`/api/superadmin/customers${queryString(filters)}`),
+  superadminCrmCustomers: (filters: { search?: string; reviewed?: boolean; limit?: number; offset?: number } = {}) =>
+    request<CrmCustomerListResponse>(`/api/superadmin/crm-customers${queryString(filters)}`),
   superadminBulkDeleteCustomers: (body: {
     customers?: Array<{ branch_id: Id; phone?: string | null; customer_name?: string | null }>;
     delete_all?: boolean;

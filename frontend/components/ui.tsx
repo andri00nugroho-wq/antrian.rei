@@ -231,9 +231,21 @@ interface ModalProps {
   children: ReactNode;
   footer?: ReactNode;
   size?: "sm" | "md" | "lg";
+  hideCloseButton?: boolean;
+  hideHeaderDivider?: boolean;
 }
 
-export function Modal({ open, onClose, title, description, children, footer, size = "md" }: ModalProps) {
+export function Modal({
+  open,
+  onClose,
+  title,
+  description,
+  children,
+  footer,
+  size = "md",
+  hideCloseButton = false,
+  hideHeaderDivider = false,
+}: ModalProps) {
   const titleId = useId();
   const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -271,9 +283,11 @@ export function Modal({ open, onClose, title, description, children, footer, siz
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-end justify-center bg-navy/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined} className={cx("max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-white shadow-2xl sm:rounded-2xl", widths)}>
-        <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-5">
+        <div className={cx("flex items-start justify-between gap-4 px-6 py-5", !hideHeaderDivider && "border-b border-line")}>
           <div><h2 id={titleId} className="text-lg font-black text-ink">{title}</h2>{description ? <p id={descriptionId} className="mt-1 text-sm leading-relaxed text-muted">{description}</p> : null}</div>
-          <Button variant="ghost" size="icon" icon="xmark" onClick={onClose} aria-label="Tutup dialog" className="-mr-2 -mt-1 shrink-0" />
+          {!hideCloseButton ? (
+            <Button variant="ghost" size="icon" icon="xmark" onClick={onClose} aria-label="Tutup dialog" className="-mr-2 -mt-1 shrink-0" />
+          ) : null}
         </div>
         <div className="px-6 py-5">{children}</div>
         {footer ? <div className="flex flex-wrap justify-end gap-2 border-t border-line bg-slate-50/70 px-6 py-4">{footer}</div> : null}

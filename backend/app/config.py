@@ -53,6 +53,16 @@ class Settings(BaseSettings):
     )
     rei_branch_api_url: str = "https://rei-api.rajaemas.dev/api/branches.php"
     rei_branch_api_key: SecretStr = SecretStr("")
+    crm_api_enabled: bool = True
+    crm_api_base_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("CRM_API_BASE_URL", "IONBIT_API_BASE_URL", "crm_api_base_url"),
+    )
+    crm_api_key: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices("CRM_API_KEY", "IONBIT_API_KEY", "crm_api_key"),
+    )
+    crm_customer_sync_interval_seconds: int = 180
     public_base_url: str = "http://localhost:3000"
     tracking_base_url: str = ""
     business_timezone: str = "Asia/Jakarta"
