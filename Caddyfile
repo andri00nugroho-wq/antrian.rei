@@ -23,7 +23,12 @@
 		request_body {
 			max_size 1MB
 		}
-		reverse_proxy frontend:3000
+		reverse_proxy {
+			dynamic a frontend 3000 {
+				refresh 15s
+			}
+			lb_policy least_conn
+		}
 	}
 
 	header {
