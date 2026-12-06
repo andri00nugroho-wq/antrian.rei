@@ -12,6 +12,7 @@ import {
   Field,
   Input,
   LoadingState,
+  Modal,
   Select,
 } from "@/components/ui";
 import { LIST_PAGE_SIZE, ListPagination, TABLE_CELL, TABLE_HEAD } from "@/components/superadmin/superadmin-shell";
@@ -36,6 +37,7 @@ export function KioskCustomersSection() {
 
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [deleting, setDeleting] = useState(false);
+  const [detailItem, setDetailItem] = useState<CustomerRow | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<
     | null
     | { mode: "single"; item: CustomerRow }
@@ -309,20 +311,37 @@ export function KioskCustomersSection() {
                           {item.last_transaction_outcome === "transacted" ? "Transaksi" : "Belum/Batal"}
                         </Badge>
                         {item.last_rating ? (
-                          <p className="mt-1 text-xs font-medium text-amber-700">★ {item.last_rating}/5</p>
+                          <div className="mt-1 space-y-0.5">
+                            <p className="text-xs font-medium text-amber-700">★ {item.last_rating}/5</p>
+                            {item.last_rating_comment ? (
+                              <p className="max-w-[220px] truncate text-[11px] text-muted" title={item.last_rating_comment}>
+                                “{item.last_rating_comment}”
+                              </p>
+                            ) : null}
+                          </div>
                         ) : null}
                       </td>
                       <td className={`${TABLE_CELL} text-right`}>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          icon="trash"
-                          disabled={deleting}
-                          onClick={() => setConfirmDelete({ mode: "single", item })}
-                        >
-                          Hapus
-                        </Button>
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setDetailItem(item)}
+                          >
+                            Detail
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            icon="trash"
+                            disabled={deleting}
+                            onClick={() => setConfirmDelete({ mode: "single", item })}
+                          >
+                            Hapus
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -357,6 +376,64 @@ export function KioskCustomersSection() {
         onClose={() => setConfirmDelete(null)}
         onConfirm={() => void executeDelete()}
       />
+
+      <Modal
+        open={Boolean(detailItem)}
+        title="Detail Pelanggan & Penilaian"
+        description={detailItem ? `${detailItem.branch_name} (${detailItem.branch_code})` : undefined}
+        onClose={() => setDetailItem(null)}
+      >
+        {detailItem ? (
+          <div className="space-y-4 text-sm">
+            <div className="grid gap-3 rounded-xl border border-line bg-slate-50/70 p-4 sm:grid-cols-2">
+              <div>
+                <p className="text-xs font-bold text-muted">Nama Pelanggan</p>
+                <p className="mt-0.5 font-semibold text-ink">{detailItem.customer_name || "Pelanggan umum"}</p>
+              </div>
+              <div>
+                <p className="text-xs font-bold text-muted">No. WhatsApp / HP</p>
+                <p className="mt-0.5 font-mono font-semibold text-ink">{detailItem.phone || "-"}</p>
+              </div>
+              <div>
+                <p className="text-xs font-bold text-muted">Tiket Terakhir</p>
+                <p className="mt-0.5 font-mono font-semibold text-ink">
+                  {detailItem.last_ticket_code || "-"} · {detailItem.last_service_name || "-"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-bold text-muted">Kunjungan Terakhir</p>
+                <p className="mt-0.5 text-ink">{formatDateTime(detailItem.last_visit_at)}</p>
+              </div>
+              <div>
+                <p className="text-xs font-bold text-muted">Total Kunjungan</p>
+                <p className="mt-0.5 text-ink">
+                  {detailItem.total_visits} kunjungan ({detailItem.transacted_count} transaksi)
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-bold text-muted">Hasil XRF</p>
+                <p className="mt-0.5 text-ink">{detailItem.last_xrf_result || "-"}</p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-line bg-white p-4">
+              <p className="text-xs font-bold text-muted">Penilaian Pelayanan</p>
+              {detailItem.last_rating ? (
+                <div className="mt-2 space-y-2">
+                  <p className="text-base font-bold text-amber-700">
+                    ★ {detailItem.last_rating} / 5 bintang
+                  </p>
+                  <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-ink">
+                    {detailItem.last_rating_comment || "Pelanggan tidak meninggalkan komentar tambahan."}
+                  </p>
+                </div>
+              ) : (
+                <p className="mt-1.5 text-sm text-muted">Pelanggan belum memberikan rating pada kunjungan terakhir.</p>
+              )}
+            </div>
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 }

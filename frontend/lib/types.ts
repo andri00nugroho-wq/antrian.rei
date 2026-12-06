@@ -556,6 +556,7 @@ export interface CustomerRecord {
   last_transaction_outcome: string | null;
   last_xrf_result: string | null;
   last_rating: number | null;
+  last_rating_comment?: string | null;
 }
 
 export interface CustomerListResponse {

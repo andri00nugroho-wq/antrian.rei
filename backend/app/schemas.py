@@ -733,6 +733,7 @@ class CustomerRecordRead(BaseModel):
     last_transaction_outcome: str | None = None
     last_xrf_result: str | None = None
     last_rating: int | None = None
+    last_rating_comment: str | None = None
 
 
 class CustomerListResponse(BaseModel):

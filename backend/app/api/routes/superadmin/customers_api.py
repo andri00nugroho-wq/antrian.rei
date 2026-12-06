@@ -86,6 +86,7 @@ async def _query_customers(
                 "last_transaction_outcome": ticket.transaction_outcome,
                 "last_xrf_result": ticket.xrf_result,
                 "last_rating": ticket.satisfaction_rating,
+                "last_rating_comment": ticket.satisfaction_comment,
             }
         else:
             entry["total_visits"] += 1
