@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { Icon } from "@/components/icon";
@@ -77,10 +76,6 @@ import type {
   User,
 } from "@/lib/types";
 
-const GoldPrices = dynamic(
-  () => import("@/components/gold-prices").then((mod) => mod.GoldPrices),
-  { loading: () => <LoadingState label="Memuat harga emas..." /> },
-);
 
 export function UsersSection({ currentUserId }: { currentUserId: Id | null }) {
   const [branchFilter, setBranchFilter] = useState("all");

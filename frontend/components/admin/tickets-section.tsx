@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Icon } from "@/components/icon";
 import {
@@ -56,10 +55,6 @@ import type {
   User,
 } from "@/lib/types";
 
-const GoldPrices = dynamic(
-  () => import("@/components/gold-prices").then((mod) => mod.GoldPrices),
-  { loading: () => <LoadingState label="Memuat harga emas..." /> },
-);
 
 export function TicketsSection() {
   const [date, setDate] = useState(businessDateInputValue);
