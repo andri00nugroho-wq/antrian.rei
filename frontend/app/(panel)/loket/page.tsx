@@ -463,8 +463,20 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
                         </Button>
                       </div>
                     ) : (
-                      <div className="grid gap-2.5">
-                        <Button variant="primary" size="lg" icon="refresh" loading={crmChecking} disabled={actionLoading !== null} onClick={() => void checkCrmStatus(active.id, true)} className="w-full rounded-full">Cek status CS/XRF</Button>
+                      <div className="grid gap-2.5 sm:grid-cols-2">
+                        <Button variant="outline" size="lg" icon="refresh" loading={crmChecking} disabled={actionLoading !== null} onClick={() => void checkCrmStatus(active.id, true)} className="w-full rounded-full">Cek status CS/XRF</Button>
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="lg"
+                          icon="circleCheck"
+                          loading={actionLoading === "finish"}
+                          disabled={actionLoading !== null}
+                          onClick={() => setFinishOpen(true)}
+                          className="w-full rounded-full"
+                        >
+                          Selesai pelayanan
+                        </Button>
                       </div>
                     )}
                     {activeStatus === "serving" ? (
