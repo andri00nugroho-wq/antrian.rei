@@ -351,8 +351,9 @@ async def finish(
 ):
     ticket = await load_ticket(db, ticket_id, branch_id=user.branch_id)
     authorize_ticket(user, ticket)
+    is_price_inquiry = "tanya harga" in ((ticket.service.name if ticket.service else "") or "").lower()
     crm = await get_ticket_monitor_status(ticket)
-    if crm.enabled and not crm.can_finish:
+    if crm.enabled and not crm.can_finish and not is_price_inquiry:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=crm.message or "Menunggu CS menyelesaikan layanan di monitor-cs.",

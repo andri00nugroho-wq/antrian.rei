@@ -223,6 +223,7 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
 
   const active = dashboard?.active_ticket ?? null;
   const activeStatus = active?.status;
+  const isPriceInquiry = Boolean(active?.service?.name?.toLowerCase().includes("tanya harga"));
   const [crmStatus, setCrmStatus] = useState<CrmTicketStatus | null>(null);
   const [crmChecking, setCrmChecking] = useState(false);
 
@@ -445,20 +446,25 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
                           <span>Lewati nomor ini</span>
                         </button>
                       </>
-                    ) : (
+                    ) : isPriceInquiry ? (
                       <div className="grid gap-2.5 sm:grid-cols-2">
-                        <Button variant="primary" size="lg" icon="refresh" loading={crmChecking} disabled={actionLoading !== null} onClick={() => void checkCrmStatus(active.id, true)} className="w-full rounded-full">Cek status CS/XRF</Button>
+                        <Button variant="outline" size="lg" icon="refresh" loading={crmChecking} disabled={actionLoading !== null} onClick={() => void checkCrmStatus(active.id, true)} className="w-full rounded-full">Cek status CS/XRF</Button>
                         <Button
                           type="button"
-                          variant="outline"
+                          variant="primary"
                           size="lg"
-                          icon="xmark"
+                          icon="circleCheck"
+                          loading={actionLoading === "finish"}
                           disabled={actionLoading !== null}
-                          onClick={() => setCancelInquiryOpen(true)}
-                          className="w-full rounded-full border-red-300 text-red-600 hover:bg-red-50"
+                          onClick={() => void runAction("finish", active.id, { transaction_outcome: "no_transaction" })}
+                          className="w-full rounded-full"
                         >
-                          Batalkan (Hanya tanya harga)
+                          Hanya tanya harga
                         </Button>
+                      </div>
+                    ) : (
+                      <div className="grid gap-2.5">
+                        <Button variant="primary" size="lg" icon="refresh" loading={crmChecking} disabled={actionLoading !== null} onClick={() => void checkCrmStatus(active.id, true)} className="w-full rounded-full">Cek status CS/XRF</Button>
                       </div>
                     )}
                     {activeStatus === "serving" ? (
