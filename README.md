@@ -1,61 +1,59 @@
-# Sistem Antrian REI (Kiosk + TV Display + WhatsApp Webhook)
+# Sistem Antrian REI (Kiosk + TV Display + Monitor-CS + CRM IONBIT)
 
-Aplikasi sistem antrian multi-cabang untuk **Raja Emas Indonesia (REI)** dengan **Kiosk Antrian**, **Booking Online**, **Live Tracking (`/t/[token]`)**, **Penilaian Layanan (`/r/[token]`)**, **TV Display Realtime**, **Dashboard Loket**, **Admin Cabang**, dan **Superadmin**.
+Aplikasi sistem antrian multi-cabang untuk **Raja Emas Indonesia (REI)** dengan **Kiosk Cabang**, **Live Tracking (`/t/[token]`)**, **Penilaian Layanan (`/r/[token]`)**, **TV Display Realtime**, **Dashboard Loket**, **Admin Cabang**, **Superadmin**, serta integrasi **Monitor-CS**, **CRM IONBIT**, dan **WhatsApp**.
 
 ---
 
 ## Arsitektur & Tech Stack
 
 - **Backend**: FastAPI (Python 3.12+), SQLAlchemy Async, Alembic, PostgreSQL 17, Redis 7, WebSocket realtime, gTTS (pengumuman suara TV), Argon2 & JWT (PyJWT).
-- **Worker**: Background worker (`python -m app.worker` menggunakan image `antrian-backend:local`) untuk pemrosesan job asinkron, pengingat antrian, dan sinkronisasi cabang.
-- **Frontend**: Next.js 16, React 19, TypeScript, Tailwind CSS 4, Font Awesome.
+- **Worker**: Background worker (`python -m app.worker` dari image `antrian-backend:local`) untuk pemrosesan job antrian & WhatsApp, pengingat antrian mendekat, sinkronisasi **Monitor-CS** (`GET /counters` tiap 60 detik & polling `GET /events` opsional), sinkronisasi **Customer CRM IONBIT** (tiap 3 menit), sinkronisasi **Staf CS**, serta harga LM REI.
+- **Frontend**: Next.js 16 (App Router, `compress: false`), React 19, TypeScript, Tailwind CSS 4, Font Awesome, Open Sans + Nunito.
 - **Widgets**: Vite + React (`widgets/`) untuk embed widget ringkasan antrian.
-- **Reverse Proxy**: Caddy 2 (`Caddyfile`) untuk routing HTTP/HTTPS ke frontend & backend API/WebSocket.
+- **Reverse Proxy**: Caddy 2 (`Caddyfile`, `encode zstd gzip`) untuk routing HTTP/HTTPS/HTTP3 ke frontend & backend API/WebSocket.
 - **Orkestrasi**: Docker Compose (`compose.yaml`).
 
 ---
 
 ## Halaman & Route Utama
 
-| Route | Fungsi |
-|---|---|
-| `/` | Portal login terpadu (Petugas Loket, Admin Cabang, Superadmin) |
-| `/kiosk` | Kiosk pengambilan nomor antrian oleh pelanggan di cabang (`/kiosk?branch={KODE}`) |
-| `/booking` | Booking antrian online & jadwal cabang |
-| `/t/[token]` | Live tracking status antrian realtime untuk pelanggan |
-| `/r/[token]` | Halaman penilaian layanan (rating bintang 1–5) setelah selesai |
-| `/antrian/[token]` | Halaman status tiket antrian realtime |
-| `/tv` | Layar TV ruang tunggu (antrian aktif, audio TTS, video informasi cabang, harga emas) |
-| `/loket` | Dashboard petugas loket (panggil, panggil ulang, mulai layanan, selesai/skip, pilih hasil transaksi) |
-| `/admin` | Panel admin cabang (pengaturan cabang, loket, staf, jam operasional, video TV, laporan) |
-| `/superadmin` | Panel superadmin (multi-cabang, layanan, user & buka blokir akun, template & statistik WhatsApp, webhook Dial.id, API eksternal, log aktivitas) |
+| Route | Akses | Fungsi |
+|---|---|---|
+| `/` | Publik / Login | Portal login terpadu (Petugas Loket, Admin Cabang, Superadmin) |
+| `/kiosk` | **Wajib Login** (terkunci cabang) | Kiosk pengambilan nomor antrian di cabang (`/kiosk?branch={KODE}`), auto-fill HP dari riwayat tiket & `crm_customers`, cetak tiket/QR WA |
+| `/tv` | **Wajib Login** (terkunci cabang) | Layar TV ruang tunggu (antrian aktif, audio TTS, video informasi cabang, harga emas per karat & grafik LM REI) |
+| `/loket` | **Wajib Login** (terkunci cabang) | Dashboard petugas loket (panggil, panggil ulang, mulai layanan, lewati, **Jeda/Lanjutkan**, status CS Monitor & XRF) |
+| `/t/[token]` | Publik (domain `TRACKING_HOSTS`) | Live tracking status antrian realtime untuk pelanggan (tetap aktif 5 menit setelah selesai/batal/terlewat) |
+| `/r/[token]` | Publik (domain `TRACKING_HOSTS`) | Halaman penilaian layanan (rating bintang 1–5) setelah selesai |
+| `/antrian/[token]` | Publik (domain `TRACKING_HOSTS`) | Halaman status tiket antrian realtime |
+| `/admin` | **Wajib Login** (Admin Cabang) | Panel admin cabang (`/admin`, `/tiket`, `/layanan`, `/loket`, `/staf`, `/pelanggan`, `/harga`, `/pengaturan`) |
+| `/superadmin` | **Wajib Login** (Superadmin) | Panel superadmin (`/superadmin`, `/harga`, `/cabang`, `/layanan`, `/pengguna`, `/antrian`, `/aktivitas`, `/webhooks`, `/pelanggan`, `/crm-customers`, `/api`, `/pengaturan`) |
 
 ---
 
-## Fitur Utama
+## Fitur & Integrasi Utama
 
-1. **Antrian Multi-Kanal (Kiosk & Booking Online)**
-   - Pelanggan mengambil nomor antrian di Kiosk dengan mengisi No. HP/WhatsApp, nama, dan jenis layanan.
-   - Mendukung cetak tiket, live tracking realtime (`/t/[token]`), pembatalan oleh pelanggan saat masih menunggu, dan penilaian layanan (`/r/[token]`).
+1. **Kiosk, Live Tracking & WhatsApp**
+   - Pelanggan mengambil nomor antrian di `/kiosk` dengan No. HP/WhatsApp dan nama; nomor HP pelanggan lama maupun baru otomatis terdeteksi dari riwayat `tickets` lokal maupun database `crm_customers` (CRM IONBIT).
+   - Mendukung cetak struk thermal, QR WhatsApp cabang, pembatalan mandiri saat menunggu, pengingat antrian mendekat (*2-ahead*), dan penilaian layanan (`/r/[token]`).
+   - Domain khusus tracking (`TRACKING_HOSTS`, mis. `livetracking.rajaemas.cloud`) diisolasi di `frontend/proxy.ts` sehingga hanya melayani rute tracking (`/t/*`, `/r/*`, `/antrian/*`).
+   - Link tracking tetap aktif selama **5 menit** setelah antrian selesai/dibatalkan/terlewat sebelum berubah menjadi layar *"Antrian sudah tidak aktif"*.
 
-2. **TV Display Realtime & Audio**
-   - Pembaruan panggilan antrian instan melalui WebSocket.
-   - Pengumuman suara otomatis (`gTTS`), video informasi cabang (opsional), dan harga emas terkini.
+2. **Integrasi Monitor-CS (`API v1.1`)**
+   - **Webhook**: `POST /api/webhooks/monitor-cs` (`Authorization: Bearer <MONITOR_CS_API_KEY>`, idempoten per `counter.id` & `id` event, mengabaikan `test: true`).
+   - **Polling (opsional)**: `GET /events` jika `MONITOR_CS_POLL_ENABLED=true`.
+   - **Sinkronisasi Counter**: `GET /counters` setiap 1 menit memetakan cabang, counter, dan nama **CS Monitor** di `/loket`, serta menyembunyikan counter yang dihapus tanpa menghilangkan riwayat tiket.
+   - **Auto-call & Jeda**: `service.started` mengubah tiket `CALLED` → `SERVING` dan menutup tiket `SERVING` lama jika `service.id` berbeda; `service.finished` memanggil nomor berikutnya jika `call_next: true` dan loket tidak sedang **Jeda** (atau menandai counter siap bila antrian sedang kosong).
 
-3. **Dashboard Loket & Admin Cabang**
-   - Manajemen loket, status pelayanan (`waiting`, `called`, `serving`, `completed`, `skipped`), serta pencatatan hasil transaksi (`Transaksi` / `Tidak Transaksi`).
-   - Pengaturan jam operasional, kuota harian, video informasi TV, dan laporan operasional cabang.
+3. **Integrasi CRM IONBIT (`/api/v1`)**
+   - **Customer CRM**: sinkronisasi otomatis ke tabel `crm_customers` (backfill bertahap dari ID terbaru + incremental sync tiap **3 menit** tanpa duplikat), ditampilkan read-only di `/superadmin/crm-customers`.
+   - **Staf / Customer Service**: sinkronisasi data CS dari `GET /api/v1/customer-services`; saat tambah cabang baru, staf CS yang sesuai cabang otomatis masuk sebagai `STAFF` (status awal Nonaktif).
+   - **Daftar Cabang**: tetap menggunakan `REI_BRANCH_API_URL` (`https://rei-api.rajaemas.dev/api/branches.php`).
 
-4. **Superadmin, Webhook & Integrasi**
-   - Isolasi data per cabang + sinkronisasi data cabang & staf.
-   - Pengaturan template pesan WhatsApp (`ticket`, `called`, `completed`, `reminder`) global maupun per cabang, serta pemantauan statistik pesan.
-   - **Webhook Dial.id**: `POST /api/webhooks/dial-id` memvalidasi HMAC-SHA256 payload mentah melalui header `X-Webhook-Signature` dengan secret `DIAL_WEBHOOK_SECRET` (minimal 32 karakter) dan mencatat event untuk dipantau di Superadmin.
-   - **Webhook WhatsApp**: `POST /api/webhooks/whatsapp` dan `POST /api/webhooks/whatsapp/{branch_code}`.
-   - Audit trail / log aktivitas seluruh aksi penting.
-
-5. **Keamanan & Proteksi Brute-Force**
-   - **Proteksi percobaan login**: salah password berulang akan memblokir akun sementara/permanen hingga Superadmin membuka blokir; seluruh kejadian dicatat ke log aktivitas.
-   - **Rate limiting & Security Headers**: pembatasan request per endpoint berbasis Redis (`HTTP 429`), CSP nonce pada frontend, session cookie `HttpOnly`, validasi signature webhook, dan enkripsi secret konfigurasi.
+4. **Keamanan, Lockout & External API**
+   - **Isolasi cabang**: `/kiosk`, `/tv`, dan `/loket` wajib login dan terkunci ke cabang akun masing-masing (`403 Forbidden` jika mencoba mengubah `?branch=` ke cabang lain, kecuali `superadmin`).
+   - **Proteksi brute-force login**: menampilkan sisa percobaan sebelum jeda (`5 menit` pada gagal ke-5, `10 menit` pada gagal ke-8) dan blokir permanen pada gagal ke-9 hingga dibuka oleh Superadmin.
+   - **Rate limiting & Security Headers**: CSP `'nonce-...'` dinamis tanpa `unsafe-inline`, `default-src 'none'` di API JSON, HSTS, COOP/CORP, HTTP/3, serta kontrol kuota harian External API.
 
 ---
 
@@ -64,9 +62,8 @@ Aplikasi sistem antrian multi-cabang untuk **Raja Emas Indonesia (REI)** dengan 
 ```text
 .
 ├── backend/            # FastAPI app, Alembic migrations, worker, dan pytest tests
-├── frontend/           # Next.js 16 App Router (kiosk, tv, loket, admin, superadmin)
+├── frontend/           # Next.js 16 App Router (kiosk, tv, loket, admin, superadmin, tracking)
 ├── widgets/            # Vite + React queue summary widget
-├── docs/               # Panduan penggunaan, alur customer & WA, dan backup/recovery
 ├── scripts/            # Utilitas operasional (backup database)
 ├── Caddyfile           # Konfigurasi reverse proxy Caddy
 ├── compose.yaml        # Docker Compose (postgres, redis, backend, worker, frontend, proxy)
@@ -75,17 +72,9 @@ Aplikasi sistem antrian multi-cabang untuk **Raja Emas Indonesia (REI)** dengan 
 
 ---
 
-## Dokumentasi Terkait
-
-- [Panduan Penggunaan Sistem](docs/PANDUAN_PENGGUNAAN.md)
-- [Alur Customer Datang hingga Transaksi Selesai & WA](docs/ALUR_CUSTOMER_DAN_WHATSAPP.md)
-- [Backup & Pemulihan Database](docs/BACKUP_RECOVERY.md)
-
----
-
 ## Menjalankan Aplikasi (Docker Compose)
 
-1. Salin template environment dan isi variabel wajib (`POSTGRES_PASSWORD`, `SECRET_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, serta `DIAL_WEBHOOK_SECRET` jika menggunakan webhook Dial.id):
+1. Salin template environment dan isi variabel wajib (`POSTGRES_PASSWORD`, `SECRET_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, konfigurasi `MONITOR_CS_*`, `IONBIT_API_*` / `CRM_API_*`, `TRACKING_BASE_URL`, `TRACKING_HOSTS`, serta `DIAL_*` jika menggunakan WhatsApp):
 
    ```bash
    cp .env.example .env

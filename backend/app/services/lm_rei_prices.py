@@ -163,7 +163,7 @@ async def _upsert_lm_rei_snapshot(db: AsyncSession | None, payload: dict[str, An
             prev_payload = existing.payload if isinstance(existing.payload, dict) else {}
             prev_lm = prev_payload.get("lm_rei") if isinstance(prev_payload.get("lm_rei"), dict) else {}
             changed = prev_lm.get("items") != payload.get("items")
-            if not changed and prev_lm.get("source") == payload.get("source"):
+            if not changed and prev_lm.get("items"):
                 return False
             existing.payload = {**prev_payload, "lm_rei": payload}
             existing.source_updated_at = now_dt

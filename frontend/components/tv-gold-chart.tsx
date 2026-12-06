@@ -44,7 +44,7 @@ export function TvGoldChart({ history }: TvGoldChartProps) {
   if (!history.length) {
     return (
       <div className="tv-v1-glass flex h-full w-full items-center justify-center rounded-[1.5rem] border border-white/90 px-6 text-center text-sm font-semibold text-[#525252]">
-        Grafik harga LM Antam baru belum tersedia.
+        Grafik harga LM Raja Emas Indonesia belum tersedia.
       </div>
     );
   }
@@ -160,7 +160,7 @@ export function TvGoldChart({ history }: TvGoldChartProps) {
         <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center pb-14 pr-2 sm:pb-16">
           <svg
             role="img"
-            aria-label="Grafik harga jual dan harga beli LM Antam baru"
+            aria-label="Grafik harga LM Raja Emas Indonesia"
             viewBox="0 0 740 340"
             className="h-full max-h-[300px] w-full overflow-visible tabular-nums"
           >

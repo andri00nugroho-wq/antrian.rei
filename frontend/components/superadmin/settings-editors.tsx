@@ -487,7 +487,7 @@ export function TvVideoEditorCard({ branches }: { branches: Array<{ branch_id: I
             <span>
               <span className="block text-sm font-extrabold text-ink">Tampilkan video di TV</span>
               <span className="mt-0.5 block text-xs text-muted">
-                Video diputar berulang; tombol suara di TV juga mengatur audio video.
+                Video diputar berulang pada layar TV.
               </span>
             </span>
           </label>

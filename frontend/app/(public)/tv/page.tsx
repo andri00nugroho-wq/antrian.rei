@@ -59,12 +59,10 @@ export default function TvPage() {
 function TvContent({ branchCode }: { branchCode: string }) {
   const [display, setDisplay] = useState<DisplayData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [now, setNow] = useState<Date | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
-  const [audioBlocked, setAudioBlocked] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [announcement, setAnnouncement] = useState("");
@@ -85,8 +83,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
   const videoElRef = useRef<HTMLVideoElement>(null);
 
   const loadDisplay = useCallback(async (background = false) => {
-    if (background) setRefreshing(true);
-    else setLoading(true);
+    if (!background) setLoading(true);
     setError(null);
     try {
       const result = await api.display(branchCode);
@@ -97,7 +94,6 @@ function TvContent({ branchCode }: { branchCode: string }) {
       setError(loadError);
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, [branchCode]);
 
@@ -131,18 +127,20 @@ function TvContent({ branchCode }: { branchCode: string }) {
         if ("speechSynthesis" in window && window.speechSynthesis.paused) {
           window.speechSynthesis.resume();
         }
-        setAudioBlocked(false);
       } catch {
-        // Ignore unlock errors; user can still use the sound toggle button.
+        // Ignore autoplay unlock errors until user interaction.
       }
     };
+    unlockAudio();
     window.addEventListener("pointerdown", unlockAudio, { passive: true });
+    window.addEventListener("touchstart", unlockAudio, { passive: true });
     window.addEventListener("keydown", unlockAudio, { passive: true });
 
     return () => {
       clearInterval(timer);
       clearInterval(refreshTimer);
       window.removeEventListener("pointerdown", unlockAudio);
+      window.removeEventListener("touchstart", unlockAudio);
       window.removeEventListener("keydown", unlockAudio);
       window.speechSynthesis?.removeEventListener("voiceschanged", loadVoices);
       if (speakTimer.current) window.clearTimeout(speakTimer.current);
@@ -175,7 +173,6 @@ function TvContent({ branchCode }: { branchCode: string }) {
         await ctx.resume();
       }
       if (ctx.state !== "running") {
-        setAudioBlocked(true);
         return;
       }
       const nowTime = ctx.currentTime;
@@ -251,10 +248,8 @@ function TvContent({ branchCode }: { branchCode: string }) {
         playNextQueuedCall();
       };
       utterance.onerror = (event) => {
-        if (event.error === "not-allowed") {
-          setAudioBlocked(true);
-        } else if (event.error !== "canceled" && event.error !== "interrupted") {
-          setSpeechError("Pengumuman suara gagal diputar. Klik tombol suara untuk mencoba lagi.");
+        if (event.error !== "not-allowed" && event.error !== "canceled" && event.error !== "interrupted") {
+          setSpeechError("Pengumuman suara tidak dapat diputar oleh browser.");
         }
         finishCurrent();
       };
@@ -338,30 +333,6 @@ function TvContent({ branchCode }: { branchCode: string }) {
     }
   }, [youtubeEmbedUrl, loadedYouTubeUrl, effectiveVideoMuted]);
 
-  const ensureAudioEnabled = () => {
-    mutedRef.current = false;
-    setMuted(false);
-    setAudioBlocked(false);
-    setSpeechError(null);
-    try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        if (!audioCtxRef.current) audioCtxRef.current = new AudioCtx();
-        if (audioCtxRef.current.state === "suspended") void audioCtxRef.current.resume();
-      }
-      if ("speechSynthesis" in window && window.speechSynthesis.paused) {
-        window.speechSynthesis.resume();
-      }
-    } catch {
-      // Ignore unlock errors.
-    }
-    if (display?.called.length) {
-      speakCalls(display.called.slice(0, 1));
-    } else {
-      void playCallChime();
-    }
-  };
-
   const toggleFullscreen = async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -393,15 +364,13 @@ function TvContent({ branchCode }: { branchCode: string }) {
       setRightPanelMode(modes[0]);
       return;
     }
-    const delayMs = rightPanelMode === "video" ? 2 * 60 * 1000 : 45 * 1000;
+    const delayMs = rightPanelMode === "video" ? 5 * 60 * 1000 : 3 * 60 * 1000;
     const timer = window.setTimeout(() => {
       const idx = modes.indexOf(rightPanelMode);
       setRightPanelMode(modes[(idx + 1) % modes.length]);
     }, delayMs);
     return () => window.clearTimeout(timer);
   }, [hasVideo, hasLmReiPrices, hasChartHistory, rightPanelMode]);
-
-  const showGoldChart = rightPanelMode !== "video";
 
   const goldTables = display?.gold_prices ? Object.entries(display.gold_prices.tabel) : [];
   const karatEntry = goldTables.find(([, t]) => !t.kolom.includes("kadar")) ?? goldTables[0];
@@ -505,16 +474,6 @@ function TvContent({ branchCode }: { branchCode: string }) {
           </div>
 
           <div className="tv-target-header-tools flex flex-wrap items-center justify-end gap-2.5 sm:gap-3.5">
-            {audioBlocked ? (
-              <button
-                type="button"
-                onClick={ensureAudioEnabled}
-                className="inline-flex animate-pulse items-center gap-1.5 rounded-full border border-amber-400 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 transition hover:bg-amber-100"
-              >
-                <Icon name="volume" />
-                Klik untuk aktifkan suara
-              </button>
-            ) : null}
             {!fullscreen ? (
               <button
                 type="button"
@@ -571,11 +530,6 @@ function TvContent({ branchCode }: { branchCode: string }) {
                   <span>{(display?.branch?.name ?? branchCode).replace(/\s*-\s*/g, " \u2013 ")}</span>
                 </p>
               </div>
-              {refreshing ? (
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#737373]">
-                  <Icon name="refresh" spin /> Memperbarui
-                </span>
-              ) : null}
             </div>
 
             <div className="tv-target-grid grid flex-1 gap-4 md:min-h-0 md:grid-cols-[minmax(220px,0.47fr)_minmax(0,1fr)] lg:grid-cols-[minmax(330px,430px)_minmax(0,1fr)]">
@@ -691,31 +645,43 @@ function TvContent({ branchCode }: { branchCode: string }) {
                     rightPanelMode === "lm_rei"
                       ? "Harga LM Raja Emas Indonesia"
                       : rightPanelMode === "chart"
-                        ? "Grafik harga LM Antam baru"
+                        ? "Grafik harga LM Raja Emas Indonesia"
                         : "Video perusahaan"
                   }
-                  className={cx(
-                    "tv-target-video relative flex min-h-[260px] flex-1 items-center justify-center overflow-hidden rounded-[1.5rem] md:min-h-0",
-                    showGoldChart
-                      ? "border border-white/90 bg-transparent"
-                      : "border border-[#4c2e8a]/35 bg-[#120729] text-[#eceafe] shadow-[0_22px_50px_-18px_rgba(39,19,88,0.48),inset_0_1px_0_rgba(255,255,255,0.16)]",
-                  )}
+                  className="tv-target-video relative flex min-h-[260px] flex-1 overflow-hidden rounded-[1.5rem] md:min-h-0"
                 >
-                  {rightPanelMode === "lm_rei" && display?.lm_rei_prices ? (
-                    <div className="h-full w-full">
+                  {display?.lm_rei_prices ? (
+                    <div
+                      className={cx(
+                        "absolute inset-0 h-full w-full overflow-hidden rounded-[1.5rem] border border-white/90 transition-all duration-700 ease-in-out",
+                        rightPanelMode === "lm_rei"
+                          ? "z-20 translate-x-0 opacity-100"
+                          : rightPanelMode === "video"
+                            ? "pointer-events-none z-10 translate-x-full opacity-0"
+                            : "pointer-events-none z-10 -translate-x-full opacity-0",
+                      )}
+                    >
                       <TvLmReiPrices data={display.lm_rei_prices} />
                     </div>
-                  ) : rightPanelMode === "chart" && hasChartHistory ? (
-                    <div className="h-full w-full">
+                  ) : null}
+                  {hasChartHistory ? (
+                    <div
+                      className={cx(
+                        "absolute inset-0 h-full w-full overflow-hidden rounded-[1.5rem] border border-white/90 transition-all duration-700 ease-in-out",
+                        rightPanelMode === "chart"
+                          ? "z-20 translate-x-0 opacity-100"
+                          : "pointer-events-none z-10 translate-x-full opacity-0",
+                      )}
+                    >
                       <TvGoldChart history={display?.gold_price_history ?? []} />
                     </div>
                   ) : null}
                   <div
                     className={cx(
-                      "overflow-hidden transition-all duration-500",
-                      showGoldChart
-                        ? "absolute bottom-3 right-3 z-20 aspect-video w-[180px] rounded-2xl border border-white/40 bg-[#120729] shadow-[0_14px_34px_rgba(15,5,44,0.45)] sm:w-[220px] lg:w-[250px]"
-                        : "absolute inset-0 z-10 h-full w-full",
+                      "absolute inset-0 h-full w-full overflow-hidden rounded-[1.5rem] border border-[#4c2e8a]/35 bg-[#120729] text-[#eceafe] shadow-[0_22px_50px_-18px_rgba(39,19,88,0.48),inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-700 ease-in-out",
+                      rightPanelMode === "video"
+                        ? "z-20 translate-x-0 opacity-100"
+                        : "pointer-events-none z-10 -translate-x-full opacity-0",
                     )}
                   >
                     {display && hasVideo ? (
@@ -739,10 +705,10 @@ function TvContent({ branchCode }: { branchCode: string }) {
                           key={videoUrl}
                           src={mediaUrl(videoUrl)}
                           autoPlay
-                          muted={effectiveVideoMuted}
+                          muted={effectiveVideoMuted || rightPanelMode !== "video"}
                           loop
                           playsInline
-                          controls={!showGoldChart}
+                          controls={rightPanelMode === "video"}
                           preload="metadata"
                           onError={() => setFailedVideoUrl(videoUrl)}
                           onEnded={() => {
@@ -757,11 +723,10 @@ function TvContent({ branchCode }: { branchCode: string }) {
                         />
                       )
                     ) : (
-                      <div className="tv-target-video-empty flex h-full w-full flex-col items-center justify-center gap-3.5 bg-gradient-to-br from-[#2b155e] via-[#210f4a] to-[#160836] px-6 text-center text-[#eceafe]">
-                        <span className={cx("tv-target-play-icon flex items-center justify-center rounded-full border border-white/30 bg-white/[0.14] text-white shadow-[0_10px_30px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.3)] backdrop-blur-md", showGoldChart ? "h-10 w-10" : "h-[74px] w-[74px]")}>
-                          <Icon name="play" size={showGoldChart ? "sm" : "lg"} />
+                      <div className="tv-target-video-empty flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#2b155e] via-[#210f4a] to-[#160836] px-6 text-center text-[#eceafe]">
+                        <span className="tv-target-play-icon flex h-[74px] w-[74px] items-center justify-center rounded-full border border-white/30 bg-white/[0.14] text-white shadow-[0_10px_30px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.3)] backdrop-blur-md">
+                          <Icon name="play" size="lg" />
                         </span>
-                        <p className={cx("tv-target-video-title font-medium tracking-wide text-purple-100/90", showGoldChart ? "text-xs" : "text-base sm:text-lg")}>Video perusahaan</p>
                       </div>
                     )}
                   </div>
