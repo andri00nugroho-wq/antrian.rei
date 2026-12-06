@@ -263,6 +263,8 @@ async def call_next_ticket_for_counter(
         {"ticket_code": ticket.ticket_code, "counter_name": counter.name},
         branch_id=ticket.branch_id,
     )
+    from .monitor_cs import push_call_to_monitor_cs
+    await push_call_to_monitor_cs(db, ticket)
     return ticket
 
 

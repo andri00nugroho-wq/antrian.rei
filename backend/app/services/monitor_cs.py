@@ -28,6 +28,7 @@ _MONITOR_PAUSED_KEY = "monitor_cs_paused_counters"
 _MONITOR_READY_COUNTERS_KEY = "monitor_cs_ready_counters"
 _local_last_event_by_ext_counter: dict[str, int] = {}
 _local_counter_state: dict[str, dict[str, Any]] = {}
+_local_call_ids: dict[str, str] = {}
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,116 @@ def _state_key(counter_id: uuid.UUID) -> str:
 
 def _event_seq_key(ext_counter_id: str) -> str:
     return f"antrian:monitor_cs:last_event:{ext_counter_id}"
+
+
+def _call_key(ticket_id: uuid.UUID) -> str:
+    return f"antrian:monitor_cs:call:{ticket_id}"
+
+
+async def _get_call_id(ticket_id: uuid.UUID) -> str | None:
+    redis_client = hub.redis
+    if redis_client is not None:
+        try:
+            raw = await redis_client.get(_call_key(ticket_id))
+            if raw:
+                return raw.decode() if isinstance(raw, bytes) else str(raw)
+        except Exception:
+            pass
+    return _local_call_ids.get(str(ticket_id))
+
+
+async def _set_call_id(ticket_id: uuid.UUID, call_id: str) -> None:
+    _local_call_ids[str(ticket_id)] = call_id
+    redis_client = hub.redis
+    if redis_client is not None:
+        try:
+            await redis_client.set(_call_key(ticket_id), call_id, ex=_STATE_TTL_SECONDS)
+        except Exception:
+            pass
+
+
+async def _clear_call_id(ticket_id: uuid.UUID) -> None:
+    _local_call_ids.pop(str(ticket_id), None)
+    redis_client = hub.redis
+    if redis_client is not None:
+        try:
+            await redis_client.delete(_call_key(ticket_id))
+        except Exception:
+            pass
+
+
+async def push_call_to_monitor_cs(db: AsyncSession, ticket: Ticket) -> str | None:
+    """Send POST /calls to Monitor-CS so the called ticket appears on the CS console."""
+    settings = get_settings()
+    api_key = settings.monitor_cs_api_key.get_secret_value().strip()
+    base_url = settings.monitor_cs_api_base_url.rstrip("/")
+    if not settings.monitor_cs_enabled or not api_key or not base_url or not ticket.counter_id:
+        return None
+
+    map_row = await db.get(Setting, _MONITOR_COUNTERS_KEY)
+    by_local = map_row.value.get("by_local_id") if map_row and isinstance(map_row.value, dict) else None
+    mapped = by_local.get(str(ticket.counter_id)) if isinstance(by_local, dict) else None
+    ext_counter_id = str(mapped.get("ext_counter_id") or "").strip() if isinstance(mapped, dict) else ""
+
+    payload: dict[str, Any] = {"ticket": ticket.ticket_code}
+    if ext_counter_id:
+        payload["counter_id"] = ext_counter_id
+    elif ticket.branch and ticket.counter:
+        branch_code = ticket.branch.code.strip().upper()
+        payload["branch"] = "PST" if branch_code == "PUSAT" else branch_code
+        payload["counter"] = ticket.counter.name
+    else:
+        return None
+
+    if ticket.service and ticket.service.name:
+        payload["service"] = ticket.service.name[:60]
+    if ticket.called_at:
+        payload["called_at"] = ensure_aware(ticket.called_at).isoformat()
+
+    try:
+        async with httpx.AsyncClient(timeout=4.0) as client:
+            resp = await client.post(
+                f"{base_url}/calls",
+                headers={"Authorization": f"Bearer {api_key}"},
+                json=payload,
+            )
+            resp.raise_for_status()
+            body = resp.json()
+        call_obj = body.get("call") if isinstance(body, dict) else None
+        call_id = str(call_obj.get("id") or "").strip() if isinstance(call_obj, dict) else ""
+        if call_id:
+            await _set_call_id(ticket.id, call_id)
+            return call_id
+    except Exception as exc:
+        logger.warning("Gagal mengirim POST /calls ke Monitor-CS untuk tiket %s: %s", ticket.ticket_code, exc)
+    return None
+
+
+async def cancel_call_in_monitor_cs(ticket_id: uuid.UUID) -> bool:
+    """Send DELETE /calls/{id} to Monitor-CS when a called ticket is skipped or cancelled."""
+    call_id = await _get_call_id(ticket_id)
+    if not call_id:
+        return False
+    settings = get_settings()
+    api_key = settings.monitor_cs_api_key.get_secret_value().strip()
+    base_url = settings.monitor_cs_api_base_url.rstrip("/")
+    if not settings.monitor_cs_enabled or not api_key or not base_url:
+        await _clear_call_id(ticket_id)
+        return False
+
+    try:
+        async with httpx.AsyncClient(timeout=4.0) as client:
+            resp = await client.delete(
+                f"{base_url}/calls/{call_id}",
+                headers={"Authorization": f"Bearer {api_key}"},
+            )
+        if resp.status_code in {200, 204, 404, 409}:
+            await _clear_call_id(ticket_id)
+            return resp.status_code in {200, 204}
+        logger.warning("DELETE /calls/%s di Monitor-CS mengembalikan HTTP %s", call_id, resp.status_code)
+    except Exception as exc:
+        logger.warning("Gagal membatalkan panggilan %s di Monitor-CS: %s", call_id, exc)
+    return False
 
 
 def _normalize_counter_name(name: str) -> str:
@@ -259,19 +370,55 @@ async def _load_active_counter_ticket(
     *,
     branch_id: uuid.UUID,
     counter_id: uuid.UUID,
+    ticket_code: str | None = None,
 ) -> Ticket | None:
     await db.scalar(
         select(Counter.id)
         .where(Counter.id == counter_id, Counter.branch_id == branch_id)
         .with_for_update()
     )
+    load_opts = (
+        selectinload(Ticket.service),
+        selectinload(Ticket.branch),
+        selectinload(Ticket.counter).selectinload(Counter.service),
+    )
+    if ticket_code:
+        by_ticket = (
+            await db.execute(
+                select(Ticket)
+                .options(*load_opts)
+                .where(
+                    Ticket.branch_id == branch_id,
+                    Ticket.ticket_code == ticket_code,
+                    Ticket.status.in_([TicketStatus.CALLED, TicketStatus.SERVING]),
+                )
+                .order_by(Ticket.called_at.desc())
+                .with_for_update()
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if by_ticket is not None:
+            return by_ticket
+        by_waiting = (
+            await db.execute(
+                select(Ticket)
+                .options(*load_opts)
+                .where(
+                    Ticket.branch_id == branch_id,
+                    Ticket.ticket_code == ticket_code,
+                    Ticket.status == TicketStatus.WAITING,
+                )
+                .order_by(Ticket.queued_at.desc())
+                .with_for_update()
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if by_waiting is not None:
+            return by_waiting
+
     result = await db.execute(
         select(Ticket)
-        .options(
-            selectinload(Ticket.service),
-            selectinload(Ticket.branch),
-            selectinload(Ticket.counter).selectinload(Counter.service),
-        )
+        .options(*load_opts)
         .where(
             Ticket.branch_id == branch_id,
             Ticket.counter_id == counter_id,
@@ -328,6 +475,8 @@ async def process_monitor_cs_event(
         await _set_last_event_id(ext_counter_id, event_id)
         return {"received": True, "ignored": "counter_not_mapped"}
 
+    event_ticket_code = str(service_obj.get("ticket") or "").strip().upper() or None
+
     if event_name == "service.finished":
         result = str(service_obj.get("result") or "completed").strip().lower()
         outcome = "no_transaction" if result == "cancelled" else "transacted"
@@ -335,6 +484,7 @@ async def process_monitor_cs_event(
             db,
             branch_id=branch.id,
             counter_id=counter.id,
+            ticket_code=event_ticket_code,
         )
         completed_code: str | None = None
         if active_ticket is not None:
@@ -402,6 +552,7 @@ async def process_monitor_cs_event(
             db,
             branch_id=branch.id,
             counter_id=counter.id,
+            ticket_code=event_ticket_code,
         )
         if (
             active_ticket is not None
@@ -422,7 +573,9 @@ async def process_monitor_cs_event(
                     "superseded_by_service_id": new_service_id,
                 },
             )
-        elif active_ticket is not None and active_ticket.status == TicketStatus.CALLED:
+        elif active_ticket is not None and active_ticket.status in {TicketStatus.WAITING, TicketStatus.CALLED}:
+            if active_ticket.status == TicketStatus.WAITING:
+                transition(active_ticket, TicketStatus.CALLED, counter_id=counter.id)
             transition(active_ticket, TicketStatus.SERVING)
             await record_ticket_activity(
                 db,

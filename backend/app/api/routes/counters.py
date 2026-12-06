@@ -23,11 +23,13 @@ from ...schemas import (
 from ...security import get_counter_user
 from ...services.activity_service import record_activity, record_ticket_activity
 from ...services.monitor_cs import (
+    cancel_call_in_monitor_cs,
     clear_counter_monitor_state,
     get_counter_monitor_staff_name,
     get_ticket_monitor_status,
     is_counter_paused,
     poll_monitor_cs_events,
+    push_call_to_monitor_cs,
     set_counter_paused,
 )
 from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event
@@ -268,6 +270,7 @@ async def recall(ticket_id: uuid.UUID, user: User = Depends(get_counter_user), d
         {"ticket_code": ticket.ticket_code, "counter_name": ticket.counter.name if ticket.counter else None},
         branch_id=ticket.branch_id,
     )
+    await push_call_to_monitor_cs(db, ticket)
     await db.commit()
     return ActionResponse(ticket=TicketRead.model_validate(ticket), message=f"Nomor {ticket.ticket_code} dipanggil ulang")
 
@@ -294,6 +297,7 @@ async def skip(
     await enqueue_waiting_reminders(db, branch_id=ticket.branch_id, service_id=ticket.service_id)
     await enqueue_counter_update(db, ticket)
     await clear_counter_monitor_state(ticket.counter_id)
+    await cancel_call_in_monitor_cs(ticket.id)
     await db.commit()
     return ActionResponse(ticket=TicketRead.model_validate(ticket), message="Tiket ditandai dilewati")
 
@@ -380,6 +384,7 @@ async def cancel_service(
     await enqueue_waiting_reminders(db, branch_id=ticket.branch_id, service_id=ticket.service_id)
     await enqueue_counter_update(db, ticket)
     await clear_counter_monitor_state(ticket.counter_id)
+    await cancel_call_in_monitor_cs(ticket.id)
     await db.commit()
     return ActionResponse(
         ticket=TicketRead.model_validate(ticket),
