@@ -30,6 +30,21 @@ _local_last_event_by_ext_counter: dict[str, int] = {}
 _local_counter_state: dict[str, dict[str, Any]] = {}
 _local_call_ids: dict[str, str] = {}
 
+_BRANCH_CODE_ALIASES: dict[str, tuple[str, ...]] = {
+    "PST": ("PUSAT",),
+    "PETOJO": ("14",),
+    "CIKINI": ("15",),
+    "BANJARMASIN": ("127",),
+    "MELAWAI-BLOK-M": ("BR-6",),
+    "CENGKARENG": ("17",),
+}
+
+_LOCAL_TO_MONITOR_BRANCH: dict[str, str] = {
+    local_code: monitor_code
+    for monitor_code, aliases in _BRANCH_CODE_ALIASES.items()
+    for local_code in aliases
+}
+
 
 @dataclass(frozen=True)
 class MonitorCsStatus:
@@ -104,7 +119,7 @@ async def push_call_to_monitor_cs(db: AsyncSession, ticket: Ticket) -> str | Non
         payload["counter_id"] = ext_counter_id
     elif ticket.branch and ticket.counter:
         branch_code = ticket.branch.code.strip().upper()
-        payload["branch"] = "PST" if branch_code == "PUSAT" else branch_code
+        payload["branch"] = _LOCAL_TO_MONITOR_BRANCH.get(branch_code, branch_code)
         payload["counter"] = ticket.counter.name
     else:
         return None
@@ -274,9 +289,13 @@ async def _find_local_counter(
                 except ValueError:
                     pass
 
-    branch = await db.scalar(select(Branch).where(Branch.code == branch_code.strip().upper()))
-    if not branch and branch_code.strip().upper() == "PST":
-        branch = await db.scalar(select(Branch).where(Branch.code == "PUSAT"))
+    normalized_code = branch_code.strip().upper()
+    branch = await db.scalar(select(Branch).where(Branch.code == normalized_code))
+    if not branch:
+        for alias in _BRANCH_CODE_ALIASES.get(normalized_code, ()):
+            branch = await db.scalar(select(Branch).where(Branch.code == alias))
+            if branch:
+                break
     if not branch:
         return None, None
 
