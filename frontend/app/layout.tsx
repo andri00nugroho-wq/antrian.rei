@@ -3,6 +3,7 @@ import { Nunito, Open_Sans } from "next/font/google";
 import { headers } from "next/headers";
 import "@fortawesome/fontawesome-svg-core/styles.css";
 import { TopLoader } from "@/components/top-loader";
+import { BuildVersionWatcher } from "@/components/build-version-watcher";
 import "./globals.css";
 
 const nunito = Nunito({
@@ -42,6 +43,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="id" className={`${nunito.variable} ${openSans.variable}`} data-scroll-behavior="smooth" data-csp-nonce={nonce} suppressHydrationWarning>
       <body className="min-h-dvh antialiased">
         <TopLoader />
+        <BuildVersionWatcher />
         {children}
       </body>
     </html>
