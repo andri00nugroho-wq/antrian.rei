@@ -540,7 +540,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
                     <path d="M12 21s-6-5.686-6-10a6 6 0 1 1 12 0c0 4.314-6 10-6 10z" />
                     <circle cx="12" cy="11" r="2.5" />
                   </svg>
-                  <span>{(display?.branch?.name ?? branchCode).replace(/\s*-\s*/g, " \u2013 ")}</span>
+                  <span>{(display?.branch?.name ?? branchCode).replace(/^raja\s+emas(?:\s+indonesia)?\s*[-–—]\s*/i, "").replace(/\s*-\s*/g, " \u2013 ")}</span>
                 </p>
               </div>
             </div>
@@ -552,11 +552,11 @@ function TvContent({ branchCode }: { branchCode: string }) {
                   aria-label="Antrian"
                   aria-live="polite"
                   className={cx(
-                    "tv-target-queue tv-v1-glass relative flex flex-1 flex-col justify-center gap-4 overflow-hidden rounded-[2rem] px-5 py-5 sm:px-8 sm:py-6",
+                    "tv-target-queue tv-v1-glass relative flex flex-1 flex-col justify-start gap-4 overflow-hidden rounded-[2rem] px-5 pt-4 pb-5 sm:px-8 sm:pt-5 sm:pb-6",
                     callFlash && "tv-v1-ring border-[#b78e1a]"
                   )}
                 >
-                  <div className="tv-target-queue-main flex flex-col items-center gap-1.5 text-center">
+                  <div className="tv-target-queue-main flex flex-col items-center gap-1 text-center">
                     <span className="tv-target-ticket-label text-xs font-normal tracking-normal text-[#525252] sm:text-base">
                       Nomor antrian
                     </span>
@@ -565,7 +565,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
                         <p
                           key={`${activeCall.id}-${activeCall.call_count}`}
                           className={cx(
-                            "tv-target-ticket-code mt-1 text-6xl font-semibold leading-none tracking-[-0.03em] text-[#371f76] tabular-nums sm:text-[5.5rem] xl:text-[6.75rem]",
+                            "tv-target-ticket-code text-6xl font-semibold leading-none tracking-[-0.03em] text-[#371f76] tabular-nums sm:text-[5.5rem] xl:text-[6.75rem]",
                             callFlash && "tv-v1-call"
                           )}
                         >
@@ -579,7 +579,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
                       </>
                     ) : (
                       <>
-                        <p className="tv-target-ticket-code mt-1 text-6xl font-semibold leading-none tracking-[-0.03em] text-[#d7d4fc] tabular-nums sm:text-[5.5rem] xl:text-[6.75rem]">
+                        <p className="tv-target-ticket-code text-6xl font-semibold leading-none tracking-[-0.03em] text-[#d7d4fc] tabular-nums sm:text-[5.5rem] xl:text-[6.75rem]">
                           ---
                         </p>
                         <p className="tv-target-counter mt-1 text-lg font-bold text-[#525252] sm:text-2xl">
