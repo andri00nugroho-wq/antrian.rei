@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     admin_password: SecretStr = SecretStr("")
 
     dial_api_enabled: bool = False
-    dial_api_url: str = "https://api.dial.id/waba/v2/message"
+    dial_api_url: str = "https://devapi.dial.id/waba/v2/message"
     dial_api_key: SecretStr = SecretStr("")
     dial_api_password: SecretStr = SecretStr("")
     dial_client_sid: str = ""

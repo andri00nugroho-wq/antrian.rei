@@ -13,7 +13,7 @@ x-backend-environment: &backend-environment
   PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost}
   TRACKING_BASE_URL: ${TRACKING_BASE_URL:-}
   DIAL_API_ENABLED: ${DIAL_API_ENABLED:-false}
-  DIAL_API_URL: ${DIAL_API_URL:-https://api.dial.id/waba/v2/message}
+  DIAL_API_URL: ${DIAL_API_URL:-https://devapi.dial.id/waba/v2/message}
   DIAL_API_KEY: ${DIAL_API_KEY:-}
   DIAL_API_PASSWORD: ${DIAL_API_PASSWORD:-}
   DIAL_CLIENT_SID: ${DIAL_CLIENT_SID:-}
