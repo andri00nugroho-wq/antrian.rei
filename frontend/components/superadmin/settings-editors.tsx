@@ -291,11 +291,13 @@ export function TvVideoEditorCard({ branches }: { branches: Array<{ branch_id: I
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadName, setUploadName] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
+  const hasUploadedVideo = /^\/api\/media\//.test(url);
 
   const loadVideo = useCallback(async (target: string) => {
     setLoading(true);
@@ -336,6 +338,7 @@ export function TvVideoEditorCard({ branches }: { branches: Array<{ branch_id: I
       const result = await api.uploadSuperadminMedia(file);
       setUploadName(`${result.filename} · ${(result.size_bytes / 1024 / 1024).toFixed(1)} MB`);
       setUrl(result.url);
+      setEnabled(true);
       setNotice({ tone: "success", message: "Video berhasil diunggah. Klik Simpan Video TV untuk menerapkannya." });
     } catch (err) {
       setNotice({ tone: "danger", message: errorMessage(err) });
@@ -402,6 +405,35 @@ export function TvVideoEditorCard({ branches }: { branches: Array<{ branch_id: I
       setNotice({ tone: "danger", message: errorMessage(err) });
     } finally {
       setResetting(false);
+    }
+  };
+
+  const handleDeleteVideo = async () => {
+    setDeleting(true);
+    setNotice(null);
+    try {
+      const updated = await api.updateSuperadminTvVideo({
+        branch_id: selectedBranchId === "global" ? null : selectedBranchId,
+        enabled: false,
+        url: "",
+        title: "Informasi Raja Emas Indonesia",
+      });
+      setVideoState(updated);
+      setEnabled(updated.enabled);
+      setUrl(updated.url);
+      setTitle(updated.title || "Informasi Raja Emas Indonesia");
+      setUploadName(null);
+      setNotice({
+        tone: "success",
+        message:
+          selectedBranchId === "global"
+            ? "Video TV global berhasil dihapus dan tidak lagi ditampilkan di TV."
+            : "Video TV cabang berhasil dihapus dan tidak lagi ditampilkan di TV.",
+      });
+    } catch (err) {
+      setNotice({ tone: "danger", message: errorMessage(err) });
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -505,7 +537,7 @@ export function TvVideoEditorCard({ branches }: { branches: Array<{ branch_id: I
                 {uploadName ? <p className="mt-2 break-all text-[11px] font-bold text-brand">{uploadName}</p> : null}
               </div>
             </div>
-            <div className="mt-4 flex shrink-0 gap-2 sm:mt-0">
+            <div className="mt-4 flex flex-wrap shrink-0 gap-2 sm:mt-0">
               <input
                 ref={uploadRef}
                 type="file"
@@ -518,10 +550,23 @@ export function TvVideoEditorCard({ branches }: { branches: Array<{ branch_id: I
                 variant="outline"
                 icon="cloud"
                 loading={uploading}
+                disabled={saving || resetting || deleting}
                 onClick={() => uploadRef.current?.click()}
               >
-                {uploading ? "Mengunggah" : "Pilih video"}
+                {uploading ? "Mengunggah" : hasUploadedVideo ? "Ganti video" : "Pilih video"}
               </Button>
+              {hasUploadedVideo ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  loading={deleting}
+                  disabled={saving || resetting || uploading}
+                  className="border-red-300 text-red-700 hover:bg-red-50"
+                  onClick={() => void handleDeleteVideo()}
+                >
+                  {deleting ? "Menghapus" : "Hapus video"}
+                </Button>
+              ) : null}
             </div>
           </div>
 
@@ -536,9 +581,10 @@ export function TvVideoEditorCard({ branches }: { branches: Array<{ branch_id: I
             />
           </Field>
 
-          {/^\/api\/media\//.test(url) ? (
+          {hasUploadedVideo ? (
             <div className="overflow-hidden rounded-2xl border border-line bg-navy">
               <video
+                key={url}
                 src={mediaUrl(url)}
                 controls
                 preload="metadata"
@@ -549,7 +595,7 @@ export function TvVideoEditorCard({ branches }: { branches: Array<{ branch_id: I
           ) : null}
 
           <div className="flex justify-end">
-            <Button type="submit" icon="check" loading={saving} disabled={resetting || uploading}>
+            <Button type="submit" icon="check" loading={saving} disabled={resetting || uploading || deleting}>
               Simpan Video TV
             </Button>
           </div>
