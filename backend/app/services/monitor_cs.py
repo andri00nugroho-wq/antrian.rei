@@ -801,16 +801,26 @@ async def sync_monitor_cs_counters(db: AsyncSession) -> int:
         by_local_id[str(counter.id)] = entry
         synced += 1
 
-    if synced_branch_ids:
+    row = await db.get(Setting, _MONITOR_COUNTERS_KEY)
+    prev_by_local = (
+        set((row.value.get("by_local_id") or {}).keys())
+        if row and isinstance(row.value, dict) and isinstance(row.value.get("by_local_id"), dict)
+        else set()
+    )
+
+    if synced_branch_ids and prev_by_local:
         all_branch_counters = (
             await db.execute(select(Counter).where(Counter.branch_id.in_(list(synced_branch_ids))))
         ).scalars().all()
         for local_counter in all_branch_counters:
-            if local_counter.id not in seen_local_counter_ids and local_counter.active:
+            if (
+                str(local_counter.id) in prev_by_local
+                and local_counter.id not in seen_local_counter_ids
+                and local_counter.active
+            ):
                 local_counter.active = False
 
     if synced:
-        row = await db.get(Setting, _MONITOR_COUNTERS_KEY)
         payload = {"by_ext_id": by_ext_id, "by_local_id": by_local_id}
         if row is None:
             db.add(Setting(key=_MONITOR_COUNTERS_KEY, value=payload))
