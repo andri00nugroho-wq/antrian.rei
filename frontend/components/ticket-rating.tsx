@@ -112,55 +112,9 @@ export default function TicketRating({ token }: { token: string }) {
                   </div>
                 </div>
 
-                {submitted ? (
-                  <Alert tone="success" title="Terima kasih atas penilaian Anda">
-                    Anda telah memberikan <strong>{rating} dari 5 bintang</strong>
-                    {info.satisfaction_comment ? ` dengan komentar: “${info.satisfaction_comment}”` : ""}.
-                  </Alert>
-                ) : (
-                  <form onSubmit={submitRating} className="space-y-5">
-                    <fieldset>
-                      <legend className="text-sm font-extrabold text-ink">
-                        Pilih bintang <span className="text-red-500" aria-hidden="true">*</span>
-                      </legend>
-                      <div className="mt-3 flex gap-2.5">
-                        {[1, 2, 3, 4, 5].map((value) => (
-                          <button
-                            key={value}
-                            type="button"
-                            onClick={() => setRating(value)}
-                            aria-label={`Beri ${value} bintang`}
-                            aria-pressed={rating === value}
-                            className={cx(
-                              "flex h-13 w-13 items-center justify-center rounded-xl border text-xl transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gold/25",
-                              value <= rating
-                                ? "border-gold bg-gold-soft text-gold-dark"
-                                : "border-line bg-white text-slate-300 hover:border-gold/50"
-                            )}
-                          >
-                            <Icon name={value <= rating ? "star" : "starRegular"} size="lg" />
-                          </button>
-                        ))}
-                      </div>
-                    </fieldset>
-
-                    <Field label="Komentar (opsional)" htmlFor="rating-comment" hint="Maksimal 500 karakter.">
-                      <Textarea
-                        id="rating-comment"
-                        value={comment}
-                        onChange={(event) => setComment(event.target.value)}
-                        maxLength={500}
-                        placeholder="Tulis masukan atau pengalaman Anda"
-                      />
-                    </Field>
-
-                    {submitError ? <Alert tone="danger">{submitError}</Alert> : null}
-
-                    <Button type="submit" size="lg" icon="check" loading={submitting} className="w-full sm:w-auto">
-                      Kirim Penilaian
-                    </Button>
-                  </form>
-                )}
+                <Alert tone="info" title="Penilaian pelayanan tersedia di Monitor-CS">
+                  Terima kasih telah berkunjung ke Raja Emas Indonesia. Penilaian pelayanan saat ini dikelola melalui sistem Monitor-CS.
+                </Alert>
               </div>
             </Card>
           )}

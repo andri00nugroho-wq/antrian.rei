@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { Icon } from "@/components/icon";
+import { LmReiPricesCard } from "@/components/lm-rei-prices-card";
 import {
   Alert,
   Badge,
@@ -141,6 +142,7 @@ export function SuperadminGoldPricesSection() {
       ) : (
         <Card><EmptyState icon="goldBar" title="Harga belum tersedia" description="Data harga emas belum dapat dimuat dari API REI." /></Card>
       )}
+      <LmReiPricesCard />
     </div>
   );
 }

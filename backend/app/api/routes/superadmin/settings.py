@@ -232,21 +232,10 @@ async def _validate_superadmin_video_url(value: str, db: AsyncSession) -> str:
         if not asset:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Video upload tidak ditemukan")
         return url
-    try:
-        parsed = urlsplit(url)
-        hostname = parsed.hostname
-        _ = parsed.port
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="URL video tidak valid") from exc
-    local_host = hostname in {"localhost", "127.0.0.1", "::1"}
-    if not hostname or parsed.username or parsed.password:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="URL video tidak valid")
-    if parsed.scheme != "https" and not (parsed.scheme == "http" and local_host):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="URL video harus menggunakan HTTPS, atau HTTP hanya untuk localhost",
-        )
-    return url
+    raise HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        detail="Wajib mengunggah file video MP4 atau WebM langsung (tautan eksternal/YouTube tidak diizinkan).",
+    )
 
 
 async def _build_tv_video_response(

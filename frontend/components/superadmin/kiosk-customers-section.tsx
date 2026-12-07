@@ -264,7 +264,7 @@ export function KioskCustomersSection() {
                   <th className={TABLE_HEAD}>Kunjungan</th>
                   <th className={TABLE_HEAD}>Transaksi</th>
                   <th className={TABLE_HEAD}>Terakhir</th>
-                  <th className={TABLE_HEAD}>Hasil / Rating</th>
+                  <th className={TABLE_HEAD}>Hasil</th>
                   <th className={`${TABLE_HEAD} text-right`}>Aksi</th>
                 </tr>
               </thead>
@@ -310,16 +310,6 @@ export function KioskCustomersSection() {
                         <Badge tone={item.last_transaction_outcome === "transacted" ? "success" : "neutral"}>
                           {item.last_transaction_outcome === "transacted" ? "Transaksi" : "Belum/Batal"}
                         </Badge>
-                        {item.last_rating ? (
-                          <div className="mt-1 space-y-0.5">
-                            <p className="text-xs font-medium text-amber-700">★ {item.last_rating}/5</p>
-                            {item.last_rating_comment ? (
-                              <p className="max-w-[220px] truncate text-[11px] text-muted" title={item.last_rating_comment}>
-                                “{item.last_rating_comment}”
-                              </p>
-                            ) : null}
-                          </div>
-                        ) : null}
                       </td>
                       <td className={`${TABLE_CELL} text-right`}>
                         <div className="inline-flex items-center justify-end gap-2">
@@ -379,7 +369,7 @@ export function KioskCustomersSection() {
 
       <Modal
         open={Boolean(detailItem)}
-        title="Detail Pelanggan & Penilaian"
+        title="Detail Pelanggan"
         description={detailItem ? `${detailItem.branch_name} (${detailItem.branch_code})` : undefined}
         onClose={() => setDetailItem(null)}
       >
@@ -414,22 +404,6 @@ export function KioskCustomersSection() {
                 <p className="text-xs font-bold text-muted">Hasil XRF</p>
                 <p className="mt-0.5 text-ink">{detailItem.last_xrf_result || "-"}</p>
               </div>
-            </div>
-
-            <div className="rounded-xl border border-line bg-white p-4">
-              <p className="text-xs font-bold text-muted">Penilaian Pelayanan</p>
-              {detailItem.last_rating ? (
-                <div className="mt-2 space-y-2">
-                  <p className="text-base font-bold text-amber-700">
-                    ★ {detailItem.last_rating} / 5 bintang
-                  </p>
-                  <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-ink">
-                    {detailItem.last_rating_comment || "Pelanggan tidak meninggalkan komentar tambahan."}
-                  </p>
-                </div>
-              ) : (
-                <p className="mt-1.5 text-sm text-muted">Pelanggan belum memberikan rating pada kunjungan terakhir.</p>
-              )}
             </div>
           </div>
         ) : null}

@@ -22,6 +22,7 @@ export type SuperadminSection =
   | "ringkasan"
   | "harga"
   | "cabang"
+  | "counter"
   | "layanan"
   | "pengguna"
   | "antrian"
@@ -38,6 +39,7 @@ export const SUPERADMIN_ROUTES: Record<SuperadminSection, string> = {
   ringkasan: "/superadmin",
   harga: "/superadmin/harga",
   cabang: "/superadmin/cabang",
+  counter: "/superadmin/counter",
   layanan: "/superadmin/layanan",
   pengguna: "/superadmin/pengguna",
   antrian: "/superadmin/antrian",
@@ -53,6 +55,7 @@ export const SUPERADMIN_NAVIGATION: Array<{ id: SuperadminSection; href: string;
   { id: "ringkasan", href: SUPERADMIN_ROUTES.ringkasan, label: "Ringkasan", icon: "chart" },
   { id: "harga", href: SUPERADMIN_ROUTES.harga, label: "Harga Emas", icon: "goldBar" },
   { id: "cabang", href: SUPERADMIN_ROUTES.cabang, label: "Cabang", icon: "building" },
+  { id: "counter", href: SUPERADMIN_ROUTES.counter, label: "Counter", icon: "desktop" },
   { id: "layanan", href: SUPERADMIN_ROUTES.layanan, label: "Layanan", icon: "route" },
   { id: "pengguna", href: SUPERADMIN_ROUTES.pengguna, label: "Pengguna", icon: "users" },
   { id: "antrian", href: SUPERADMIN_ROUTES.antrian, label: "Antrian", icon: "ticket" },
@@ -76,12 +79,6 @@ export const WA_TEMPLATE_FIELDS = [
     label: "Nomor dipanggil",
     description: "Menginformasikan nomor antrian dan counter tujuan.",
     variables: ["nomor_antrian", "loket"],
-  },
-  {
-    key: "completed",
-    label: "Layanan selesai",
-    description: "Mengirim informasi layanan selesai dan tautan halaman penilaian.",
-    variables: ["nomor_antrian", "link_penilaian"],
   },
 ] as const;
 

@@ -426,69 +426,12 @@ export default function TicketStatus({ token }: { token: string }) {
               {/* COMPLETED */}
               {ticket.status === "completed" ? (
                 <section
-                  aria-labelledby="rate-t"
-                  className={cx(glassCardClass, "flex flex-col gap-5 p-5 sm:p-6")}
+                  aria-label="Pelayanan selesai"
+                  className={cx(glassCardClass, "flex flex-col gap-3 p-5 text-center sm:p-6")}
                 >
-                  <p className="text-center text-[15px] font-medium text-[#371f76]">
-                    Terima kasih sudah berkunjung ke Raja Emas Indonesia.
+                  <p className="text-[15px] font-semibold text-[#371f76]">
+                    Pelayanan selesai. Terima kasih sudah berkunjung ke Raja Emas Indonesia.
                   </p>
-                  <hr className="m-0 border-0 border-t border-dashed border-[#d7d4fc]" />
-                  {surveySent ? (
-                    <Alert tone="success" title="Terima kasih atas penilaian Anda">
-                      Anda telah memberikan {rating} dari 5 bintang
-                      {ticket.satisfaction_comment ? ` dengan catatan: “${ticket.satisfaction_comment}”` : ""}.
-                    </Alert>
-                  ) : (
-                    <form onSubmit={submitSurvey} className="flex flex-col gap-5">
-                      <div className="flex flex-col gap-2">
-                        <h2 id="rate-t" className="text-[15px] font-medium text-[#0f052c]">
-                          Bagaimana pelayanan kami?
-                        </h2>
-                        <div role="radiogroup" aria-label="Penilaian" className="flex justify-between gap-1">
-                          {[1, 2, 3, 4, 5].map((value) => {
-                            const active = value <= rating;
-                            return (
-                              <button
-                                key={value}
-                                type="button"
-                                role="radio"
-                                aria-checked={rating === value}
-                                aria-label={`${value} bintang`}
-                                onClick={() => setRating(value)}
-                                className={cx(
-                                  "flex h-11 w-11 items-center justify-center rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#371f76]",
-                                  active ? "text-[#b78e1a]" : "text-[#737373] hover:text-[#b78e1a]",
-                                )}
-                              >
-                                <Icon name={active ? "star" : "starRegular"} size="lg" />
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                      <div className="flex flex-col gap-2">
-                        <label htmlFor="rate-note" className="text-[15px] font-medium text-[#0f052c]">
-                          Catatan <span className="font-normal text-[#525252]">(opsional)</span>
-                        </label>
-                        <textarea
-                          id="rate-note"
-                          value={comment}
-                          onChange={(event) => setComment(event.target.value)}
-                          maxLength={500}
-                          placeholder="Ceritakan pengalaman kamu"
-                          className="min-h-[88px] w-full resize-none rounded-xl border border-[#d4d4d4] bg-white/80 px-3.5 py-3 text-base text-[#0f052c] placeholder:text-[#737373] focus:border-[#371f76] focus:outline-none focus:ring-3 focus:ring-[#d7d4fc]"
-                        />
-                      </div>
-                      {surveyError ? <Alert tone="danger">{surveyError}</Alert> : null}
-                      <button
-                        type="submit"
-                        disabled={rating === 0 || submittingSurvey}
-                        className="inline-flex h-12 w-full items-center justify-center rounded-full bg-[#371f76] px-5 text-sm font-semibold text-[#f6f6ff] transition hover:bg-[#5436aa] disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        {submittingSurvey ? "Mengirim..." : "Kirim penilaian"}
-                      </button>
-                    </form>
-                  )}
                 </section>
               ) : null}
 

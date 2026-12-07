@@ -658,7 +658,7 @@ export function CustomerApiSection() {
                 <th className={TABLE_HEAD}>Kunjungan</th>
                 <th className={TABLE_HEAD}>Transaksi</th>
                 <th className={TABLE_HEAD}>Terakhir</th>
-                <th className={TABLE_HEAD}>Hasil / Rating</th>
+                <th className={TABLE_HEAD}>Hasil XRF</th>
                 <th className={`${TABLE_HEAD} text-right`}>Aksi</th>
               </tr>
             </thead>
@@ -701,7 +701,6 @@ export function CustomerApiSection() {
                   </td>
                   <td className={TABLE_CELL}>
                     <p className="text-xs font-bold text-ink">{item.last_xrf_result ? `XRF: ${item.last_xrf_result}` : "-"}</p>
-                    <p className="text-xs text-muted">{item.last_rating ? `Rating: ${item.last_rating}/5` : "Belum ada rating"}</p>
                   </td>
                   <td className={`${TABLE_CELL} text-right`}>
                     <Button

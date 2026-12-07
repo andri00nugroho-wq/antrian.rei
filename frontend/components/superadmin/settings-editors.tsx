@@ -251,7 +251,7 @@ export function WaTemplatesEditorCard({ branches }: { branches: Array<{ branch_i
                     <span className="text-[11px] font-semibold text-muted">Tanpa variabel</span>
                   )}
                 </div>
-                {field.key === "ticket" || field.key === "called" || field.key === "completed" ? (
+                {field.key === "ticket" || field.key === "called" ? (
                   <div className="mt-3 border-t border-line/70 pt-3">
                     <Field
                       label="Nama Template Meta"
@@ -347,8 +347,8 @@ export function TvVideoEditorCard({ branches }: { branches: Array<{ branch_id: I
   const handleSave = async (event: FormEvent) => {
     event.preventDefault();
     const cleanUrl = url.trim();
-    if (enabled && !cleanUrl) {
-      setNotice({ tone: "danger", message: "URL atau unggahan video wajib diisi jika video TV aktif." });
+    if (enabled && !/^\/api\/media\//.test(cleanUrl)) {
+      setNotice({ tone: "danger", message: "Wajib unggah file video (MP4 atau WebM) terlebih dahulu jika video TV aktif." });
       return;
     }
     setSaving(true);
@@ -415,7 +415,7 @@ export function TvVideoEditorCard({ branches }: { branches: Array<{ branch_id: I
           <div>
             <h2 className="text-base font-black text-ink">Pengaturan Video TV</h2>
             <p className="mt-0.5 text-xs leading-relaxed text-muted">
-              Unggah MP4/WebM maksimal 100 MB atau masukkan URL video/YouTube untuk ditampilkan di layar TV cabang.
+              Wajib unggah file video MP4 atau WebM (maksimal 100 MB) dari perangkat untuk ditampilkan di layar TV cabang.
             </p>
           </div>
         </div>
@@ -525,35 +525,16 @@ export function TvVideoEditorCard({ branches }: { branches: Array<{ branch_id: I
             </div>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-[1.6fr_0.8fr]">
-            <Field
-              label="URL video atau hasil unggahan"
-              htmlFor="superadmin-tv-video-url"
-              required={enabled}
-              hint="Gunakan URL MP4/WebM langsung atau tautan YouTube. HTTP hanya boleh localhost saat pengujian."
-            >
-              <Input
-                id="superadmin-tv-video-url"
-                type="text"
-                inputMode="url"
-                value={url}
-                onChange={(event) => setUrl(event.target.value)}
-                placeholder="https://contoh.com/video.mp4 atau /api/media/..."
-                maxLength={2048}
-                required={enabled}
-              />
-            </Field>
-            <Field label="Judul video" htmlFor="superadmin-tv-video-title" required>
-              <Input
-                id="superadmin-tv-video-title"
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                placeholder="Informasi Raja Emas Indonesia"
-                maxLength={120}
-                required
-              />
-            </Field>
-          </div>
+          <Field label="Judul video" htmlFor="superadmin-tv-video-title" required>
+            <Input
+              id="superadmin-tv-video-title"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="Informasi Raja Emas Indonesia"
+              maxLength={120}
+              required
+            />
+          </Field>
 
           {/^\/api\/media\//.test(url) ? (
             <div className="overflow-hidden rounded-2xl border border-line bg-navy">

@@ -212,12 +212,15 @@ async def delete_service(
 
 @router.get("/counters", response_model=list[CounterRead])
 async def list_counters(scope: BranchScope = Depends(get_branch_scope), db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
+    query = (
         select(Counter)
         .where(Counter.branch_id == scope.branch.id)
         .options(selectinload(Counter.service))
         .order_by(Counter.name)
     )
+    if scope.user.role != UserRole.SUPERADMIN:
+        query = query.where(Counter.active.is_(True))
+    result = await db.execute(query)
     return result.scalars().all()
 
 
@@ -227,6 +230,8 @@ async def create_counter(
     scope: BranchScope = Depends(get_branch_scope),
     db: AsyncSession = Depends(get_db),
 ):
+    if scope.user.role != UserRole.SUPERADMIN:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Akun cabang tidak dapat menambah counter")
     if payload.service_id:
         service = await db.scalar(
             select(Service).where(Service.id == payload.service_id, Service.branch_id == scope.branch.id)

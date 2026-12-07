@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Icon } from "@/components/icon";
+import { LmReiPricesCard } from "@/components/lm-rei-prices-card";
 import {
   Alert,
   Badge,
@@ -65,8 +66,8 @@ export function GoldPricesSection() {
   const prices = resource.data;
 
   return (
-    <div>
-      <PageHeader eyebrow="Referensi pelanggan" title="Harga Emas" description="Harga jual dan harga kami beli sesuai pemetaan wilayah cabang Anda." actions={<RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} />} />
+    <div className="space-y-5">
+      <PageHeader eyebrow="Referensi pelanggan" title="Harga Emas" description="Harga jual, harga kami beli, dan harga LM Raja Emas Indonesia sesuai wilayah cabang Anda." actions={<RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} />} />
       {resource.error && !prices ? <Card className="p-6"><ErrorState error={resource.error} onRetry={() => void resource.reload()} /></Card> : resource.loading ? <Card><LoadingState label="Memuat harga emas..." /></Card> : prices ? (
         <Card className="p-5 sm:p-6">
           {resource.error ? <Alert tone="danger" className="mb-4">Data terakhir masih ditampilkan. {errorMessage(resource.error)}</Alert> : null}
@@ -85,6 +86,7 @@ export function GoldPricesSection() {
           <GoldPrices data={prices} />
         </Card>
       ) : <Card><EmptyState icon="chart" title="Harga belum tersedia" description="Data harga emas belum dapat dimuat dari API REI." /></Card>}
+      <LmReiPricesCard />
     </div>
   );
 }

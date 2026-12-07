@@ -571,25 +571,4 @@ async def complete_ticket(
         metadata=metadata or {"transaction_outcome": outcome},
     )
     await update_service_average(db, ticket.service_id)
-    if ticket.phone:
-        settings = await get_settings_map(db, branch_id=ticket.branch_id)
-        rating_link = f"{get_settings().effective_tracking_base_url}/r/{ticket.token}"
-        text = render_template(
-            settings["wa_templates"]["completed"],
-            {
-                "nomor_antrian": ticket.ticket_code,
-                "kode": ticket.ticket_code,
-                "link_penilaian": rating_link,
-                "link": rating_link,
-            },
-        )
-        await enqueue_message(
-            db,
-            branch_id=ticket.branch_id,
-            phone=ticket.phone,
-            text=text,
-            kind="completed",
-            ticket_id=ticket.id,
-            unique_key=f"completed:{ticket.id}",
-        )
     await enqueue_ticket_realtime_updates(db, ticket)

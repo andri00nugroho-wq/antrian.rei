@@ -315,7 +315,12 @@ export const api = {
     return request<MediaUploadRead>("/api/admin/media", { method: "POST", body }, 300000);
   },
   adminDashboard: (date: string) => request<AdminDashboard>(`/api/admin/dashboard${queryString({ date })}`),
-  adminServices: () => cachedGet<Service[]>("admin:services", 15_000, () => request<Service[]>("/api/admin/services")),
+  adminServices: (branchId?: Id) => {
+    const query = branchId ? `?branch_id=${encodeURIComponent(String(branchId))}` : "";
+    return cachedGet<Service[]>(`admin:services:${branchId ?? "self"}`, 15_000, () =>
+      request<Service[]>(`/api/admin/services${query}`),
+    );
+  },
   createService: (body: Omit<Service, "id" | "branch_id">) => {
     invalidateReadCache("admin:services");
     return post<Service>("/api/admin/services", body);
@@ -328,18 +333,26 @@ export const api = {
     invalidateReadCache("admin:services");
     return remove<unknown>(`/api/admin/services/${encodeURIComponent(String(id))}`);
   },
-  adminCounters: () => cachedGet<Counter[]>("admin:counters", 15_000, () => request<Counter[]>("/api/admin/counters")),
-  createCounter: (body: Omit<Counter, "id" | "branch_id" | "service">) => {
-    invalidateReadCache("admin:counters");
-    return post<Counter>("/api/admin/counters", body);
+  adminCounters: (branchId?: Id) => {
+    const query = branchId ? `?branch_id=${encodeURIComponent(String(branchId))}` : "";
+    return cachedGet<Counter[]>(`admin:counters:${branchId ?? "self"}`, 15_000, () =>
+      request<Counter[]>(`/api/admin/counters${query}`),
+    );
   },
-  updateCounter: (id: Id, body: Partial<Omit<Counter, "id" | "branch_id" | "service">>) => {
+  createCounter: (body: Omit<Counter, "id" | "branch_id" | "service">, branchId?: Id) => {
+    const query = branchId ? `?branch_id=${encodeURIComponent(String(branchId))}` : "";
     invalidateReadCache("admin:counters");
-    return patch<Counter>(`/api/admin/counters/${encodeURIComponent(String(id))}`, body);
+    return post<Counter>(`/api/admin/counters${query}`, body);
   },
-  deleteCounter: (id: Id) => {
+  updateCounter: (id: Id, body: Partial<Omit<Counter, "id" | "branch_id" | "service">>, branchId?: Id) => {
+    const query = branchId ? `?branch_id=${encodeURIComponent(String(branchId))}` : "";
     invalidateReadCache("admin:counters");
-    return remove<unknown>(`/api/admin/counters/${encodeURIComponent(String(id))}`);
+    return patch<Counter>(`/api/admin/counters/${encodeURIComponent(String(id))}${query}`, body);
+  },
+  deleteCounter: (id: Id, branchId?: Id) => {
+    const query = branchId ? `?branch_id=${encodeURIComponent(String(branchId))}` : "";
+    invalidateReadCache("admin:counters");
+    return remove<unknown>(`/api/admin/counters/${encodeURIComponent(String(id))}${query}`);
   },
   adminStaff: () => request<AdminStaff[]>("/api/admin/staff"),
   createStaff: (body: { name: string; email: string; password: string; role: string; counter_id: Id | null; active: boolean }) =>

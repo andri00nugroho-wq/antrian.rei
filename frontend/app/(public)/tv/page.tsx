@@ -6,7 +6,6 @@ import { BranchDeviceGate } from "@/components/branch-device-gate";
 import { KioskBackground } from "@/components/kiosk-background";
 import { Icon } from "@/components/icon";
 import { TvGoldChart } from "@/components/tv-gold-chart";
-import { TvLmReiPrices } from "@/components/tv-lm-rei-prices";
 import { ErrorState, LoadingState, cx } from "@/components/ui";
 import { api, mediaUrl } from "@/lib/api";
 import { errorMessage, formatClock, formatDate, formatGoldProductName, formatTime } from "@/lib/format";
@@ -69,7 +68,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [failedVideoUrl, setFailedVideoUrl] = useState<string | null>(null);
   const [loadedYouTubeUrl, setLoadedYouTubeUrl] = useState<string | null>(null);
-  const [rightPanelMode, setRightPanelMode] = useState<"video" | "lm_rei" | "chart">("video");
+  const [rightPanelMode, setRightPanelMode] = useState<"video" | "chart">("video");
   const [callFlash, setCallFlash] = useState<CalledTicket | null>(null);
   const callFlashTimer = useRef<number | null>(null);
   const speakTimer = useRef<number | null>(null);
@@ -351,26 +350,29 @@ function TvContent({ branchCode }: { branchCode: string }) {
   const hasLmReiPrices = Boolean(display?.lm_rei_prices?.items?.length);
   const hasVideo = Boolean(display?.tv_video.enabled && videoUrl);
 
+  const canShowSecondPhase = hasChartHistory || hasLmReiPrices;
+
   useEffect(() => {
-    const modes: Array<"video" | "lm_rei" | "chart"> = [];
-    if (hasVideo || (!hasLmReiPrices && !hasChartHistory)) modes.push("video");
-    if (hasLmReiPrices) modes.push("lm_rei");
-    if (hasChartHistory) modes.push("chart");
-    if (modes.length <= 1) {
-      setRightPanelMode(modes[0] ?? "video");
-      return;
-    }
-    if (!modes.includes(rightPanelMode)) {
-      setRightPanelMode(modes[0]);
+    if (!canShowSecondPhase) {
+      setRightPanelMode("video");
       return;
     }
     const delayMs = rightPanelMode === "video" ? 5 * 60 * 1000 : 3 * 60 * 1000;
     const timer = window.setTimeout(() => {
-      const idx = modes.indexOf(rightPanelMode);
-      setRightPanelMode(modes[(idx + 1) % modes.length]);
+      setRightPanelMode((prev) => (prev === "video" ? "chart" : "video"));
     }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [hasVideo, hasLmReiPrices, hasChartHistory, rightPanelMode]);
+  }, [canShowSecondPhase, rightPanelMode]);
+
+  useEffect(() => {
+    if (rightPanelMode === "video" && videoElRef.current) {
+      videoElRef.current.currentTime = 0;
+      void videoElRef.current.play().catch(() => {});
+    }
+  }, [rightPanelMode]);
+
+  const showChartSlide = rightPanelMode === "chart" && hasChartHistory;
+  const activeBottomTab: "karat" | "lm_rei" = rightPanelMode === "chart" && hasLmReiPrices ? "lm_rei" : "karat";
 
   const goldTables = display?.gold_prices ? Object.entries(display.gold_prices.tabel) : [];
   const karatEntry = goldTables.find(([, t]) => !t.kolom.includes("kadar")) ?? goldTables[0];
@@ -390,6 +392,15 @@ function TvContent({ branchCode }: { branchCode: string }) {
   for (let i = 0; i < karatItems.length; i += 7) {
     karatRows.push(karatItems.slice(i, i + 7));
   }
+  const lmReiItems = display?.lm_rei_prices?.items ?? [];
+  const lmReiRows: Array<typeof lmReiItems> = [];
+  for (let i = 0; i < lmReiItems.length; i += 5) {
+    lmReiRows.push(lmReiItems.slice(i, i + 5));
+  }
+  const formatLmReiLabel = (item: (typeof lmReiItems)[number]) => {
+    const formattedWeight = item.weight_grams.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+    return item.code === "LMK-20" ? `Kitkat Gold ${formattedWeight} gr` : `${formattedWeight} gr`;
+  };
   const buybackItems = buybackEntry?.[1]?.wilayah?.[0]?.harga.slice(0, 6) ?? [];
 
   return (
@@ -470,7 +481,12 @@ function TvContent({ branchCode }: { branchCode: string }) {
               className="tv-target-brand-mark h-8 w-8 shrink-0 object-contain"
               priority
             />
-            <span className="tv-target-brand-name whitespace-nowrap font-sans text-sm font-bold uppercase text-[#8f670c] sm:text-base">Raja Emas Indonesia</span>
+            <span
+              className="tv-target-brand-name whitespace-nowrap text-sm font-bold uppercase tracking-[0.01em] text-[#966e0e] sm:text-base"
+              style={{ fontFamily: "var(--font-open-sans), 'Open Sans', sans-serif" }}
+            >
+              Raja Emas Indonesia
+            </span>
           </div>
 
           <div className="tv-target-header-tools flex flex-wrap items-center justify-end gap-2.5 sm:gap-3.5">
@@ -641,114 +657,163 @@ function TvContent({ branchCode }: { branchCode: string }) {
               {/* RIGHT COLUMN: Video Perusahaan + Harga Emas Per Karat */}
               <div className="tv-target-right flex min-w-0 flex-col gap-3.5 md:min-h-0">
                 <section
-                  aria-label={
-                    rightPanelMode === "lm_rei"
-                      ? "Harga LM Raja Emas Indonesia"
-                      : rightPanelMode === "chart"
-                        ? "Grafik harga LM Raja Emas Indonesia"
-                        : "Video perusahaan"
-                  }
+                  aria-label={showChartSlide ? "Grafik harga LM Raja Emas Indonesia" : "Video perusahaan"}
                   className="tv-target-video relative flex min-h-[260px] flex-1 overflow-hidden rounded-[1.5rem] md:min-h-0"
                 >
-                  {display?.lm_rei_prices ? (
-                    <div
-                      className={cx(
-                        "absolute inset-0 h-full w-full overflow-hidden rounded-[1.5rem] border border-white/90 transition-all duration-700 ease-in-out",
-                        rightPanelMode === "lm_rei"
-                          ? "z-20 translate-x-0 opacity-100"
-                          : rightPanelMode === "video"
-                            ? "pointer-events-none z-10 translate-x-full opacity-0"
-                            : "pointer-events-none z-10 -translate-x-full opacity-0",
-                      )}
-                    >
-                      <TvLmReiPrices data={display.lm_rei_prices} />
-                    </div>
-                  ) : null}
-                  {hasChartHistory ? (
-                    <div
-                      className={cx(
-                        "absolute inset-0 h-full w-full overflow-hidden rounded-[1.5rem] border border-white/90 transition-all duration-700 ease-in-out",
-                        rightPanelMode === "chart"
-                          ? "z-20 translate-x-0 opacity-100"
-                          : "pointer-events-none z-10 translate-x-full opacity-0",
-                      )}
-                    >
-                      <TvGoldChart history={display?.gold_price_history ?? []} />
-                    </div>
-                  ) : null}
                   <div
                     className={cx(
-                      "absolute inset-0 h-full w-full overflow-hidden rounded-[1.5rem] border border-[#4c2e8a]/35 bg-[#120729] text-[#eceafe] shadow-[0_22px_50px_-18px_rgba(39,19,88,0.48),inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-700 ease-in-out",
-                      rightPanelMode === "video"
-                        ? "z-20 translate-x-0 opacity-100"
-                        : "pointer-events-none z-10 -translate-x-full opacity-0",
+                      "flex h-full w-[200%] shrink-0 transition-transform duration-[900ms] ease-[cubic-bezier(0.65,0,0.35,1)]",
+                      showChartSlide ? "-translate-x-1/2" : "translate-x-0",
                     )}
                   >
-                    {display && hasVideo ? (
-                      youtubeEmbedUrl ? (
-                        <iframe
-                          key={youtubeEmbedUrl}
-                          ref={youtubeFrameRef}
-                          src={youtubeEmbedUrl}
-                          allow="autoplay; encrypted-media; picture-in-picture"
-                          allowFullScreen
-                          onLoad={() => setLoadedYouTubeUrl(youtubeEmbedUrl)}
-                          className="h-full w-full border-0"
-                        />
-                      ) : videoError ? (
-                        <div className="flex h-full w-full items-center justify-center px-6 text-center text-sm font-bold text-amber-200" role="status">
-                          {videoError}
-                        </div>
+                    <div className="h-full w-1/2 shrink-0 overflow-hidden rounded-[1.5rem] border border-[#4c2e8a]/35 bg-[#120729] text-[#eceafe] shadow-[0_22px_50px_-18px_rgba(39,19,88,0.48),inset_0_1px_0_rgba(255,255,255,0.16)]">
+                      {display && hasVideo ? (
+                        youtubeEmbedUrl ? (
+                          <iframe
+                            key={youtubeEmbedUrl}
+                            ref={youtubeFrameRef}
+                            src={youtubeEmbedUrl}
+                            allow="autoplay; encrypted-media; picture-in-picture"
+                            allowFullScreen
+                            onLoad={() => setLoadedYouTubeUrl(youtubeEmbedUrl)}
+                            className="h-full w-full border-0"
+                          />
+                        ) : videoError ? (
+                          <div className="flex h-full w-full items-center justify-center px-6 text-center text-sm font-bold text-amber-200" role="status">
+                            {videoError}
+                          </div>
+                        ) : (
+                          <video
+                            ref={videoElRef}
+                            key={videoUrl}
+                            src={mediaUrl(videoUrl)}
+                            autoPlay
+                            muted={effectiveVideoMuted || showChartSlide}
+                            loop={!canShowSecondPhase}
+                            playsInline
+                            controls={!showChartSlide}
+                            preload="metadata"
+                            onError={() => setFailedVideoUrl(videoUrl)}
+                            onEnded={() => {
+                              if (canShowSecondPhase) {
+                                setRightPanelMode("chart");
+                                return;
+                              }
+                              const el = videoElRef.current;
+                              if (el) {
+                                el.currentTime = 0;
+                                void el.play();
+                              }
+                            }}
+                            id={`tv-video-${videoUrl}`}
+                            className="h-full w-full bg-[#120729] object-contain"
+                          />
+                        )
                       ) : (
-                        <video
-                          ref={videoElRef}
-                          key={videoUrl}
-                          src={mediaUrl(videoUrl)}
-                          autoPlay
-                          muted={effectiveVideoMuted || rightPanelMode !== "video"}
-                          loop
-                          playsInline
-                          controls={rightPanelMode === "video"}
-                          preload="metadata"
-                          onError={() => setFailedVideoUrl(videoUrl)}
-                          onEnded={() => {
-                            const el = videoElRef.current;
-                            if (el) {
-                              el.currentTime = 0;
-                              void el.play();
-                            }
-                          }}
-                          id={`tv-video-${videoUrl}`}
-                          className="h-full w-full bg-[#120729] object-contain"
-                        />
-                      )
-                    ) : (
-                      <div className="tv-target-video-empty flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#2b155e] via-[#210f4a] to-[#160836] px-6 text-center text-[#eceafe]">
-                        <span className="tv-target-play-icon flex h-[74px] w-[74px] items-center justify-center rounded-full border border-white/30 bg-white/[0.14] text-white shadow-[0_10px_30px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.3)] backdrop-blur-md">
-                          <Icon name="play" size="lg" />
-                        </span>
-                      </div>
-                    )}
+                        <div className="tv-target-video-empty flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#2b155e] via-[#210f4a] to-[#160836] px-6 text-center text-[#eceafe]">
+                          <span className="tv-target-play-icon flex h-[74px] w-[74px] items-center justify-center rounded-full border border-white/30 bg-white/[0.14] text-white shadow-[0_10px_30px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.3)] backdrop-blur-md">
+                            <Icon name="play" size="lg" />
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="h-full w-1/2 shrink-0 overflow-hidden rounded-[1.5rem] border border-white/90">
+                      <TvGoldChart history={display?.gold_price_history ?? []} />
+                    </div>
                   </div>
                 </section>
 
                 <section
-                  aria-label="Harga emas per karat"
+                  aria-label="Informasi harga"
                   className="tv-target-karat tv-v1-glass flex shrink-0 flex-col gap-2 rounded-[1.5rem] border border-white/90 px-5 py-3.5 shadow-[0_18px_42px_-18px_rgba(39,19,88,0.16),0_2px_8px_rgba(15,5,44,0.04)] sm:px-6 sm:py-4"
                 >
                   <div className="tv-target-karat-header flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="tv-target-karat-title text-base font-bold text-[#0f052c] sm:text-lg">
-                      Harga emas per karat <span className="tv-target-karat-note text-xs font-normal text-[#737373]">(Rupiah per gram)</span>
-                    </h2>
-                    {display?.gold_prices?.diperbarui ? (
+                    <ul className="flex items-center gap-6" aria-label="Kategori harga">
+                      <li className="relative pb-2">
+                        <span
+                          className={cx(
+                            "text-base font-bold transition-colors duration-300 sm:text-lg",
+                            activeBottomTab === "karat" ? "text-[#0f052c]" : "text-[#737373]",
+                          )}
+                        >
+                          Harga emas per karat
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className={cx(
+                            "absolute bottom-0 left-0 right-0 h-[3px] origin-left rounded-full bg-[#371f76] transition-transform duration-500",
+                            activeBottomTab === "karat" ? "scale-x-100" : "scale-x-0",
+                          )}
+                        />
+                      </li>
+                      {hasLmReiPrices ? (
+                        <li className="relative pb-2">
+                          <span
+                            className={cx(
+                              "text-base font-bold transition-colors duration-300 sm:text-lg",
+                              activeBottomTab === "lm_rei" ? "text-[#0f052c]" : "text-[#737373]",
+                            )}
+                          >
+                            Harga LM Raja Emas
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className={cx(
+                              "absolute bottom-0 left-0 right-0 h-[3px] origin-left rounded-full bg-[#371f76] transition-transform duration-500",
+                              activeBottomTab === "lm_rei" ? "scale-x-100" : "scale-x-0",
+                            )}
+                          />
+                        </li>
+                      ) : null}
+                    </ul>
+                    {(activeBottomTab === "lm_rei" ? display?.lm_rei_prices?.updated_at : display?.gold_prices?.diperbarui) ? (
                       <span className="tv-target-updated inline-flex h-7 items-center gap-1.5 rounded-full border border-[#ead48e] bg-gradient-to-r from-[#fbf7ec] to-[#f6efd9] px-3 text-xs font-semibold text-[#4a2f0c] shadow-sm">
                         <Icon name="refresh" className="text-[#966E0E]" />
-                        Diperbarui {formatTime(display.gold_prices.diperbarui).replace(":", ".")}
+                        Diperbarui{" "}
+                        {formatTime(
+                          (activeBottomTab === "lm_rei" ? display?.lm_rei_prices?.updated_at : display?.gold_prices?.diperbarui) ?? "",
+                        ).replace(":", ".")}
                       </span>
                     ) : null}
                   </div>
 
-                  {karatRows.length ? (
+                  {activeBottomTab === "lm_rei" ? (
+                    <div className="tv-target-karat-rows flex flex-col">
+                      {lmReiRows.map((rowGroup, rowIdx) => (
+                        <div key={`lm-row-${rowIdx}`} className="tv-target-karat-row flex flex-col">
+                          {rowIdx > 0 ? <div role="presentation" aria-hidden="true" className="my-1 h-px bg-[#eceafe]" /> : null}
+                          <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3 md:grid-cols-5">
+                            {rowGroup.map((item) => {
+                              const isKitkat = item.code === "LMK-20";
+                              return (
+                                <div
+                                  key={item.code}
+                                  className={cx(
+                                    "tv-target-karat-cell flex min-w-0 flex-col justify-center rounded-xl border px-2.5 py-1",
+                                    isKitkat
+                                      ? "border-[#ead48e] bg-gradient-to-br from-[#fbf7ec] to-[#f6efd9] shadow-[0_4px_12px_-8px_rgba(150,110,14,0.45)]"
+                                      : "border-transparent bg-white/45",
+                                  )}
+                                >
+                                  <span
+                                    className={cx(
+                                      "tv-target-karat-name truncate text-xs sm:text-[0.8125rem]",
+                                      isKitkat ? "font-bold text-[#966E0E]" : "font-medium text-[#525252]",
+                                    )}
+                                  >
+                                    {formatLmReiLabel(item)}
+                                  </span>
+                                  <span className="tv-target-karat-value whitespace-nowrap font-mono text-sm font-bold text-[#371f76] sm:text-[0.9375rem]">
+                                    {formatRpPrice(item.price_format, item.price)}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : karatRows.length ? (
                     <div className="tv-target-karat-rows flex flex-col">
                       {karatRows.map((rowGroup, rowIdx) => (
                         <div key={`karat-row-${rowIdx}`} className="tv-target-karat-row flex flex-col">
@@ -768,7 +833,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
                                 >
                                   <span
                                     className={cx(
-                                    "tv-target-karat-name truncate text-xs sm:text-[0.8125rem]",
+                                      "tv-target-karat-name truncate text-xs sm:text-[0.8125rem]",
                                       isFirst ? "font-bold text-[#966E0E]" : "font-medium text-[#525252]"
                                     )}
                                     title={formatGoldProductName(row.produk)}

@@ -63,10 +63,10 @@ function counterDraft(counter?: Counter | null): CounterDraft {
 }
 
 
-export function CountersSection({ currentUser }: { currentUser: User }) {
+export function CountersSection({ currentUser, branchId }: { currentUser: User; branchId?: Id }) {
   const isSuperadmin = currentUser.role === "superadmin";
-  const resource = useRemoteData<Counter[]>(() => api.adminCounters(), []);
-  const services = useRemoteData<Service[]>(() => api.adminServices(), []);
+  const resource = useRemoteData<Counter[]>(() => api.adminCounters(branchId), [branchId]);
+  const services = useRemoteData<Service[]>(() => api.adminServices(branchId), [branchId]);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Counter | null>(null);
   const [deleting, setDeleting] = useState<Counter | null>(null);
@@ -78,7 +78,7 @@ export function CountersSection({ currentUser }: { currentUser: User }) {
     setDeleteLoading(true);
     setNotice(null);
     try {
-      await api.deleteCounter(deleting.id);
+      await api.deleteCounter(deleting.id, branchId);
       setNotice({ tone: "success", message: `Counter ${deleting.name} berhasil dihapus.` });
       setDeleting(null);
       await resource.reload(true);
@@ -89,22 +89,46 @@ export function CountersSection({ currentUser }: { currentUser: User }) {
     }
   };
 
+  const visibleCounters = resource.data
+    ? isSuperadmin
+      ? resource.data
+      : resource.data.filter((c) => c.active)
+    : null;
+
   return (
     <div>
-      <PageHeader eyebrow="Titik pelayanan" title="Counter" description="Kelola counter dan tentukan layanan yang ditangani oleh masing-masing counter." actions={<><RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} /><Button type="button" icon="plus" onClick={() => { setEditing(null); setFormOpen(true); }}>Tambah counter</Button></>} />
+      <PageHeader
+        eyebrow="Titik pelayanan"
+        title="Counter"
+        description={
+          isSuperadmin
+            ? "Kelola counter dan tentukan layanan yang ditangani oleh masing-masing counter."
+            : "Daftar counter aktif yang tersedia pada cabang ini."
+        }
+        actions={
+          <>
+            <RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} />
+            {isSuperadmin ? (
+              <Button type="button" icon="plus" onClick={() => { setEditing(null); setFormOpen(true); }}>
+                Tambah counter
+              </Button>
+            ) : null}
+          </>
+        }
+      />
       {notice ? <NoticeAlert notice={notice} onDismiss={() => setNotice(null)} /> : null}
       {services.error ? <Alert tone="danger" className="mb-4">Daftar layanan belum dapat dimuat. Pilihan layanan pada formulir mungkin kosong.</Alert> : null}
       <Card className="overflow-hidden">
-        {resource.loading ? <LoadingState label="Memuat counter..." /> : resource.error && !resource.data ? <div className="p-6"><ErrorState error={resource.error} onRetry={() => void resource.reload()} /></div> : resource.data ? (
+        {resource.loading ? <LoadingState label="Memuat counter..." /> : resource.error && !resource.data ? <div className="p-6"><ErrorState error={resource.error} onRetry={() => void resource.reload()} /></div> : visibleCounters ? (
           <>
             {resource.error ? <Alert tone="danger" className="m-5">Data terakhir masih ditampilkan. {errorMessage(resource.error)}</Alert> : null}
-            {resource.data.length ? (
+            {visibleCounters.length ? (
               <>
                 <div className="hidden overflow-x-auto md:block">
                   <table className="w-full min-w-[700px] border-collapse">
                     <caption className="sr-only">Daftar counter</caption>
                     <thead className="bg-slate-50"><tr>{(isSuperadmin ? ["Nama counter", "Layanan", "Status", "Aksi"] : ["Nama counter", "Layanan", "Status"]).map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr></thead>
-                    <tbody className="divide-y divide-line">{resource.data.map((counter) => (
+                    <tbody className="divide-y divide-line">{visibleCounters.map((counter) => (
                       <tr key={counter.id} className="hover:bg-slate-50/70">
                         <td className={cx(TABLE_CELL, "font-extrabold")}><span className="mr-2 inline-flex h-8 w-8 items-center justify-center rounded-lg bg-brand-soft text-brand"><Icon name="desktop" /></span>{counter.name}</td>
                         <td className={TABLE_CELL}>{counter.service ? <><p className="font-bold">{counter.service.name}</p><p className="text-xs text-muted">{counter.service.code}</p></> : <span className="text-muted">Tanpa layanan</span>}</td>
@@ -114,24 +138,24 @@ export function CountersSection({ currentUser }: { currentUser: User }) {
                     ))}</tbody>
                   </table>
                 </div>
-                <div className="divide-y divide-line md:hidden">{resource.data.map((counter) => (
+                <div className="divide-y divide-line md:hidden">{visibleCounters.map((counter) => (
                   <article key={counter.id} className="space-y-4 p-5">
                     <div className="flex items-start justify-between gap-3"><div><h3 className="font-black">{counter.name}</h3><p className="mt-1 text-xs text-muted">{counter.service?.name ?? "Tanpa layanan"}</p></div><ActiveBadge active={counter.active} /></div>
                     {isSuperadmin ? <div className="grid grid-cols-2 gap-2"><Button type="button" variant="outline" size="sm" icon="edit" onClick={() => { setEditing(counter); setFormOpen(true); }}>Ubah</Button><Button type="button" variant="ghost" size="sm" icon="trash" onClick={() => setDeleting(counter)} className="text-red-600 hover:bg-red-50">Hapus</Button></div> : null}
                   </article>
                 ))}</div>
               </>
-            ) : <EmptyState icon="desktop" title="Belum ada counter" description="Tambahkan counter untuk mulai melayani antrian." action={<Button type="button" icon="plus" onClick={() => { setEditing(null); setFormOpen(true); }}>Tambah counter</Button>} />}
+            ) : <EmptyState icon="desktop" title="Belum ada counter aktif" description={isSuperadmin ? "Tambahkan counter untuk mulai melayani antrian." : "Belum ada counter aktif pada cabang ini."} action={isSuperadmin ? <Button type="button" icon="plus" onClick={() => { setEditing(null); setFormOpen(true); }}>Tambah counter</Button> : undefined} />}
           </>
         ) : null}
       </Card>
-      {formOpen ? <CounterFormModal key={editing?.id ?? "new"} counter={editing} services={services.data ?? []} onClose={() => setFormOpen(false)} onSaved={(message) => { setFormOpen(false); setNotice({ tone: "success", message }); void resource.reload(true); }} /> : null}
-      <ConfirmDialog open={Boolean(deleting)} onClose={() => { if (!deleteLoading) setDeleting(null); }} onConfirm={() => void remove()} title={`Hapus ${deleting?.name ?? "counter"}?`} description="Counter yang masih memiliki riwayat tiket atau penugasan staf tidak dapat dihapus. Nonaktifkan counter sebagai alternatif." loading={deleteLoading} />
+      {isSuperadmin && formOpen ? <CounterFormModal key={`${branchId ?? "self"}-${editing?.id ?? "new"}`} counter={editing} branchId={branchId} services={services.data ?? []} onClose={() => setFormOpen(false)} onSaved={(message) => { setFormOpen(false); setNotice({ tone: "success", message }); void resource.reload(true); }} /> : null}
+      {isSuperadmin ? <ConfirmDialog open={Boolean(deleting)} onClose={() => { if (!deleteLoading) setDeleting(null); }} onConfirm={() => void remove()} title={`Hapus ${deleting?.name ?? "counter"}?`} description="Counter yang masih memiliki riwayat tiket atau penugasan staf tidak dapat dihapus. Nonaktifkan counter sebagai alternatif." loading={deleteLoading} /> : null}
     </div>
   );
 }
 
-function CounterFormModal({ counter, services, onClose, onSaved }: { counter: Counter | null; services: Service[]; onClose: () => void; onSaved: (message: string) => void }) {
+function CounterFormModal({ counter, branchId, services, onClose, onSaved }: { counter: Counter | null; branchId?: Id; services: Service[]; onClose: () => void; onSaved: (message: string) => void }) {
   const [draft, setDraft] = useState<CounterDraft>(() => counterDraft(counter));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -147,8 +171,8 @@ function CounterFormModal({ counter, services, onClose, onSaved }: { counter: Co
     setError(null);
     const body: Omit<Counter, "id" | "branch_id" | "service"> = { name, service_id: draft.serviceId || null, active: draft.active };
     try {
-      if (counter) await api.updateCounter(counter.id, body);
-      else await api.createCounter(body);
+      if (counter) await api.updateCounter(counter.id, body, branchId);
+      else await api.createCounter(body, branchId);
       onSaved(`Counter ${name} berhasil ${counter ? "diperbarui" : "ditambahkan"}.`);
     } catch (failure) {
       setError(errorMessage(failure));
