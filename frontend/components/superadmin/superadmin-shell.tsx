@@ -74,7 +74,7 @@ export const WA_TEMPLATE_FIELDS = [
   {
     key: "called",
     label: "Nomor dipanggil",
-    description: "Menginformasikan nomor antrian dan loket tujuan.",
+    description: "Menginformasikan nomor antrian dan counter tujuan.",
     variables: ["nomor_antrian", "loket"],
   },
   {

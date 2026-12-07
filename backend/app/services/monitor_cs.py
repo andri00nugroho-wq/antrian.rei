@@ -811,7 +811,7 @@ async def get_ticket_monitor_status(ticket: Ticket) -> MonitorCsStatus:
             enabled=True,
             can_finish=False,
             status="no_counter",
-            message="Loket belum terhubung.",
+            message="Counter belum terhubung.",
         )
 
     state = await _get_counter_state(ticket.counter_id)

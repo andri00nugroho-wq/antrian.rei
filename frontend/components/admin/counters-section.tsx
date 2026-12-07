@@ -79,7 +79,7 @@ export function CountersSection({ currentUser }: { currentUser: User }) {
     setNotice(null);
     try {
       await api.deleteCounter(deleting.id);
-      setNotice({ tone: "success", message: `Loket ${deleting.name} berhasil dihapus.` });
+      setNotice({ tone: "success", message: `Counter ${deleting.name} berhasil dihapus.` });
       setDeleting(null);
       await resource.reload(true);
     } catch (failure) {
@@ -91,19 +91,19 @@ export function CountersSection({ currentUser }: { currentUser: User }) {
 
   return (
     <div>
-      <PageHeader eyebrow="Titik pelayanan" title="Loket" description="Kelola loket dan tentukan layanan yang ditangani oleh masing-masing loket." actions={<><RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} /><Button type="button" icon="plus" onClick={() => { setEditing(null); setFormOpen(true); }}>Tambah loket</Button></>} />
+      <PageHeader eyebrow="Titik pelayanan" title="Counter" description="Kelola counter dan tentukan layanan yang ditangani oleh masing-masing counter." actions={<><RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} /><Button type="button" icon="plus" onClick={() => { setEditing(null); setFormOpen(true); }}>Tambah counter</Button></>} />
       {notice ? <NoticeAlert notice={notice} onDismiss={() => setNotice(null)} /> : null}
       {services.error ? <Alert tone="danger" className="mb-4">Daftar layanan belum dapat dimuat. Pilihan layanan pada formulir mungkin kosong.</Alert> : null}
       <Card className="overflow-hidden">
-        {resource.loading ? <LoadingState label="Memuat loket..." /> : resource.error && !resource.data ? <div className="p-6"><ErrorState error={resource.error} onRetry={() => void resource.reload()} /></div> : resource.data ? (
+        {resource.loading ? <LoadingState label="Memuat counter..." /> : resource.error && !resource.data ? <div className="p-6"><ErrorState error={resource.error} onRetry={() => void resource.reload()} /></div> : resource.data ? (
           <>
             {resource.error ? <Alert tone="danger" className="m-5">Data terakhir masih ditampilkan. {errorMessage(resource.error)}</Alert> : null}
             {resource.data.length ? (
               <>
                 <div className="hidden overflow-x-auto md:block">
                   <table className="w-full min-w-[700px] border-collapse">
-                    <caption className="sr-only">Daftar loket</caption>
-                    <thead className="bg-slate-50"><tr>{(isSuperadmin ? ["Nama loket", "Layanan", "Status", "Aksi"] : ["Nama loket", "Layanan", "Status"]).map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr></thead>
+                    <caption className="sr-only">Daftar counter</caption>
+                    <thead className="bg-slate-50"><tr>{(isSuperadmin ? ["Nama counter", "Layanan", "Status", "Aksi"] : ["Nama counter", "Layanan", "Status"]).map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr></thead>
                     <tbody className="divide-y divide-line">{resource.data.map((counter) => (
                       <tr key={counter.id} className="hover:bg-slate-50/70">
                         <td className={cx(TABLE_CELL, "font-extrabold")}><span className="mr-2 inline-flex h-8 w-8 items-center justify-center rounded-lg bg-brand-soft text-brand"><Icon name="desktop" /></span>{counter.name}</td>
@@ -121,12 +121,12 @@ export function CountersSection({ currentUser }: { currentUser: User }) {
                   </article>
                 ))}</div>
               </>
-            ) : <EmptyState icon="desktop" title="Belum ada loket" description="Tambahkan loket untuk mulai melayani antrian." action={<Button type="button" icon="plus" onClick={() => { setEditing(null); setFormOpen(true); }}>Tambah loket</Button>} />}
+            ) : <EmptyState icon="desktop" title="Belum ada counter" description="Tambahkan counter untuk mulai melayani antrian." action={<Button type="button" icon="plus" onClick={() => { setEditing(null); setFormOpen(true); }}>Tambah counter</Button>} />}
           </>
         ) : null}
       </Card>
       {formOpen ? <CounterFormModal key={editing?.id ?? "new"} counter={editing} services={services.data ?? []} onClose={() => setFormOpen(false)} onSaved={(message) => { setFormOpen(false); setNotice({ tone: "success", message }); void resource.reload(true); }} /> : null}
-      <ConfirmDialog open={Boolean(deleting)} onClose={() => { if (!deleteLoading) setDeleting(null); }} onConfirm={() => void remove()} title={`Hapus ${deleting?.name ?? "loket"}?`} description="Loket yang masih memiliki riwayat tiket atau penugasan staf tidak dapat dihapus. Nonaktifkan loket sebagai alternatif." loading={deleteLoading} />
+      <ConfirmDialog open={Boolean(deleting)} onClose={() => { if (!deleteLoading) setDeleting(null); }} onConfirm={() => void remove()} title={`Hapus ${deleting?.name ?? "counter"}?`} description="Counter yang masih memiliki riwayat tiket atau penugasan staf tidak dapat dihapus. Nonaktifkan counter sebagai alternatif." loading={deleteLoading} />
     </div>
   );
 }
@@ -140,7 +140,7 @@ function CounterFormModal({ counter, services, onClose, onSaved }: { counter: Co
     event.preventDefault();
     const name = draft.name.trim();
     if (name.length < 2 || name.length > 80) {
-      setError("Nama loket harus 2-80 karakter.");
+      setError("Nama counter harus 2-80 karakter.");
       return;
     }
     setSaving(true);
@@ -149,7 +149,7 @@ function CounterFormModal({ counter, services, onClose, onSaved }: { counter: Co
     try {
       if (counter) await api.updateCounter(counter.id, body);
       else await api.createCounter(body);
-      onSaved(`Loket ${name} berhasil ${counter ? "diperbarui" : "ditambahkan"}.`);
+      onSaved(`Counter ${name} berhasil ${counter ? "diperbarui" : "ditambahkan"}.`);
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -158,17 +158,17 @@ function CounterFormModal({ counter, services, onClose, onSaved }: { counter: Co
   };
 
   return (
-    <Modal open onClose={() => { if (!saving) onClose(); }} title={counter ? "Ubah loket" : "Tambah loket"} description="Loket dapat digunakan tanpa layanan khusus." footer={<><Button type="button" variant="outline" onClick={onClose} disabled={saving}>Batal</Button><Button type="submit" form="counter-form" icon="check" loading={saving}>Simpan loket</Button></>}>
+    <Modal open onClose={() => { if (!saving) onClose(); }} title={counter ? "Ubah counter" : "Tambah counter"} description="Counter dapat digunakan tanpa layanan khusus." footer={<><Button type="button" variant="outline" onClick={onClose} disabled={saving}>Batal</Button><Button type="submit" form="counter-form" icon="check" loading={saving}>Simpan counter</Button></>}>
       <form id="counter-form" onSubmit={submit} className="space-y-5">
         {error ? <Alert tone="danger">{error}</Alert> : null}
-        <Field label="Nama loket" htmlFor="counter-name" required><Input id="counter-name" value={draft.name} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} maxLength={80} placeholder="Contoh: Loket 1" required /></Field>
-        <Field label="Layanan" htmlFor="counter-service" hint="Pilih tanpa layanan jika loket menangani berbagai layanan.">
+        <Field label="Nama counter" htmlFor="counter-name" required><Input id="counter-name" value={draft.name} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} maxLength={80} placeholder="Contoh: Counter 1" required /></Field>
+        <Field label="Layanan" htmlFor="counter-service" hint="Pilih tanpa layanan jika counter menangani berbagai layanan.">
           <Select id="counter-service" value={draft.serviceId} onChange={(event) => setDraft((current) => ({ ...current, serviceId: event.target.value }))}>
             <option value="">Tanpa layanan</option>
             {services.map((service) => <option key={service.id} value={service.id}>{service.code} · {service.name}{service.active ? "" : " (nonaktif)"}</option>)}
           </Select>
         </Field>
-        <Checkbox id="counter-active" checked={draft.active} onChange={(active) => setDraft((current) => ({ ...current, active }))} label="Loket aktif" description="Loket nonaktif tidak dapat dipilih untuk melayani antrian." />
+        <Checkbox id="counter-active" checked={draft.active} onChange={(active) => setDraft((current) => ({ ...current, active }))} label="Counter aktif" description="Counter nonaktif tidak dapat dipilih untuk melayani antrian." />
       </form>
     </Modal>
   );

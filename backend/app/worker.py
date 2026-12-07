@@ -436,7 +436,7 @@ async def process_wa_send(db, payload: dict[str, Any], branch_id: uuid.UUID) -> 
             elif message.kind == "called":
                 body_params = {
                     "{{1}}": ticket.ticket_code,
-                    "{{2}}": ticket.counter.name if ticket.counter else "Loket",
+                    "{{2}}": ticket.counter.name if ticket.counter else "Counter",
                 }
             elif message.kind == "completed":
                 rating_url = await shorten_url(f"{settings.effective_tracking_base_url}/r/{ticket.token}")

@@ -108,7 +108,7 @@ export default function TicketRating({ token }: { token: string }) {
                   </div>
                   <div>
                     <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">Petugas yang melayani</p>
-                    <p className="mt-1 text-sm font-extrabold text-ink">{info.staff_name || info.counter_name || "Petugas Loket"}</p>
+                    <p className="mt-1 text-sm font-extrabold text-ink">{info.staff_name || info.counter_name || "Petugas Counter"}</p>
                   </div>
                 </div>
 

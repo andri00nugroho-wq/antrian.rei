@@ -210,7 +210,7 @@ export function SuperadminServicesSection() {
         onClose={() => { if (!deleteLoading) setDeleting(null); }}
         onConfirm={() => void handleDelete()}
         title="Hapus layanan?"
-        description={`Layanan ${deleting ? `${deleting.code} · ${deleting.name}` : ""} akan dihapus permanen jika belum memiliki tiket atau loket terkait.`}
+        description={`Layanan ${deleting ? `${deleting.code} · ${deleting.name}` : ""} akan dihapus permanen jika belum memiliki tiket atau counter terkait.`}
         confirmLabel="Ya, hapus"
         loading={deleteLoading}
       />

@@ -115,7 +115,7 @@ export function BranchesSection() {
                     <td className={TABLE_CELL}><ActiveBadge active={branch.active} /></td>
                     <td className={TABLE_CELL}><p className="text-xs font-bold">{RegionLabel(branch.gold_karat_region, GOLD_REGIONS)}</p></td>
                     <td className={TABLE_CELL}><p className="text-xs font-bold">{RegionLabel(branch.gold_buyback_region, BUYBACK_REGIONS)}</p></td>
-                    <td className={TABLE_CELL}><div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" icon="edit" onClick={() => openEdit(branch)}>Ubah</Button><ButtonLink href={`/tv?branch=${encodeURIComponent(branch.code)}`} target="_blank" variant="ghost" size="sm" icon="desktop" aria-label={`Buka TV ${branch.name}`}>TV</ButtonLink><ButtonLink href={`/kiosk?branch=${encodeURIComponent(branch.code)}`} target="_blank" variant="ghost" size="sm" icon="qrcode" aria-label={`Buka Kiosk ${branch.name}`}>Kiosk</ButtonLink><ButtonLink href="/loket" target="_blank" variant="ghost" size="sm" icon="users" aria-label={`Buka Loket ${branch.name}`}>Loket</ButtonLink></div></td>
+                    <td className={TABLE_CELL}><div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" icon="edit" onClick={() => openEdit(branch)}>Ubah</Button><ButtonLink href={`/tv?branch=${encodeURIComponent(branch.code)}`} target="_blank" variant="ghost" size="sm" icon="desktop" aria-label={`Buka TV ${branch.name}`}>TV</ButtonLink><ButtonLink href={`/kiosk?branch=${encodeURIComponent(branch.code)}`} target="_blank" variant="ghost" size="sm" icon="qrcode" aria-label={`Buka Kiosk ${branch.name}`}>Kiosk</ButtonLink><ButtonLink href="/loket" target="_blank" variant="ghost" size="sm" icon="users" aria-label={`Buka Counter ${branch.name}`}>Counter</ButtonLink></div></td>
                   </tr>
                 ))}
               </tbody>
@@ -261,7 +261,7 @@ function BranchFormModal({ branch, branches, onClose, onSaved }: { branch: Branc
           <div className="space-y-4 rounded-2xl border border-line p-4">
             <label className="flex items-start gap-3">
               <input type="checkbox" checked={createAdmin} onChange={(e) => setCreateAdmin(e.target.checked)} disabled={existingLinked} className="mt-0.5 h-4 w-4 rounded border-line text-brand focus:ring-brand" />
-              <span><span className="text-sm font-extrabold text-ink">Buat akun admin cabang sekaligus</span><span className="mt-0.5 block text-xs text-muted">Admin cabang dapat mengelola staf, loket, dan antrean cabang ini.</span></span>
+              <span><span className="text-sm font-extrabold text-ink">Buat akun admin cabang sekaligus</span><span className="mt-0.5 block text-xs text-muted">Admin cabang dapat mengelola staf, counter, dan antrean cabang ini.</span></span>
             </label>
             {createAdmin ? (
               <div className="grid gap-4 sm:grid-cols-2">

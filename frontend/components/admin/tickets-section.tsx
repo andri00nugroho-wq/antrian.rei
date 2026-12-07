@@ -104,7 +104,7 @@ export function TicketsSection() {
                 <div className="hidden overflow-x-auto md:block">
                   <table className="w-full min-w-[920px] border-collapse">
                     <caption className="sr-only">Daftar tiket administrasi</caption>
-                    <thead className="bg-slate-50"><tr>{["Tiket", "Pelanggan", "Layanan", "Waktu ambil", "Loket", "Status", "Aksi"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr></thead>
+                    <thead className="bg-slate-50"><tr>{["Tiket", "Pelanggan", "Layanan", "Waktu ambil", "Counter", "Status", "Aksi"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr></thead>
                     <tbody className="divide-y divide-line">
                       {tickets.items.map((ticket) => (
                         <tr key={ticket.id} className="hover:bg-slate-50/70">
@@ -124,7 +124,7 @@ export function TicketsSection() {
                   {tickets.items.map((ticket) => (
                     <article key={ticket.id} className="space-y-4 p-5">
                       <div className="flex items-start justify-between gap-3"><div><p className="text-xl font-black text-navy">{ticket.ticket_code}</p><p className="text-xs font-bold text-muted">{ticket.service.code} · {ticket.service.name}</p></div><TicketBadge status={ticket.status} /></div>
-                      <dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className="text-xs text-muted">Pelanggan</dt><dd className="font-bold">{ticket.customer_name || "Pelanggan umum"}</dd><dd className="text-xs text-muted">{ticket.phone || "-"}</dd></div><div><dt className="text-xs text-muted">Waktu</dt><dd className="font-bold">{formatTime(ticket.queued_at)}</dd></div><div><dt className="text-xs text-muted">Loket</dt><dd className="font-bold">{ticket.counter?.name ?? "-"}</dd></div></dl>
+                      <dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className="text-xs text-muted">Pelanggan</dt><dd className="font-bold">{ticket.customer_name || "Pelanggan umum"}</dd><dd className="text-xs text-muted">{ticket.phone || "-"}</dd></div><div><dt className="text-xs text-muted">Waktu</dt><dd className="font-bold">{formatTime(ticket.queued_at)}</dd></div><div><dt className="text-xs text-muted">Counter</dt><dd className="font-bold">{ticket.counter?.name ?? "-"}</dd></div></dl>
                       <Button type="button" variant="outline" size="sm" icon="circleInfo" onClick={() => setDetailTicket(ticket)} className="w-full">Lihat detail</Button>
                     </article>
                   ))}

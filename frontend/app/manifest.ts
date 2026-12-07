@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Antrian REI — Raja Emas Indonesia",
     short_name: "Antrian REI",
-    description: "Sistem antrian Raja Emas Indonesia untuk kiosk, loket, layar TV, dan pantauan antrian.",
+    description: "Sistem antrian Raja Emas Indonesia untuk kiosk, counter, layar TV, dan pantauan antrian.",
     start_url: "/",
     display: "standalone",
     background_color: "#f6f6ff",

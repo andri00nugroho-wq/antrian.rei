@@ -117,9 +117,9 @@ export function StaffSection({ currentUser }: { currentUser: User }) {
 
   return (
     <div>
-      <PageHeader eyebrow="Akses pengguna" title="Staf" description="Kelola kata sandi, status aktif, dan penugasan loket staf cabang." actions={<><RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} />{isSuperadmin ? <Button type="button" icon="plus" onClick={() => { setEditing(null); setFormOpen(true); }}>Tambah staf</Button> : null}</>} />
+      <PageHeader eyebrow="Akses pengguna" title="Staf" description="Kelola kata sandi, status aktif, dan penugasan counter staf cabang." actions={<><RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} />{isSuperadmin ? <Button type="button" icon="plus" onClick={() => { setEditing(null); setFormOpen(true); }}>Tambah staf</Button> : null}</>} />
       {notice ? <NoticeAlert notice={notice} onDismiss={() => setNotice(null)} /> : null}
-      {counters.error ? <Alert tone="danger" className="mb-4">Daftar loket belum dapat dimuat. Penugasan loket pada formulir mungkin kosong.</Alert> : null}
+      {counters.error ? <Alert tone="danger" className="mb-4">Daftar counter belum dapat dimuat. Penugasan counter pada formulir mungkin kosong.</Alert> : null}
       <Card className="overflow-hidden">
         {resource.loading ? <LoadingState label="Memuat staf..." /> : resource.error && !resource.data ? <div className="p-6"><ErrorState error={resource.error} onRetry={() => void resource.reload()} /></div> : resource.data ? (
           <>
@@ -129,7 +129,7 @@ export function StaffSection({ currentUser }: { currentUser: User }) {
                 <div className="hidden overflow-x-auto lg:block">
                   <table className="w-full min-w-[900px] border-collapse">
                     <caption className="sr-only">Daftar akun staf</caption>
-                    <thead className="bg-slate-50"><tr>{["Nama", "Email", "Peran", "Loket", "Status", "Aksi"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr></thead>
+                    <thead className="bg-slate-50"><tr>{["Nama", "Email", "Peran", "Counter", "Status", "Aksi"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr></thead>
                     <tbody className="divide-y divide-line">{resource.data.map((staff) => {
                       const locked = lockedForDelete(staff);
                       return (
@@ -150,14 +150,14 @@ export function StaffSection({ currentUser }: { currentUser: User }) {
                   return (
                     <article key={staff.id} className="space-y-4 p-5">
                       <div className="flex items-start justify-between gap-3"><div><h3 className="font-black">{staff.name}</h3><p className="mt-1 break-all text-xs text-muted">{staff.email}</p></div><ActiveBadge active={staff.active} /></div>
-                      <div className="flex flex-wrap gap-2"><Badge tone={staff.role === "admin" ? "gold" : "info"}>{staff.role === "admin" ? "Administrator" : "Staf"}</Badge><Badge>{(counters.data ?? []).find((counter) => sameId(counter.id, staff.counter_id ?? ""))?.name ?? "Tanpa loket"}</Badge></div>
+                      <div className="flex flex-wrap gap-2"><Badge tone={staff.role === "admin" ? "gold" : "info"}>{staff.role === "admin" ? "Administrator" : "Staf"}</Badge><Badge>{(counters.data ?? []).find((counter) => sameId(counter.id, staff.counter_id ?? ""))?.name ?? "Tanpa counter"}</Badge></div>
                       <div className={cx("grid gap-2", isSuperadmin ? "grid-cols-3" : "grid-cols-2")}><Button type="button" variant={staff.active ? "outline" : "primary"} size="sm" loading={togglingId === String(staff.id)} disabled={(sameId(staff.id, currentUser.id) || (staff.role === "admin" && staff.active && activeAdmins <= 1)) && staff.active} onClick={() => void toggleActive(staff)}>{staff.active ? "Nonaktifkan" : "Aktifkan"}</Button><Button type="button" variant="outline" size="sm" icon="edit" onClick={() => { setEditing(staff); setFormOpen(true); }}>Ubah</Button>{isSuperadmin ? <Button type="button" variant="ghost" size="sm" icon="trash" disabled={locked} onClick={() => setDeleting(staff)} className="text-red-600 hover:bg-red-50">Hapus</Button> : null}</div>
                       {isSuperadmin && locked ? <p className="text-xs text-muted">{deleteReason(staff)}</p> : null}
                     </article>
                   );
                 })}</div>
               </>
-            ) : <EmptyState icon="users" title="Belum ada staf" description={isSuperadmin ? "Tambahkan akun administrator atau petugas loket." : "Data staf akan disinkronkan otomatis dari pusat."} action={isSuperadmin ? <Button type="button" icon="plus" onClick={() => { setEditing(null); setFormOpen(true); }}>Tambah staf</Button> : undefined} />}
+            ) : <EmptyState icon="users" title="Belum ada staf" description={isSuperadmin ? "Tambahkan akun administrator atau petugas counter." : "Data staf akan disinkronkan otomatis dari pusat."} action={isSuperadmin ? <Button type="button" icon="plus" onClick={() => { setEditing(null); setFormOpen(true); }}>Tambah staf</Button> : undefined} />}
           </>
         ) : null}
       </Card>
@@ -239,7 +239,7 @@ function StaffFormModal({ staff, counters, currentUser, activeAdmins, onClose, o
             </Select>
           </Field>
         </div>
-        <Field label="Loket" htmlFor="staff-counter" hint="Penugasan loket bersifat opsional.">
+        <Field label="Counter" htmlFor="staff-counter" hint="Penugasan counter bersifat opsional.">
           <Select id="staff-counter" value={draft.counterId} onChange={(event) => setDraft((current) => ({ ...current, counterId: event.target.value }))}>
             <option value="">Tidak ditugaskan</option>
             {counters.map((counter) => <option key={counter.id} value={counter.id}>{counter.name}{counter.active ? "" : " (nonaktif)"}</option>)}

@@ -98,9 +98,9 @@ async def ensure_standard_counters(db: AsyncSession, branch_id: uuid.UUID) -> No
         service = await db.scalar(select(Service).where(Service.branch_id == branch_id, Service.code == code))
         if not service:
             continue
-        existing = await db.scalar(select(Counter).where(Counter.branch_id == branch_id, Counter.name == f"Loket {index}"))
+        existing = await db.scalar(select(Counter).where(Counter.branch_id == branch_id, Counter.name == f"Counter {index}"))
         if not existing:
-            db.add(Counter(branch_id=branch_id, name=f"Loket {index}", service_id=service.id, active=True))
+            db.add(Counter(branch_id=branch_id, name=f"Counter {index}", service_id=service.id, active=True))
 
 
 def _extract_branch_wa_config(branch: Branch) -> ResolvedWaConfig | None:

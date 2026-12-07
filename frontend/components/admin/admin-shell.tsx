@@ -26,7 +26,7 @@ export const ADMIN_NAVIGATION: Array<{ href: string; label: string; icon: IconNa
   { href: "/admin/tiket", label: "Tiket", icon: "ticket" },
   { href: "/admin/pelanggan", label: "Pelanggan", icon: "users" },
   { href: "/admin/layanan", label: "Layanan", icon: "route" },
-  { href: "/admin/loket", label: "Loket", icon: "desktop" },
+  { href: "/admin/loket", label: "Counter", icon: "desktop" },
   { href: "/admin/staf", label: "Staf", icon: "users" },
   { href: "/admin/pengaturan", label: "Pengaturan", icon: "gauge" },
 ];

@@ -20,7 +20,7 @@ const openSans = Open_Sans({
 
 export const metadata: Metadata = {
   title: { default: "Antrian REI — Raja Emas Indonesia", template: "%s | Antrian REI" },
-  description: "Layanan antrian Raja Emas Indonesia untuk kiosk, booking, loket, dan TV.",
+  description: "Layanan antrian Raja Emas Indonesia untuk kiosk, booking, counter, dan TV.",
   applicationName: "Antrian REI",
   icons: {
     icon: "/logo-rei-2.webp",

@@ -10,7 +10,7 @@ import { cx } from "./ui";
 const navigation: Array<{ href: string; label: string; icon: IconName }> = [
   { href: "/", label: "Beranda", icon: "building" },
   { href: "/kiosk", label: "Kiosk Cabang", icon: "ticket" },
-  { href: "/loket", label: "Loket Layanan", icon: "desktop" },
+  { href: "/loket", label: "Counter Layanan", icon: "desktop" },
   { href: "/tv", label: "Layar TV Display", icon: "chart" },
 ];
 

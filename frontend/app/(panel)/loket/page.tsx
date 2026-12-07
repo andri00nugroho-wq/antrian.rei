@@ -300,7 +300,7 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
         <div className="mb-6 flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl font-semibold tracking-tight text-brand-dark sm:text-3xl">{dashboard?.counter.name ?? "Loket Anda"}</h1>
+              <h1 className="text-2xl font-semibold tracking-tight text-brand-dark sm:text-3xl">{dashboard?.counter.name ?? "Counter Anda"}</h1>
               {dashboard?.paused ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">
                   Sedang Jeda
@@ -322,22 +322,22 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
           </div>
           <div className="grid items-end gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap">
             {session.role === "admin" ? (
-              <Field label="Loket" htmlFor="counter-select">
+              <Field label="Counter" htmlFor="counter-select">
                 <Select
                   id="counter-select"
-                  aria-label="Pilih loket untuk administrator"
+                  aria-label="Pilih counter untuk administrator"
                   value={counterId}
                   onChange={(event) => { setCounterId(event.target.value); setDashboard(null); }}
                   className="min-w-[140px]"
                 >
-                  <option value="">Pilih loket</option>
+                  <option value="">Pilih counter</option>
                   {counters.map((counter) => <option key={counter.id} value={counter.id}>{counter.name}</option>)}
                 </Select>
               </Field>
             ) : (
               <div className="min-w-[140px]">
-                <p className="mb-1.5 text-xs font-bold text-muted">Loket</p>
-                <p className="flex min-h-11 items-center rounded-xl border border-line bg-white px-3 text-sm font-extrabold text-ink">{dashboard?.counter.name ?? "Loket Anda"}</p>
+                <p className="mb-1.5 text-xs font-bold text-muted">Counter</p>
+                <p className="flex min-h-11 items-center rounded-xl border border-line bg-white px-3 text-sm font-extrabold text-ink">{dashboard?.counter.name ?? "Counter Anda"}</p>
               </div>
             )}
             <Field label="Layanan" htmlFor="service-select">
@@ -381,7 +381,7 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
           </div>
         </div>
         {actionMessage ? <Alert tone="success" className="mb-4" title="Berhasil">{actionMessage}</Alert> : null}{actionError ? <Alert tone="danger" className="mb-4">{actionError}</Alert> : null}
-        {session.role === "admin" && !counterId ? <Card className="p-6"><EmptyState icon="desktop" title="Pilih loket terlebih dahulu" description="Administrator dapat memilih loket aktif untuk membuka meja layanan." /></Card> : loading ? <Card><LoadingState label="Memuat data loket..." /></Card> : error ? <Card className="p-6"><ErrorState error={error} onRetry={() => void loadDashboard()} /></Card> : dashboard ? (
+        {session.role === "admin" && !counterId ? <Card className="p-6"><EmptyState icon="desktop" title="Pilih counter terlebih dahulu" description="Administrator dapat memilih counter aktif untuk membuka meja layanan." /></Card> : loading ? <Card><LoadingState label="Memuat data counter..." /></Card> : error ? <Card className="p-6"><ErrorState error={error} onRetry={() => void loadDashboard()} /></Card> : dashboard ? (
           <div className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1fr)_375px]">
             <Card className="min-h-[550px] overflow-hidden">
               <div className="flex items-center justify-between gap-3 border-b border-line bg-white px-5 py-4 sm:px-6">
@@ -626,7 +626,7 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
         open={cancelInquiryOpen}
         onClose={() => { if (!actionLoading) setCancelInquiryOpen(false); }}
         title={`Batalkan pelayanan ${active?.ticket_code ?? ""}?`}
-        description="Gunakan opsi ini jika pelanggan hanya bertanya harga tanpa transaksi. Antrian akan dibatalkan dan loket kembali siap memanggil."
+        description="Gunakan opsi ini jika pelanggan hanya bertanya harga tanpa transaksi. Antrian akan dibatalkan dan counter kembali siap memanggil."
         size="sm"
       >
         <div className="flex justify-end gap-2">

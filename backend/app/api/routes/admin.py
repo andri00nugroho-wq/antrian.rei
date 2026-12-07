@@ -195,7 +195,7 @@ async def delete_service(
         select(func.count()).select_from(Counter).where(Counter.branch_id == scope.branch.id, Counter.service_id == service_id)
     )
     if assigned:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Layanan masih digunakan loket; nonaktifkan saja")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Layanan masih digunakan counter; nonaktifkan saja")
     await record_activity(
         db,
         actor=scope.user,
@@ -243,7 +243,7 @@ async def create_counter(
         action="counter.created",
         entity_type="counter",
         entity_id=counter.id,
-        summary=f"Loket {counter.name} dibuat",
+        summary=f"Counter {counter.name} dibuat",
         metadata={"service_id": str(counter.service_id) if counter.service_id else None},
     )
     await db.commit()
@@ -259,10 +259,10 @@ async def update_counter(
     db: AsyncSession = Depends(get_db),
 ):
     if scope.user.role != UserRole.SUPERADMIN:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Akun cabang tidak dapat mengubah loket")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Akun cabang tidak dapat mengubah counter")
     counter = await db.scalar(select(Counter).where(Counter.id == counter_id, Counter.branch_id == scope.branch.id))
     if not counter:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Loket tidak ditemukan")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Counter tidak ditemukan")
     values = payload.model_dump(exclude_unset=True)
     if values.get("service_id"):
         service = await db.scalar(
@@ -279,7 +279,7 @@ async def update_counter(
         action="counter.updated",
         entity_type="counter",
         entity_id=counter.id,
-        summary=f"Loket {counter.name} diperbarui",
+        summary=f"Counter {counter.name} diperbarui",
         metadata={"changed_fields": sorted(values)},
     )
     await db.commit()
@@ -294,10 +294,10 @@ async def delete_counter(
     db: AsyncSession = Depends(get_db),
 ):
     if scope.user.role != UserRole.SUPERADMIN:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Akun cabang tidak dapat menghapus loket")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Akun cabang tidak dapat menghapus counter")
     counter = await db.scalar(select(Counter).where(Counter.id == counter_id, Counter.branch_id == scope.branch.id))
     if not counter:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Loket tidak ditemukan")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Counter tidak ditemukan")
     used = await db.scalar(
         select(func.count()).select_from(Ticket).where(Ticket.branch_id == scope.branch.id, Ticket.counter_id == counter_id)
     )
@@ -305,7 +305,7 @@ async def delete_counter(
         select(func.count()).select_from(User).where(User.branch_id == scope.branch.id, User.counter_id == counter_id)
     )
     if used or assigned:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Loket masih digunakan; nonaktifkan saja")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Counter masih digunakan; nonaktifkan saja")
     await record_activity(
         db,
         actor=scope.user,
@@ -313,7 +313,7 @@ async def delete_counter(
         action="counter.deleted",
         entity_type="counter",
         entity_id=counter.id,
-        summary=f"Loket {counter.name} dihapus",
+        summary=f"Counter {counter.name} dihapus",
     )
     await db.delete(counter)
     await db.commit()
@@ -349,7 +349,7 @@ async def create_staff(
             select(Counter).where(Counter.id == payload.counter_id, Counter.branch_id == scope.branch.id)
         )
         if not counter:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Loket tidak ditemukan")
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Counter tidak ditemukan")
     user = User(
         name=payload.name,
         email=payload.email.lower(),
@@ -426,7 +426,7 @@ async def update_staff(
             select(Counter).where(Counter.id == values["counter_id"], Counter.branch_id == scope.branch.id)
         )
         if not counter:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Loket tidak ditemukan")
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Counter tidak ditemukan")
     await ensure_branch_admin_remains(db, user, values)
     changed_fields = sorted(values)
     password = values.pop("password", None)

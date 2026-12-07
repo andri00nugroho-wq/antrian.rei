@@ -398,7 +398,7 @@ function KioskContent({ branchCode }: { branchCode: string }) {
                   Koneksi terputus
                 </h1>
                 <p className="text-base leading-relaxed text-[#525252]">
-                  Pengambilan nomor antrian sementara tidak tersedia. Silakan hubungi petugas di loket.
+                  Pengambilan nomor antrian sementara tidak tersedia. Silakan hubungi petugas di counter.
                 </p>
               </div>
               <p className="inline-flex h-10 items-center gap-2.5 rounded-full border border-[#eceafe] bg-white/70 px-4 text-sm text-[#525252]">

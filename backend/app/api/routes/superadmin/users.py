@@ -24,7 +24,7 @@ async def create_user(
 ):
     if payload.role == UserRole.SUPERADMIN:
         if payload.branch_id or payload.counter_id:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="SUPERADMIN tidak terikat cabang atau loket")
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="SUPERADMIN tidak terikat cabang atau counter")
         branch_id = None
     else:
         if not payload.branch_id:
@@ -34,7 +34,7 @@ async def create_user(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cabang tidak ditemukan")
         branch_id = branch.id
     if payload.role != UserRole.STAFF and payload.counter_id:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Hanya staff yang dapat ditugaskan ke loket")
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Hanya staff yang dapat ditugaskan ke counter")
     if branch_id and payload.counter_id:
         await validate_counter(db, branch_id, payload.counter_id)
     user = User(
@@ -89,7 +89,7 @@ async def update_user(
     active = values.get("active", user.active)
     if role == UserRole.SUPERADMIN:
         if branch_id or counter_id:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="SUPERADMIN tidak terikat cabang atau loket")
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="SUPERADMIN tidak terikat cabang atau counter")
         values["branch_id"] = None
         values["counter_id"] = None
         branch_id = None
@@ -102,11 +102,11 @@ async def update_user(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cabang tidak ditemukan")
         if role != UserRole.STAFF:
             if counter_id:
-                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Hanya staff yang dapat ditugaskan ke loket")
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Hanya staff yang dapat ditugaskan ke counter")
             values["counter_id"] = None
             counter_id = None
         elif counter_id and branch_id != user.branch_id and "counter_id" not in values:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Pilih loket untuk cabang baru")
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Pilih counter untuk cabang baru")
     if branch_id and counter_id:
         await validate_counter(db, branch_id, counter_id)
     await ensure_superadmin_remains(db, user, {**values, "active": active})

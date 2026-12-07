@@ -25,8 +25,8 @@ const copy: Record<LoginMode, { title: string; description: string; submitLabel:
   },
   counter: {
     title: "Layanan Pemanggilan",
-    description: "Masuk untuk memanggil nomor berikutnya dan mengelola antrian pada loket Anda.",
-    submitLabel: "Masuk ke Loket",
+    description: "Masuk untuk memanggil nomor berikutnya dan mengelola antrian pada counter Anda.",
+    submitLabel: "Masuk ke Counter",
   },
 };
 
@@ -76,7 +76,7 @@ export function LoginScreen({
           </p>
           <div className="mt-7 inline-flex items-center gap-2.5 text-sm font-bold text-white/85">
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-[0_0_14px_rgba(52,211,153,0.9)]" />
-            {mode === "counter" ? "Panel Loket Siap Digunakan" : "Sistem Online & Siap Digunakan"}
+            {mode === "counter" ? "Panel Counter Siap Digunakan" : "Sistem Online & Siap Digunakan"}
           </div>
         </div>
       </section>

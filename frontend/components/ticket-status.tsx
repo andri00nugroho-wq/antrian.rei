@@ -137,7 +137,7 @@ export default function TicketStatus({ token }: { token: string }) {
     if (ticket.customer_name) rows.push({ label: "Nama", value: ticket.customer_name });
     if (ticket.phone) rows.push({ label: "Nomor HP", value: maskPhone(ticket.phone) });
     rows.push({ label: "Layanan", value: serviceLabel });
-    if (ticket.counter?.name && ticket.status !== "called") rows.push({ label: "Loket", value: ticket.counter.name });
+    if (ticket.counter?.name && ticket.status !== "called") rows.push({ label: "Counter", value: ticket.counter.name });
     rows.push({ label: "Waktu ambil nomor", value: formatDateTime(ticket.queued_at) });
     return rows;
   }, [ticket]);
@@ -412,12 +412,12 @@ export default function TicketStatus({ token }: { token: string }) {
                   </p>
                   <p className="mt-1 flex items-center gap-2.5 text-2xl font-bold text-[#724f10] sm:text-[28px]">
                     <span aria-hidden="true" className="h-[3px] w-5 rounded-full bg-[#724f10]" />
-                    <span>{ticket.counter?.name ?? "Loket tujuan"}</span>
+                    <span>{ticket.counter?.name ?? "Counter tujuan"}</span>
                     <span aria-hidden="true" className="h-[3px] w-5 rounded-full bg-[#724f10]" />
                   </p>
                   {ticket.call_count > 1 && ticket.status === "called" ? (
                     <p className="mt-1 text-xs font-medium text-[#525252]">
-                      Panggilan ke-{ticket.call_count} · Segera menuju loket
+                      Panggilan ke-{ticket.call_count} · Segera menuju counter
                     </p>
                   ) : null}
                 </section>
@@ -497,7 +497,7 @@ export default function TicketStatus({ token }: { token: string }) {
                 <Alert tone="warning" title="Antrian sudah terlewat">
                   <div className="space-y-3">
                     <p>
-                      Nomor antrian Anda sudah terlewat. Silakan hubungi petugas loket untuk konfirmasi atau ambil nomor antrian baru.
+                      Nomor antrian Anda sudah terlewat. Silakan hubungi petugas counter untuk konfirmasi atau ambil nomor antrian baru.
                     </p>
                     <a
                       href="/kiosk"

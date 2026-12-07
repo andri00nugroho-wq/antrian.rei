@@ -127,7 +127,7 @@ async def get_counter_user(
         )
         if counter:
             return user
-    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Pengguna belum ditugaskan ke loket aktif")
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Pengguna belum ditugaskan ke counter aktif")
 
 
 async def resolve_user_branch(db: AsyncSession, user: User, requested_branch: str | None) -> Branch:

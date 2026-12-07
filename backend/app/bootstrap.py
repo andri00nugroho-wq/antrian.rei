@@ -20,9 +20,9 @@ async def bootstrap() -> None:
         await db.flush()
         for index, code in enumerate(("A", "B", "C", "D"), 1):
             service = await db.scalar(select(Service).where(Service.branch_id == branch.id, Service.code == code))
-            existing = await db.scalar(select(Counter).where(Counter.branch_id == branch.id, Counter.name == f"Loket {index}"))
+            existing = await db.scalar(select(Counter).where(Counter.branch_id == branch.id, Counter.name == f"Counter {index}"))
             if not existing:
-                db.add(Counter(branch_id=branch.id, name=f"Loket {index}", service_id=service.id))
+                db.add(Counter(branch_id=branch.id, name=f"Counter {index}", service_id=service.id))
         if settings.admin_email and settings.admin_password.get_secret_value():
             email = settings.admin_email.lower()
             user = await db.scalar(select(User).where(User.email == email))

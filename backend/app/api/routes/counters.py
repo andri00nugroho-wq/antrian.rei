@@ -68,7 +68,7 @@ async def load_ticket(db: AsyncSession, ticket_id: uuid.UUID, *, branch_id: uuid
             .with_for_update()
         )
         if not counter:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Loket tiket tidak valid")
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Counter tiket tidak valid")
     result = await db.execute(query.with_for_update().execution_options(populate_existing=True))
     return result.scalar_one()
 
@@ -77,7 +77,7 @@ def authorize_ticket(user: User, ticket: Ticket) -> None:
     if ticket.branch_id != user.branch_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tiket bukan milik cabang Anda")
     if user.role != UserRole.ADMIN and ticket.counter_id != user.counter_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tiket bukan milik loket Anda")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tiket bukan milik counter Anda")
 
 
 async def ensure_no_other_active(db: AsyncSession, ticket: Ticket) -> None:
@@ -94,7 +94,7 @@ async def ensure_no_other_active(db: AsyncSession, ticket: Ticket) -> None:
     for other in result.scalars():
         if await expire_ticket_if_needed(db, other):
             continue
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Loket masih memiliki tiket aktif")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Counter masih memiliki tiket aktif")
 
 
 @router.get("/mine", response_model=CounterDashboard)
@@ -107,7 +107,7 @@ async def my_counter(
 ):
     selected_id = counter_id if user.role == UserRole.ADMIN and counter_id else user.counter_id
     if not selected_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Pilih loket terlebih dahulu")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Pilih counter terlebih dahulu")
     result = await db.execute(
         select(Counter)
         .options(selectinload(Counter.service))
@@ -116,7 +116,7 @@ async def my_counter(
     )
     counter = result.scalar_one_or_none()
     if not counter:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Loket tidak tersedia")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Counter tidak tersedia")
     active_result = await db.execute(
         select(Ticket)
         .options(selectinload(Ticket.service), selectinload(Ticket.counter).selectinload(Counter.service))
@@ -161,10 +161,10 @@ async def pause_counter(
     db: AsyncSession = Depends(get_db),
 ):
     if user.role != UserRole.ADMIN and user.counter_id != counter_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Anda hanya dapat mengoperasikan loket sendiri")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Anda hanya dapat mengoperasikan counter sendiri")
     counter = await db.scalar(select(Counter).where(Counter.id == counter_id, Counter.branch_id == user.branch_id, Counter.active))
     if not counter:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Loket tidak tersedia")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Counter tidak tersedia")
     paused = await set_counter_paused(db, counter.id, payload.paused)
     await record_activity(
         db,
@@ -179,7 +179,7 @@ async def pause_counter(
     return CounterPauseResponse(
         counter_id=counter.id,
         paused=paused,
-        message="Loket dijeda (auto-call dinonaktifkan sementara)" if paused else "Loket aktif kembali",
+        message="Counter dijeda (auto-call dinonaktifkan sementara)" if paused else "Counter aktif kembali",
     )
 
 
@@ -192,13 +192,13 @@ async def call_next(
     db: AsyncSession = Depends(get_db),
 ):
     if user.role != UserRole.ADMIN and user.counter_id != counter_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Anda hanya dapat mengoperasikan loket sendiri")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Anda hanya dapat mengoperasikan counter sendiri")
     result = await db.execute(
         select(Counter).where(Counter.id == counter_id, Counter.branch_id == user.branch_id, Counter.active).with_for_update()
     )
     counter = result.scalar_one_or_none()
     if not counter:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Loket tidak tersedia")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Counter tidak tersedia")
     active_result = await db.execute(
         select(Ticket.id).where(
             Ticket.branch_id == user.branch_id,
@@ -249,7 +249,7 @@ async def recall(ticket_id: uuid.UUID, user: User = Depends(get_counter_user), d
                 "nomor_antrian": ticket.ticket_code,
                 "kode": ticket.ticket_code,
                 "nama": ticket.customer_name or ticket.phone or ticket.ticket_code,
-                "loket": ticket.counter.name if ticket.counter else "loket",
+                "loket": ticket.counter.name if ticket.counter else "counter",
             },
         )
         await enqueue_message(
@@ -498,7 +498,7 @@ async def convert_counter_booking(
         action="booking.converted",
         entity_type="booking",
         entity_id=booking.id,
-        summary=f"Booking {str(booking.id)[:8].upper()} divalidasi di loket menjadi tiket {ticket.ticket_code}",
+        summary=f"Booking {str(booking.id)[:8].upper()} divalidasi di counter menjadi tiket {ticket.ticket_code}",
         metadata={"ticket_id": str(ticket.id), "ticket_code": ticket.ticket_code},
     )
     await db.commit()

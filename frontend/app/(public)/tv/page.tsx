@@ -558,7 +558,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
                     </p>
                     <p className={cx("tv-target-counter mt-2 inline-flex items-center gap-2.5 px-2 py-0.5 text-xl font-bold text-[#8f670c] sm:text-2xl", callFlash && "tv-v1-call")}>
                       <span aria-hidden="true" className="tv-target-counter-rule h-[2.5px] w-5 rounded-full bg-[#8f670c]" />
-                      <span>{activeCall ? activeCall.counter_name || "Loket" : "Menunggu"}</span>
+                      <span>{activeCall ? activeCall.counter_name || "Counter" : "Menunggu"}</span>
                       <span aria-hidden="true" className="tv-target-counter-rule h-[2.5px] w-5 rounded-full bg-[#8f670c]" />
                     </p>
                   </div>

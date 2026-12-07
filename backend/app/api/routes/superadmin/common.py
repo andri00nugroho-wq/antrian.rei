@@ -135,7 +135,7 @@ async def validate_counter(db: AsyncSession, branch_id: uuid.UUID, counter_id: u
         return
     counter = await db.scalar(select(Counter.id).where(Counter.id == counter_id, Counter.branch_id == branch_id))
     if not counter:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Loket bukan milik cabang ini")
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Counter bukan milik cabang ini")
 
 
 async def ensure_superadmin_remains(db: AsyncSession, user: User, values: dict) -> None:

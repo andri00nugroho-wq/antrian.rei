@@ -172,7 +172,7 @@ export function OverviewSection({ onNavigate }: { onNavigate: (section: Superadm
                         <Button variant="primary" size="sm" icon="search" onClick={() => void openTrafficDetail(item)}>Detail</Button>
                         <ButtonLink href={`/tv?branch=${encodeURIComponent(item.branch_code)}`} target="_blank" variant="outline" size="sm" icon="desktop">TV</ButtonLink>
                         <ButtonLink href={`/kiosk?branch=${encodeURIComponent(item.branch_code)}`} target="_blank" variant="outline" size="sm" icon="qrcode">Kiosk</ButtonLink>
-                        <ButtonLink href="/loket" target="_blank" variant="ghost" size="sm" icon="users">Loket</ButtonLink>
+                        <ButtonLink href="/loket" target="_blank" variant="ghost" size="sm" icon="users">Counter</ButtonLink>
                       </div>
                     </td>
                   </tr>
@@ -185,7 +185,7 @@ export function OverviewSection({ onNavigate }: { onNavigate: (section: Superadm
 
       <Card className="overflow-hidden">
           <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-4">
-            <div><h2 className="font-black">Kesiapan cabang</h2><p className="mt-1 text-xs text-muted">Status operasional, wilayah harga, serta akses TV, Kiosk, dan Loket.</p></div>
+            <div><h2 className="font-black">Kesiapan cabang</h2><p className="mt-1 text-xs text-muted">Status operasional, wilayah harga, serta akses TV, Kiosk, dan Counter.</p></div>
             <Badge tone="success"><Icon name="wifi" />Terhubung otomatis</Badge>
           </div>
           {branches.loading ? <LoadingState label="Memuat cabang..." /> : branches.error ? <div className="p-5"><ErrorState error={branches.error} onRetry={() => void branches.reload()} /></div> : branches.data?.items.length ? (
@@ -198,7 +198,7 @@ export function OverviewSection({ onNavigate }: { onNavigate: (section: Superadm
                       <td className={TABLE_CELL}><p className="font-extrabold">{formatBranchDisplayName(branch.name)}</p><p className="mt-0.5 text-[11px] font-bold text-muted">{branch.code}</p></td>
                       <td className={TABLE_CELL}><ActiveBadge active={branch.active} /></td>
                       <td className={TABLE_CELL}><p className="text-xs font-bold">{RegionLabel(branch.gold_karat_region, GOLD_REGIONS)}</p><p className="mt-1 text-[11px] text-muted">Beli: {RegionLabel(branch.gold_buyback_region, BUYBACK_REGIONS)}</p></td>
-                      <td className={TABLE_CELL}><div className="flex flex-wrap gap-1.5"><ButtonLink href={`/tv?branch=${encodeURIComponent(branch.code)}`} target="_blank" variant="outline" size="sm" icon="desktop">TV</ButtonLink><ButtonLink href={`/kiosk?branch=${encodeURIComponent(branch.code)}`} target="_blank" variant="outline" size="sm" icon="qrcode">Kiosk</ButtonLink><ButtonLink href="/loket" target="_blank" variant="ghost" size="sm" icon="users">Loket</ButtonLink></div></td>
+                      <td className={TABLE_CELL}><div className="flex flex-wrap gap-1.5"><ButtonLink href={`/tv?branch=${encodeURIComponent(branch.code)}`} target="_blank" variant="outline" size="sm" icon="desktop">TV</ButtonLink><ButtonLink href={`/kiosk?branch=${encodeURIComponent(branch.code)}`} target="_blank" variant="outline" size="sm" icon="qrcode">Kiosk</ButtonLink><ButtonLink href="/loket" target="_blank" variant="ghost" size="sm" icon="users">Counter</ButtonLink></div></td>
                     </tr>
                   ))}
                 </tbody>
@@ -242,7 +242,7 @@ export function OverviewSection({ onNavigate }: { onNavigate: (section: Superadm
             <div className="flex flex-wrap gap-2">
               <ButtonLink href={`/tv?branch=${encodeURIComponent(trafficDetail.summary.branch_code)}`} target="_blank" variant="outline" size="sm" icon="desktop">Buka TV Cabang</ButtonLink>
               <ButtonLink href={`/kiosk?branch=${encodeURIComponent(trafficDetail.summary.branch_code)}`} target="_blank" variant="outline" size="sm" icon="qrcode">Buka Kiosk Cabang</ButtonLink>
-              <ButtonLink href="/loket" target="_blank" variant="outline" size="sm" icon="users">Buka Loket</ButtonLink>
+              <ButtonLink href="/loket" target="_blank" variant="outline" size="sm" icon="users">Buka Counter</ButtonLink>
               <Button type="button" variant="ghost" size="sm" icon="refresh" onClick={() => trafficBranch && void openTrafficDetail(trafficBranch)}>Segarkan</Button>
             </div>
 
@@ -287,7 +287,7 @@ export function OverviewSection({ onNavigate }: { onNavigate: (section: Superadm
                         <th className={TABLE_HEAD}>Status</th>
                         <th className={TABLE_HEAD}>Pelanggan</th>
                         <th className={TABLE_HEAD}>Layanan</th>
-                        <th className={TABLE_HEAD}>Loket</th>
+                        <th className={TABLE_HEAD}>Counter</th>
                         <th className={TABLE_HEAD}>Ambil</th>
                       </tr>
                     </thead>
