@@ -4,7 +4,7 @@ from sqlalchemy import select
 
 from .config import get_settings
 from .database import SessionLocal
-from .models import Counter, Service, User, UserRole
+from .models import Branch, User, UserRole
 from .security import hash_password
 from .services.branch_service import ensure_default_branch, ensure_standard_counters, ensure_standard_services
 from .services.secrets import encrypt_secret
