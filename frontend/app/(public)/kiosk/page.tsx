@@ -696,22 +696,22 @@ function KioskContent({ branchCode }: { branchCode: string }) {
         </main>
       )}
 
-      {/* Hidden Thermal Print Layout */}
+      {/* Hidden Thermal Print Layout (58mm) */}
       {issuedTicket ? (
-        <div className="print-ticket kiosk-print-ticket hidden rounded-xl bg-white p-5 text-center text-black">
-          <p className="text-xs font-extrabold uppercase tracking-[0.16em]">Raja Emas Indonesia</p>
-          <p className="mt-1 text-xs">{issuedTicket.branch_name}</p>
+        <div className="print-ticket kiosk-print-ticket hidden bg-white p-2 text-center text-black">
+          <p className="text-[10px] font-extrabold uppercase tracking-[0.12em]">Raja Emas Indonesia</p>
+          <p className="mt-0.5 text-[11px] font-medium">{issuedTicket.branch_name}</p>
           {issuedTicket.customer_name ? (
-            <p className="mt-1 text-xs font-semibold text-ink">{issuedTicket.customer_name}</p>
+            <p className="mt-0.5 text-[11px] font-semibold text-black">{issuedTicket.customer_name}</p>
           ) : null}
-          {issuedTicket.phone ? <p className="mt-1 text-xs text-muted">{issuedTicket.phone}</p> : null}
-          <div className="my-4 border-y border-dashed border-slate-400 py-4">
-            <p className="text-xs font-bold uppercase tracking-wider">Nomor antrian</p>
-            <p className="mt-1 text-5xl font-black">{issuedTicket.ticket_code}</p>
+          {issuedTicket.phone ? <p className="mt-0.5 text-[10px] text-black">{issuedTicket.phone}</p> : null}
+          <div className="my-2.5 border-y border-dashed border-slate-500 py-2.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider">Nomor antrian</p>
+            <p className="mt-1 text-4xl font-black leading-none tracking-tight">{issuedTicket.ticket_code}</p>
           </div>
-          <p className="text-base font-extrabold">{issuedTicket.service_name}</p>
-          <p className="mt-2 text-xs">{formatDateTime(issuedTicket.queued_at)}</p>
-          <p className="mt-4 border-t border-slate-300 pt-3 text-xs">
+          <p className="text-sm font-extrabold">{issuedTicket.service_name}</p>
+          <p className="mt-1 text-[10px]">{formatDateTime(issuedTicket.queued_at)}</p>
+          <p className="mt-2.5 border-t border-dashed border-slate-400 pt-2 text-[10px]">
             Mohon menunggu nomor dipanggil di layar.
           </p>
         </div>

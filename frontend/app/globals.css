@@ -704,8 +704,8 @@ select:disabled {
 }
 
 @page kiosk-ticket {
-  size: 80mm auto;
-  margin: 3mm;
+  size: 58mm auto;
+  margin: 2mm;
 }
 
 .kiosk-print-ticket {
@@ -734,11 +734,19 @@ select:disabled {
     left: 0 !important;
     width: 100% !important;
     max-width: none !important;
+    box-sizing: border-box !important;
     border: 1px solid #0f052c !important;
     box-shadow: none !important;
     color: black !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+  }
+  .print-ticket.kiosk-print-ticket {
+    width: 54mm !important;
+    max-width: 54mm !important;
+    padding: 2mm !important;
+    border: none !important;
+    border-radius: 0 !important;
   }
   .print-hidden { display: none !important; }
 }

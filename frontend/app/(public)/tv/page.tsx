@@ -405,7 +405,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
 
   return (
     <main
-      className="tv-target-root relative flex min-h-dvh flex-col overflow-hidden bg-[#f6f6ff] text-[#0f052c] tabular-nums md:h-dvh"
+      className="tv-target-root relative flex min-h-dvh flex-col overflow-x-hidden overflow-y-auto bg-[#f6f6ff] text-[#0f052c] tabular-nums md:h-dvh md:overflow-hidden"
     >
       <KioskBackground />
       <style>{`
@@ -416,54 +416,45 @@ function TvContent({ branchCode }: { branchCode: string }) {
         .tv-v1-ring { animation: tvRingPulse 1.4s ease-out 2; }
         .tv-v1-call { animation: tvCallIn 0.7s cubic-bezier(0.2,0.8,0.2,1) both; }
         @media (prefers-reduced-motion: reduce) { .tv-v1-ring, .tv-v1-call { animation: none; } }
-        @media (min-width: 768px) and (max-height: 600px) {
+        @media (min-width: 768px) {
           .tv-target-root { height: 100dvh; min-height: 0; }
-          .tv-target-header { height: 50px; flex-basis: 50px; }
-          .tv-target-header-inner { padding-inline: 24px; padding-top: 4px; }
-          .tv-target-brand { gap: 0; }
-          .tv-target-brand-mark { height: 32px; width: 32px; }
-          .tv-target-brand-name { font-size: 10px; }
-          .tv-target-header-tools { gap: 8px; }
-          .tv-target-clock { gap: 8px; font-size: 9px; }
-          .tv-target-time { font-size: 20px; }
-          .tv-target-content { gap: 8px; padding: 16px 24px 36px; }
-          .tv-target-title-row { min-height: 28px; align-items: center; }
-          .tv-target-title-row h1 { font-size: 12px; line-height: 1.25; }
-          .tv-target-title-row p { font-size: 8px; line-height: 1.2; }
-          .tv-target-grid { grid-template-columns: minmax(0, .47fr) minmax(0, 1fr); gap: 16px; }
-          .tv-target-grid > div { display: grid; grid-template-rows: minmax(0, 1.56fr) minmax(0, 1fr); gap: 8px; min-height: 0; }
-          .tv-target-grid > .tv-target-right { grid-template-rows: minmax(0, 1.35fr) minmax(0, 1fr); }
-          .tv-target-queue { min-height: 0; gap: 8px; padding: 8px 12px; border-radius: 14px; }
-          .tv-target-queue-main { gap: 2px; }
-          .tv-target-ticket-label { border: 0; background: transparent; padding: 0; font-size: 8px; line-height: 1.1; letter-spacing: 0; text-transform: none; }
-          .tv-target-ticket-code { margin-top: 3px; font-size: 46px; line-height: 1; }
-          .tv-target-counter { margin-top: 4px; gap: 8px; border: 0; background: transparent; padding: 0; font-size: 13px; line-height: 1.1; box-shadow: none; }
-          .tv-target-counter-rule { width: 12px; }
-          .tv-target-queue-list { display: flex; flex-direction: column; gap: 0; border: 0; border-radius: 0; background: transparent; padding: 0; box-shadow: none; }
-          .tv-target-queue-next { padding-bottom: 5px; border-bottom: 1px solid #e3dffb; }
-          .tv-target-queue-recent { border: 0; padding: 5px 0 0; }
-          .tv-target-section-title { font-size: 7px; line-height: 1.1; }
-          .tv-target-ticket-list { gap: 9px; }
-          .tv-target-ticket-list li { gap: 9px; }
-          .tv-target-queue-code { font-size: 12px; line-height: 1.15; }
-          .tv-target-buyback { min-height: 0; gap: 4px; border-radius: 14px; padding: 8px 12px; }
-          .tv-target-buyback-title { font-size: 10px; line-height: 1.2; }
-          .tv-target-buyback-list li { gap: 8px; padding-block: 1px; }
-          .tv-target-buyback-name, .tv-target-buyback-value { font-size: 8px; line-height: 1.15; }
-          .tv-target-video { min-height: 0; border-radius: 14px; }
-          .tv-target-video-empty { gap: 6px; }
-          .tv-target-play-icon { height: 30px; width: 30px; }
-          .tv-target-video-title { font-size: 8px; line-height: 1.2; }
-          .tv-target-karat { min-height: 0; gap: 4px; border-radius: 14px; padding: 8px 12px; }
-          .tv-target-karat-header { gap: 6px; }
-          .tv-target-karat-title { font-size: 10px; line-height: 1.2; }
-          .tv-target-karat-note { font-size: 7px; }
-          .tv-target-updated { height: 18px; gap: 4px; padding-inline: 7px; font-size: 7px; }
-          .tv-target-karat-row + .tv-target-karat-row { border-top: 1px solid #eceafe; margin-top: 3px; padding-top: 3px; }
-          .tv-target-karat-items { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-          .tv-target-karat-cell { border-radius: 6px; padding: 2px 4px; }
-          .tv-target-karat-name { font-size: 7px; line-height: 1.1; }
-          .tv-target-karat-value { font-size: 8px; line-height: 1.1; }
+          .tv-target-header { min-height: clamp(46px, 6.8dvh, 96px); padding-block: clamp(4px, 0.75dvh, 14px); }
+          .tv-target-header-inner { max-width: none; padding-inline: clamp(16px, 2.2vw, 48px); }
+          .tv-target-brand { gap: clamp(6px, 0.8vw, 14px); }
+          .tv-target-brand-mark { height: clamp(26px, 3.6dvh, 52px); width: clamp(26px, 3.6dvh, 52px); }
+          .tv-target-brand-name { font-size: clamp(11px, 1.45dvh, 22px); }
+          .tv-target-header-tools { gap: clamp(8px, 1vw, 18px); }
+          .tv-target-clock { gap: clamp(8px, 1vw, 18px); font-size: clamp(10px, 1.35dvh, 20px); }
+          .tv-target-time { font-size: clamp(16px, 2.4dvh, 38px); }
+          .tv-target-content { max-width: none; gap: clamp(6px, 1dvh, 18px); padding: clamp(8px, 1.15dvh, 24px) clamp(16px, 2.2vw, 48px); }
+          .tv-target-title-row h1 { font-size: clamp(14px, 2.1dvh, 34px); line-height: 1.2; }
+          .tv-target-title-row p { font-size: clamp(10px, 1.3dvh, 20px); line-height: 1.25; }
+          .tv-target-grid { grid-template-columns: clamp(240px, 27vw, 560px) minmax(0, 1fr); gap: clamp(10px, 1.35vw, 28px); min-height: 0; }
+          .tv-target-left { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: clamp(8px, 1.2dvh, 20px); min-height: 0; }
+          .tv-target-right { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: clamp(8px, 1.2dvh, 20px); min-height: 0; }
+          .tv-target-queue { min-height: 0; gap: clamp(6px, 1.1dvh, 18px); padding: clamp(10px, 1.45dvh, 28px) clamp(12px, 1.4vw, 30px); border-radius: clamp(14px, 1.8dvh, 28px); }
+          .tv-target-ticket-label { font-size: clamp(10px, 1.3dvh, 20px); }
+          .tv-target-ticket-code { margin-top: clamp(2px, 0.45dvh, 8px); font-size: clamp(2.6rem, 7.4dvh, 8.25rem); }
+          .tv-target-counter { margin-top: clamp(4px, 0.6dvh, 12px); gap: clamp(6px, 0.8vw, 14px); font-size: clamp(0.95rem, 2.05dvh, 2.25rem); }
+          .tv-target-counter-rule { width: clamp(12px, 1.4vw, 26px); }
+          .tv-target-queue-list { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(8px, 1vw, 18px); padding: clamp(6px, 0.9dvh, 16px) clamp(10px, 1.1vw, 20px); border-radius: clamp(10px, 1.3dvh, 20px); }
+          .tv-target-queue-recent { padding-left: clamp(8px, 1vw, 18px); }
+          .tv-target-section-title { font-size: clamp(9px, 1.15dvh, 16px); }
+          .tv-target-ticket-list { gap: clamp(6px, 0.8vw, 14px); }
+          .tv-target-ticket-list li { gap: clamp(6px, 0.8vw, 14px); }
+          .tv-target-queue-code { font-size: clamp(0.9rem, 1.95dvh, 2rem); }
+          .tv-target-buyback { min-height: 0; overflow: hidden; gap: clamp(4px, 0.75dvh, 14px); padding: clamp(10px, 1.35dvh, 26px) clamp(12px, 1.4vw, 30px); border-radius: clamp(14px, 1.8dvh, 28px); }
+          .tv-target-buyback-title { font-size: clamp(0.85rem, 1.75dvh, 1.75rem); }
+          .tv-target-buyback-list { flex: 1; min-height: 0; justify-content: space-evenly; }
+          .tv-target-buyback-row { padding-block: clamp(2px, 0.45dvh, 10px); }
+          .tv-target-buyback-name, .tv-target-buyback-value { font-size: clamp(0.7rem, 1.45dvh, 1.45rem); line-height: 1.2; }
+          .tv-target-video { min-height: 0; height: 100%; border-radius: clamp(14px, 1.8dvh, 28px); }
+          .tv-target-karat { min-height: 0; gap: clamp(4px, 0.8dvh, 14px); padding: clamp(10px, 1.35dvh, 24px) clamp(12px, 1.4vw, 30px); border-radius: clamp(14px, 1.8dvh, 28px); }
+          .tv-target-karat-title { font-size: clamp(0.85rem, 1.7dvh, 1.7rem); }
+          .tv-target-updated { height: clamp(20px, 2.7dvh, 36px); padding-inline: clamp(8px, 0.9vw, 16px); font-size: clamp(9px, 1.15dvh, 15px); }
+          .tv-target-karat-cell { padding: clamp(3px, 0.55dvh, 10px) clamp(6px, 0.65vw, 14px); border-radius: clamp(8px, 1dvh, 16px); }
+          .tv-target-karat-name { font-size: clamp(0.625rem, 1.22dvh, 1.15rem); line-height: 1.2; }
+          .tv-target-karat-value { font-size: clamp(0.72rem, 1.5dvh, 1.4rem); line-height: 1.2; }
         }
       `}</style>
 
@@ -658,7 +649,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
               <div className="tv-target-right flex min-w-0 flex-col gap-3.5 md:min-h-0">
                 <section
                   aria-label={showChartSlide ? "Grafik harga LM Raja Emas Indonesia" : "Video perusahaan"}
-                  className="tv-target-video relative flex min-h-[260px] flex-1 overflow-hidden rounded-[1.5rem] md:min-h-0"
+                  className="tv-target-video relative flex aspect-video min-h-[200px] flex-1 overflow-hidden rounded-[1.5rem] md:aspect-auto md:min-h-0"
                 >
                   <div
                     className={cx(
@@ -750,7 +741,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
                         <li className="relative pb-2">
                           <span
                             className={cx(
-                              "text-base font-bold transition-colors duration-300 sm:text-lg",
+                              "tv-target-karat-title text-base font-bold transition-colors duration-300 sm:text-lg",
                               activeBottomTab === "lm_rei" ? "text-[#0f052c]" : "text-[#737373]",
                             )}
                           >
