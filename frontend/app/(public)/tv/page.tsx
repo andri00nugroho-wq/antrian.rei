@@ -411,56 +411,62 @@ function TvContent({ branchCode }: { branchCode: string }) {
       <style>{`
         @keyframes tvCallIn { 0% { opacity: 0; transform: translateY(14px) scale(0.96); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
         @keyframes tvRingPulse { 0% { box-shadow: 0 0 0 0 rgba(114,85,215,0.35), 0 16px 48px rgba(15,5,44,0.06); } 100% { box-shadow: 0 0 0 24px rgba(114,85,215,0), 0 16px 48px rgba(15,5,44,0.06); } }
-        .tv-v1-glass { background: rgba(255,255,255,0.62); -webkit-backdrop-filter: blur(32px) saturate(160%); backdrop-filter: blur(32px) saturate(160%); border: 1px solid rgba(255,255,255,0.88); box-shadow: 0 16px 48px rgba(15,5,44,0.06), inset 0 1px 0 rgba(255,255,255,0.9); }
-        .tv-v1-navbar { background: rgba(255,255,255,0.32); -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%); }
+        .tv-v1-glass { background: rgba(255,255,255,0.6); -webkit-backdrop-filter: blur(32px) saturate(160%); backdrop-filter: blur(32px) saturate(160%); border: 1px solid rgba(255,255,255,0.85); box-shadow: 0 16px 48px rgba(15,5,44,0.06), inset 0 1px 0 rgba(255,255,255,0.9); }
+        .tv-v1-navbar { background: rgba(255,255,255,0.28); -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%); }
         .tv-v1-ring { animation: tvRingPulse 1.4s ease-out 2; }
         .tv-v1-call { animation: tvCallIn 0.7s cubic-bezier(0.2,0.8,0.2,1) both; }
-        @media (prefers-reduced-motion: reduce) { .tv-v1-ring, .tv-v1-call { animation: none; } }
+        @keyframes tvRowIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+        @keyframes tvChartDraw { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
+        @keyframes tvSwapGold { 0% { box-shadow: 0 0 0 0 rgba(225,193,98,0.55), 0 16px 48px rgba(15,5,44,0.06), inset 0 1px 0 rgba(255,255,255,0.9); } 100% { box-shadow: 0 0 0 20px rgba(225,193,98,0), 0 16px 48px rgba(15,5,44,0.06), inset 0 1px 0 rgba(255,255,255,0.9); } }
+        .tv-row-in { animation: tvRowIn 0.55s cubic-bezier(0.2,0.8,0.2,1) both; }
+        .tv-chart-draw { stroke-dasharray: 1000; animation: tvChartDraw 1.6s cubic-bezier(0.4,0,0.2,1) 0.55s both; }
+        .tv-v1-swap { animation: tvSwapGold 1.2s ease-out 0.2s both; }
+        @media (prefers-reduced-motion: reduce) { .tv-v1-ring, .tv-v1-call, .tv-row-in, .tv-chart-draw, .tv-v1-swap { animation: none; } }
         @media (min-width: 768px) {
           .tv-target-root { height: 100dvh; min-height: 0; }
-          .tv-target-header { min-height: clamp(46px, 6.8dvh, 96px); padding-block: clamp(4px, 0.75dvh, 14px); }
-          .tv-target-header-inner { max-width: none; padding-inline: clamp(16px, 2.2vw, 48px); }
-          .tv-target-brand { gap: clamp(6px, 0.8vw, 14px); }
-          .tv-target-brand-mark { height: clamp(26px, 3.6dvh, 52px); width: clamp(26px, 3.6dvh, 52px); }
-          .tv-target-brand-name { font-size: clamp(11px, 1.45dvh, 22px); }
-          .tv-target-header-tools { gap: clamp(8px, 1vw, 18px); }
-          .tv-target-clock { gap: clamp(8px, 1vw, 18px); font-size: clamp(10px, 1.35dvh, 20px); }
-          .tv-target-time { font-size: clamp(16px, 2.4dvh, 38px); }
-          .tv-target-content { max-width: none; gap: clamp(6px, 1dvh, 18px); padding: clamp(8px, 1.15dvh, 24px) clamp(16px, 2.2vw, 48px); }
-          .tv-target-title-row h1 { font-size: clamp(14px, 2.1dvh, 34px); line-height: 1.2; }
-          .tv-target-title-row p { font-size: clamp(10px, 1.3dvh, 20px); line-height: 1.25; }
-          .tv-target-grid { grid-template-columns: clamp(240px, 27vw, 560px) minmax(0, 1fr); gap: clamp(10px, 1.35vw, 28px); min-height: 0; }
-          .tv-target-left { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: clamp(8px, 1.2dvh, 20px); min-height: 0; }
-          .tv-target-right { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: clamp(8px, 1.2dvh, 20px); min-height: 0; }
-          .tv-target-queue { min-height: 0; gap: clamp(6px, 1.1dvh, 18px); padding: clamp(10px, 1.45dvh, 28px) clamp(12px, 1.4vw, 30px); border-radius: clamp(14px, 1.8dvh, 28px); }
-          .tv-target-ticket-label { font-size: clamp(10px, 1.3dvh, 20px); }
-          .tv-target-ticket-code { margin-top: clamp(2px, 0.45dvh, 8px); font-size: clamp(2.6rem, 7.4dvh, 8.25rem); }
-          .tv-target-counter { margin-top: clamp(4px, 0.6dvh, 12px); gap: clamp(6px, 0.8vw, 14px); font-size: clamp(0.95rem, 2.05dvh, 2.25rem); }
-          .tv-target-counter-rule { width: clamp(12px, 1.4vw, 26px); }
-          .tv-target-queue-list { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(8px, 1vw, 18px); padding: clamp(6px, 0.9dvh, 16px) clamp(10px, 1.1vw, 20px); border-radius: clamp(10px, 1.3dvh, 20px); }
-          .tv-target-queue-recent { padding-left: clamp(8px, 1vw, 18px); }
-          .tv-target-section-title { font-size: clamp(9px, 1.15dvh, 16px); }
-          .tv-target-ticket-list { gap: clamp(6px, 0.8vw, 14px); }
-          .tv-target-ticket-list li { gap: clamp(6px, 0.8vw, 14px); }
-          .tv-target-queue-code { font-size: clamp(0.9rem, 1.95dvh, 2rem); }
-          .tv-target-buyback { min-height: 0; overflow: hidden; gap: clamp(4px, 0.75dvh, 14px); padding: clamp(10px, 1.35dvh, 26px) clamp(12px, 1.4vw, 30px); border-radius: clamp(14px, 1.8dvh, 28px); }
-          .tv-target-buyback-title { font-size: clamp(0.85rem, 1.75dvh, 1.75rem); }
-          .tv-target-buyback-list { flex: 1; min-height: 0; justify-content: space-evenly; }
-          .tv-target-buyback-row { padding-block: clamp(2px, 0.45dvh, 10px); }
-          .tv-target-buyback-name, .tv-target-buyback-value { font-size: clamp(0.7rem, 1.45dvh, 1.45rem); line-height: 1.2; }
-          .tv-target-video { min-height: 0; height: 100%; border-radius: clamp(14px, 1.8dvh, 28px); }
-          .tv-target-karat { min-height: 0; gap: clamp(4px, 0.8dvh, 14px); padding: clamp(10px, 1.35dvh, 24px) clamp(12px, 1.4vw, 30px); border-radius: clamp(14px, 1.8dvh, 28px); }
-          .tv-target-karat-title { font-size: clamp(0.85rem, 1.7dvh, 1.7rem); }
-          .tv-target-updated { height: clamp(20px, 2.7dvh, 36px); padding-inline: clamp(8px, 0.9vw, 16px); font-size: clamp(9px, 1.15dvh, 15px); }
-          .tv-target-karat-cell { padding: clamp(3px, 0.55dvh, 10px) clamp(6px, 0.65vw, 14px); border-radius: clamp(8px, 1dvh, 16px); }
-          .tv-target-karat-name { font-size: clamp(0.625rem, 1.22dvh, 1.15rem); line-height: 1.2; }
-          .tv-target-karat-value { font-size: clamp(0.72rem, 1.5dvh, 1.4rem); line-height: 1.2; }
+          .tv-target-header { min-height: clamp(48px, 7.2dvh, 104px); padding-block: clamp(4px, 0.75dvh, 14px); }
+          .tv-target-header-inner { max-width: none; padding-inline: clamp(16px, 2.5vw, 64px); }
+          .tv-target-brand { gap: clamp(6px, 0.7vw, 12px); }
+          .tv-target-brand-mark { height: clamp(26px, 3.8dvh, 56px); width: clamp(26px, 3.8dvh, 56px); }
+          .tv-target-brand-name { font-size: clamp(11px, 1.5dvh, 22px); }
+          .tv-target-header-tools { gap: clamp(8px, 1vw, 20px); }
+          .tv-target-clock { gap: clamp(8px, 1vw, 20px); font-size: clamp(10px, 1.35dvh, 18px); }
+          .tv-target-time { font-size: clamp(16px, 2.45dvh, 40px); }
+          .tv-target-content { max-width: none; gap: clamp(8px, 1.25dvh, 24px); padding: clamp(8px, 1.35dvh, 32px) clamp(16px, 2.5vw, 64px) clamp(10px, 1.6dvh, 40px); }
+          .tv-target-title-row h1 { font-size: clamp(14px, 2.2dvh, 32px); line-height: 1.25; }
+          .tv-target-title-row p { font-size: clamp(10px, 1.35dvh, 18px); line-height: 1.35; }
+          .tv-target-grid { grid-template-columns: clamp(250px, 31vw, 600px) minmax(0, 1fr); gap: clamp(12px, 1.75vw, 40px); min-height: 0; }
+          .tv-target-left { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: clamp(8px, 1.3dvh, 20px); min-height: 0; }
+          .tv-target-right { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: clamp(8px, 1.3dvh, 20px); min-height: 0; }
+          .tv-target-queue { min-height: 0; gap: clamp(8px, 1.35dvh, 24px); padding: clamp(12px, 1.65dvh, 28px) clamp(14px, 1.6vw, 36px); border-radius: clamp(16px, 2.2dvh, 32px); }
+          .tv-target-ticket-label { font-size: clamp(11px, 1.45dvh, 20px); }
+          .tv-target-ticket-code { margin-top: clamp(2px, 0.35dvh, 6px); font-size: clamp(2.8rem, 8.2dvh, 7.5rem); }
+          .tv-target-counter { margin-top: clamp(4px, 0.45dvh, 8px); gap: clamp(6px, 0.7vw, 12px); font-size: clamp(0.95rem, 2.15dvh, 2rem); }
+          .tv-target-counter-rule { width: clamp(12px, 1.4vw, 28px); }
+          .tv-target-queue-list { gap: clamp(8px, 1.15dvh, 16px); padding-top: clamp(8px, 1.15dvh, 16px); }
+          .tv-target-section-title { font-size: clamp(10px, 1.2dvh, 15px); }
+          .tv-target-waiting-badge { height: clamp(20px, 2.2dvh, 28px); padding-inline: clamp(8px, 0.7vw, 12px); font-size: clamp(10px, 1.15dvh, 15px); }
+          .tv-target-ticket-list { gap: clamp(10px, 1.4vw, 32px); }
+          .tv-target-queue-code { font-size: clamp(0.95rem, 2.05dvh, 1.75rem); }
+          .tv-target-buyback { min-height: 0; overflow: hidden; gap: clamp(4px, 0.65dvh, 10px); padding: clamp(10px, 1.45dvh, 24px) clamp(14px, 1.5vw, 32px); border-radius: clamp(14px, 1.8dvh, 24px); }
+          .tv-target-buyback-title { font-size: clamp(0.9rem, 1.65dvh, 1.35rem); }
+          .tv-target-buyback-list { flex: 1; min-height: 0; justify-content: space-between; }
+          .tv-target-buyback-row { padding-block: clamp(2px, 0.35dvh, 6px); }
+          .tv-target-buyback-name { font-size: clamp(0.72rem, 1.4dvh, 1.125rem); line-height: 1.25; }
+          .tv-target-buyback-value { font-size: clamp(0.75rem, 1.5dvh, 1.2rem); line-height: 1.25; }
+          .tv-target-video { min-height: 0; height: 100%; border-radius: clamp(16px, 2.2dvh, 32px); }
+          .tv-target-karat { min-height: 0; gap: clamp(6px, 1dvh, 14px); padding: clamp(10px, 1.45dvh, 22px) clamp(14px, 1.6vw, 36px); border-radius: clamp(14px, 1.8dvh, 24px); }
+          .tv-target-karat-title { font-size: clamp(0.85rem, 1.65dvh, 1.3rem); }
+          .tv-target-updated { height: clamp(22px, 2.6dvh, 32px); padding-inline: clamp(8px, 0.75vw, 14px); font-size: clamp(10px, 1.15dvh, 14px); }
+          .tv-target-karat-cell { padding: clamp(3px, 0.45dvh, 7px) clamp(6px, 0.6vw, 10px); border-radius: clamp(8px, 1dvh, 12px); }
+          .tv-target-karat-name { font-size: clamp(0.65rem, 1.25dvh, 0.95rem); line-height: 1.3; }
+          .tv-target-karat-value { font-size: clamp(0.75rem, 1.6dvh, 1.25rem); line-height: 1.3; }
         }
       `}</style>
 
       <a href="#tv-content" className="skip-link">Lewati ke informasi antrian</a>
 
-      <header className="tv-target-header tv-v1-navbar relative z-10 min-h-[76px] shrink-0 border-b border-white/60 py-3">
+      <header className="tv-target-header tv-v1-navbar relative z-10 min-h-[76px] shrink-0 py-3">
         <div className="tv-target-header-inner mx-auto flex h-full w-full max-w-[1920px] items-center justify-between gap-2 px-4 sm:px-6 lg:px-10">
           <div className="tv-target-brand inline-flex min-w-0 items-center gap-2.5">
             <Image
@@ -494,7 +500,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
             ) : null}
             <p className="tv-target-clock flex items-baseline gap-2.5 text-xs text-[#525252] sm:gap-3 sm:text-sm">
               <span>{now ? formatDate(now.toISOString(), { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Memuat tanggal"}</span>
-              <span className="tv-target-time font-mono text-xl font-semibold tracking-tight text-[#0f052c] sm:text-2xl">
+              <span className="tv-target-time text-xl font-medium tracking-tight text-[#0f052c] tabular-nums sm:text-2xl">
                 {now ? formatClock(now).slice(0, 5).replace(":", ".") : "--.--"}
               </span>
             </p>
@@ -540,84 +546,94 @@ function TvContent({ branchCode }: { branchCode: string }) {
             </div>
 
             <div className="tv-target-grid grid flex-1 gap-4 md:min-h-0 md:grid-cols-[minmax(220px,0.47fr)_minmax(0,1fr)] lg:grid-cols-[minmax(330px,430px)_minmax(0,1fr)]">
-              {/* LEFT COLUMN: Antrian + Harga Jual */}
+              {/* LEFT COLUMN: Antrian + Harga Beli */}
               <div className="tv-target-left flex flex-col gap-3.5 md:min-h-0">
                 <section
                   aria-label="Antrian"
                   aria-live="polite"
                   className={cx(
-                    "tv-target-queue relative flex shrink-0 flex-col gap-3.5 overflow-hidden rounded-[1.5rem] border border-[#dfd8fb] bg-gradient-to-b from-white via-white to-[#f7f4ff] px-5 py-4 shadow-[0_20px_44px_-18px_rgba(55,31,118,0.22),0_4px_12px_rgba(15,5,44,0.05),inset_0_1px_0_#ffffff] sm:px-6",
+                    "tv-target-queue tv-v1-glass relative flex flex-1 flex-col justify-center gap-4 overflow-hidden rounded-[2rem] px-5 py-5 sm:px-8 sm:py-6",
                     callFlash && "tv-v1-ring border-[#b78e1a]"
                   )}
                 >
-                  <div className="tv-target-queue-main flex flex-col items-center text-center">
-                    <span className="tv-target-ticket-label text-xs font-medium tracking-normal text-[#737373] sm:text-sm">
+                  <div className="tv-target-queue-main flex flex-col items-center gap-1.5 text-center">
+                    <span className="tv-target-ticket-label text-xs font-normal tracking-normal text-[#525252] sm:text-base">
                       Nomor antrian
                     </span>
-                    <p
-                      key={activeCall ? `${activeCall.id}-${activeCall.call_count}` : "empty"}
-                      className={cx(
-                        "tv-target-ticket-code mt-1.5 font-mono text-6xl font-bold leading-none tracking-[-0.04em] text-[#5532aa] drop-shadow-[0_6px_18px_rgba(85,50,170,0.16)] sm:text-[5.5rem] xl:text-[6.25rem]",
-                        callFlash && "tv-v1-call"
-                      )}
-                    >
-                      {activeCall ? activeCall.ticket_code : "---"}
-                    </p>
-                    <p className={cx("tv-target-counter mt-2 inline-flex items-center gap-2.5 px-2 py-0.5 text-xl font-bold text-[#8f670c] sm:text-2xl", callFlash && "tv-v1-call")}>
-                      <span aria-hidden="true" className="tv-target-counter-rule h-[2.5px] w-5 rounded-full bg-[#8f670c]" />
-                      <span>{activeCall ? activeCall.counter_name || "Counter" : "Menunggu"}</span>
-                      <span aria-hidden="true" className="tv-target-counter-rule h-[2.5px] w-5 rounded-full bg-[#8f670c]" />
-                    </p>
+                    {activeCall ? (
+                      <>
+                        <p
+                          key={`${activeCall.id}-${activeCall.call_count}`}
+                          className={cx(
+                            "tv-target-ticket-code mt-1 text-6xl font-semibold leading-none tracking-[-0.03em] text-[#371f76] tabular-nums sm:text-[5.5rem] xl:text-[6.75rem]",
+                            callFlash && "tv-v1-call"
+                          )}
+                        >
+                          {activeCall.ticket_code}
+                        </p>
+                        <p className={cx("tv-target-counter mt-1 inline-flex items-center gap-3 text-xl font-bold text-[#724f10] sm:text-2xl", callFlash && "tv-v1-call")}>
+                          <span aria-hidden="true" className="tv-target-counter-rule h-[3px] w-7 rounded-full bg-[#724f10]" />
+                          <span>{activeCall.counter_name || "Counter"}</span>
+                          <span aria-hidden="true" className="tv-target-counter-rule h-[3px] w-7 rounded-full bg-[#724f10]" />
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="tv-target-ticket-code mt-1 text-6xl font-semibold leading-none tracking-[-0.03em] text-[#d7d4fc] tabular-nums sm:text-[5.5rem] xl:text-[6.75rem]">
+                          ---
+                        </p>
+                        <p className="tv-target-counter mt-1 text-lg font-bold text-[#525252] sm:text-2xl">
+                          Belum ada nomor yang dipanggil
+                        </p>
+                      </>
+                    )}
                   </div>
 
-                  <div className="tv-target-queue-list grid grid-cols-[130px_minmax(0,1fr)] gap-3.5 rounded-2xl border border-[#eceafe] bg-[#f8f7fe] px-4 py-2.5 shadow-[inset_0_1px_2px_rgba(15,5,44,0.04)]">
-                    <div className="tv-target-queue-next flex flex-col gap-0.5">
-                      <h2 className="tv-target-section-title text-[11px] font-medium text-[#525252] sm:text-xs">Antrian berikutnya</h2>
-                      <ul className="tv-target-ticket-list flex flex-wrap items-stretch gap-3">
-                        {nextTickets.length ? (
-                          nextTickets.map((item, idx) => (
+                  <div className="tv-target-queue-list flex flex-col gap-3.5 border-t border-[#eceafe] pt-4">
+                    <div className="tv-target-queue-next flex flex-col gap-1.5">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <h2 className="tv-target-section-title text-xs font-normal text-[#525252] sm:text-sm">Antrian berikutnya</h2>
+                        <span className="tv-target-waiting-badge inline-flex h-7 items-center whitespace-nowrap rounded-full border border-[#d7d4fc] bg-[#eceafe] px-3 text-xs font-medium text-[#371f76] sm:text-sm">
+                          {display?.next.length ?? 0} antrian menunggu
+                        </span>
+                      </div>
+                      {nextTickets.length ? (
+                        <ul className="tv-target-ticket-list flex flex-wrap items-center gap-6 sm:gap-8">
+                          {nextTickets.map((item, idx) => (
                             <li key={`${item.service_code}-${idx}`}>
-                              <span className="tv-target-queue-code whitespace-nowrap font-mono text-xl font-semibold text-[#0f052c] sm:text-2xl">
+                              <span className="tv-target-queue-code whitespace-nowrap text-xl font-medium text-[#0f052c] tabular-nums sm:text-2xl">
                                 {item.ticket_code}
                               </span>
                             </li>
-                          ))
-                        ) : (
-                          <li className="flex h-7 items-center gap-1.5" aria-label="Kosong">
-                            <span className="h-[3px] w-3.5 rounded-full bg-purple-200" />
-                            <span className="h-[3px] w-3.5 rounded-full bg-purple-200" />
-                            <span className="h-[3px] w-3.5 rounded-full bg-purple-200" />
-                          </li>
-                        )}
-                      </ul>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="tv-target-queue-code text-xl font-medium text-[#0f052c] sm:text-2xl">-</p>
+                      )}
                     </div>
-                    <div className="tv-target-queue-recent flex flex-col gap-0.5 border-l border-[#e3dffb] pl-3.5">
-                      <h2 className="tv-target-section-title text-[11px] font-medium text-[#525252] sm:text-xs">Panggilan terakhir</h2>
-                      <ul className="tv-target-ticket-list flex flex-wrap items-stretch gap-3">
-                        {recentCalls.length ? (
-                          recentCalls.map((item, idx) => (
-                            <li key={item.id} className="flex items-stretch gap-3">
-                              {idx > 0 ? <span role="presentation" aria-hidden="true" className="w-px self-stretch bg-[#dcd7fa]" /> : null}
-                              <span className="tv-target-queue-code whitespace-nowrap font-mono text-xl font-semibold text-[#0f052c] sm:text-2xl">
+                    <div role="presentation" className="h-px bg-[#eceafe]" />
+                    <div className="tv-target-queue-recent flex flex-col gap-1.5">
+                      <h2 className="tv-target-section-title text-xs font-normal text-[#525252] sm:text-sm">Panggilan terakhir</h2>
+                      {recentCalls.length ? (
+                        <ul className="tv-target-ticket-list flex flex-wrap items-center gap-6 sm:gap-8">
+                          {recentCalls.map((item) => (
+                            <li key={item.id}>
+                              <span className="tv-target-queue-code whitespace-nowrap text-xl font-medium text-[#0f052c] tabular-nums sm:text-2xl">
                                 {item.ticket_code}
                               </span>
                             </li>
-                          ))
-                        ) : (
-                          <li className="flex h-7 items-center gap-1.5" aria-label="Kosong">
-                            <span className="h-[3px] w-3.5 rounded-full bg-purple-200" />
-                            <span className="h-[3px] w-3.5 rounded-full bg-purple-200" />
-                            <span className="h-[3px] w-3.5 rounded-full bg-purple-200" />
-                          </li>
-                        )}
-                      </ul>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="tv-target-queue-code text-xl font-medium text-[#0f052c] sm:text-2xl">-</p>
+                      )}
                     </div>
                   </div>
                 </section>
 
                 <section
                   aria-label="Harga beli per gram"
-                  className="tv-target-buyback tv-v1-glass flex flex-col gap-2 rounded-[1.5rem] border border-white/90 px-5 py-3.5 shadow-[0_18px_42px_-18px_rgba(39,19,88,0.16),0_2px_8px_rgba(15,5,44,0.04)] sm:px-6 sm:py-4 md:min-h-0"
+                  className="tv-target-buyback tv-v1-glass flex shrink-0 flex-col gap-2 rounded-[1.5rem] px-5 py-4 sm:px-7 sm:py-5 md:min-h-0"
                 >
                   <div className="flex shrink-0 items-baseline justify-between gap-2">
                     <h2 className="tv-target-buyback-title text-base font-bold text-[#0f052c] sm:text-lg">
@@ -628,10 +644,10 @@ function TvContent({ branchCode }: { branchCode: string }) {
                     <ul className="tv-target-buyback-list flex flex-col divide-y divide-[#eceafe]">
                       {buybackItems.map((row, idx) => (
                         <li key={`${row.produk}-${idx}`} className="tv-target-buyback-row flex items-baseline justify-between gap-3 py-1.5">
-                          <span className="tv-target-buyback-name truncate text-sm font-medium text-[#525252] sm:text-[0.9375rem]" title={row.produk}>
+                          <span className="tv-target-buyback-name truncate text-sm font-normal text-[#525252] sm:text-base" title={row.produk}>
                             {formatGoldProductName(row.produk)}
                           </span>
-                          <span className="tv-target-buyback-value shrink-0 font-mono text-sm font-bold text-[#371f76] sm:text-base">
+                          <span className="tv-target-buyback-value shrink-0 text-sm font-medium text-[#0f052c] tabular-nums sm:text-lg">
                             {formatRpPrice(row.harga_format, row.harga)}
                           </span>
                         </li>
@@ -645,11 +661,14 @@ function TvContent({ branchCode }: { branchCode: string }) {
                 </section>
               </div>
 
-              {/* RIGHT COLUMN: Video Perusahaan + Harga Emas Per Karat */}
+              {/* RIGHT COLUMN: Video Perusahaan + Harga Emas Per Karat / LM REI */}
               <div className="tv-target-right flex min-w-0 flex-col gap-3.5 md:min-h-0">
                 <section
                   aria-label={showChartSlide ? "Grafik harga LM Raja Emas Indonesia" : "Video perusahaan"}
-                  className="tv-target-video relative flex aspect-video min-h-[200px] flex-1 overflow-hidden rounded-[1.5rem] md:aspect-auto md:min-h-0"
+                  className={cx(
+                    "tv-target-video relative flex aspect-video min-h-[200px] flex-1 overflow-hidden rounded-[2rem] md:aspect-auto md:min-h-0",
+                    showChartSlide && "tv-v1-swap"
+                  )}
                 >
                   <div
                     className={cx(
@@ -657,7 +676,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
                       showChartSlide ? "-translate-x-1/2" : "translate-x-0",
                     )}
                   >
-                    <div className="h-full w-1/2 shrink-0 overflow-hidden rounded-[1.5rem] border border-[#4c2e8a]/35 bg-[#120729] text-[#eceafe] shadow-[0_22px_50px_-18px_rgba(39,19,88,0.48),inset_0_1px_0_rgba(255,255,255,0.16)]">
+                    <div className="h-full w-1/2 shrink-0 overflow-hidden rounded-[2rem] bg-[rgba(39,19,88,0.9)] text-[#eceafe]">
                       {display && hasVideo ? (
                         youtubeEmbedUrl ? (
                           <iframe
@@ -701,29 +720,33 @@ function TvContent({ branchCode }: { branchCode: string }) {
                           />
                         )
                       ) : (
-                        <div className="tv-target-video-empty flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#2b155e] via-[#210f4a] to-[#160836] px-6 text-center text-[#eceafe]">
-                          <span className="tv-target-play-icon flex h-[74px] w-[74px] items-center justify-center rounded-full border border-white/30 bg-white/[0.14] text-white shadow-[0_10px_30px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.3)] backdrop-blur-md">
+                        <div className="tv-target-video-empty flex h-full w-full flex-col items-center justify-center gap-3.5 bg-[rgba(39,19,88,0.9)] px-6 text-center text-[#eceafe]">
+                          <span className="tv-target-play-icon flex h-[72px] w-[72px] items-center justify-center rounded-full border border-white/30 bg-white/[0.16] text-white">
                             <Icon name="play" size="lg" />
                           </span>
+                          <span className="tv-target-video-title text-base font-normal text-[#eceafe]">Video perusahaan</span>
                         </div>
                       )}
                     </div>
-                    <div className="h-full w-1/2 shrink-0 overflow-hidden rounded-[1.5rem] border border-white/90">
-                      <TvGoldChart history={display?.gold_price_history ?? []} />
+                    <div className="h-full w-1/2 shrink-0 overflow-hidden rounded-[2rem]">
+                      <TvGoldChart history={display?.gold_price_history ?? []} active={showChartSlide} />
                     </div>
                   </div>
                 </section>
 
                 <section
                   aria-label="Informasi harga"
-                  className="tv-target-karat tv-v1-glass flex shrink-0 flex-col gap-2 rounded-[1.5rem] border border-white/90 px-5 py-3.5 shadow-[0_18px_42px_-18px_rgba(39,19,88,0.16),0_2px_8px_rgba(15,5,44,0.04)] sm:px-6 sm:py-4"
+                  className={cx(
+                    "tv-target-karat tv-v1-glass flex shrink-0 flex-col gap-3 rounded-[1.5rem] px-5 py-4 sm:px-8 sm:py-5",
+                    activeBottomTab === "lm_rei" && "tv-v1-swap"
+                  )}
                 >
                   <div className="tv-target-karat-header flex flex-wrap items-center justify-between gap-2">
-                    <ul className="flex items-center gap-6" aria-label="Kategori harga">
+                    <ul className="flex items-center gap-8" aria-label="Kategori harga">
                       <li className="relative pb-2">
                         <span
                           className={cx(
-                            "text-base font-bold transition-colors duration-300 sm:text-lg",
+                            "tv-target-karat-title text-base font-bold transition-colors duration-300 sm:text-xl",
                             activeBottomTab === "karat" ? "text-[#0f052c]" : "text-[#737373]",
                           )}
                         >
@@ -741,7 +764,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
                         <li className="relative pb-2">
                           <span
                             className={cx(
-                              "tv-target-karat-title text-base font-bold transition-colors duration-300 sm:text-lg",
+                              "tv-target-karat-title text-base font-bold transition-colors duration-300 sm:text-xl",
                               activeBottomTab === "lm_rei" ? "text-[#0f052c]" : "text-[#737373]",
                             )}
                           >
@@ -758,8 +781,8 @@ function TvContent({ branchCode }: { branchCode: string }) {
                       ) : null}
                     </ul>
                     {(activeBottomTab === "lm_rei" ? display?.lm_rei_prices?.updated_at : display?.gold_prices?.diperbarui) ? (
-                      <span className="tv-target-updated inline-flex h-7 items-center gap-1.5 rounded-full border border-[#ead48e] bg-gradient-to-r from-[#fbf7ec] to-[#f6efd9] px-3 text-xs font-semibold text-[#4a2f0c] shadow-sm">
-                        <Icon name="refresh" className="text-[#966E0E]" />
+                      <span className="tv-target-updated inline-flex h-8 items-center gap-1.5 rounded-full border border-[#ead48e] bg-[rgba(246,239,217,0.85)] px-3 text-xs font-medium text-[#4a2f0c] sm:text-sm">
+                        <Icon name="refresh" className="text-[#4a2f0c]" />
                         Diperbarui{" "}
                         {formatTime(
                           (activeBottomTab === "lm_rei" ? display?.lm_rei_prices?.updated_at : display?.gold_prices?.diperbarui) ?? "",
@@ -769,32 +792,36 @@ function TvContent({ branchCode }: { branchCode: string }) {
                   </div>
 
                   {activeBottomTab === "lm_rei" ? (
-                    <div className="tv-target-karat-rows flex flex-col">
+                    <div key="lm-tab" className="tv-target-karat-rows flex flex-col">
                       {lmReiRows.map((rowGroup, rowIdx) => (
-                        <div key={`lm-row-${rowIdx}`} className="tv-target-karat-row flex flex-col">
+                        <div
+                          key={`lm-row-${rowIdx}`}
+                          className="tv-target-karat-row tv-row-in flex flex-col"
+                          style={{ animationDelay: `${(rowIdx * 0.09 + 0.15).toFixed(2)}s` }}
+                        >
                           {rowIdx > 0 ? <div role="presentation" aria-hidden="true" className="my-1 h-px bg-[#eceafe]" /> : null}
-                          <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3 md:grid-cols-5">
+                          <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3 md:grid-cols-5 md:gap-x-6">
                             {rowGroup.map((item) => {
                               const isKitkat = item.code === "LMK-20";
                               return (
                                 <div
                                   key={item.code}
                                   className={cx(
-                                    "tv-target-karat-cell flex min-w-0 flex-col justify-center rounded-xl border px-2.5 py-1",
+                                    "tv-target-karat-cell flex min-w-0 flex-col justify-center rounded-xl px-2.5 py-1",
                                     isKitkat
-                                      ? "border-[#ead48e] bg-gradient-to-br from-[#fbf7ec] to-[#f6efd9] shadow-[0_4px_12px_-8px_rgba(150,110,14,0.45)]"
-                                      : "border-transparent bg-white/45",
+                                      ? "border border-[#ead48e] bg-[rgba(246,239,217,0.85)]"
+                                      : "border border-transparent",
                                   )}
                                 >
                                   <span
                                     className={cx(
-                                      "tv-target-karat-name truncate text-xs sm:text-[0.8125rem]",
-                                      isKitkat ? "font-bold text-[#966E0E]" : "font-medium text-[#525252]",
+                                      "tv-target-karat-name truncate text-xs sm:text-[0.9375rem]",
+                                      isKitkat ? "font-semibold text-[#724f10]" : "font-normal text-[#525252]",
                                     )}
                                   >
                                     {formatLmReiLabel(item)}
                                   </span>
-                                  <span className="tv-target-karat-value whitespace-nowrap font-mono text-sm font-bold text-[#371f76] sm:text-[0.9375rem]">
+                                  <span className="tv-target-karat-value whitespace-nowrap text-sm font-medium text-[#0f052c] tabular-nums sm:text-xl">
                                     {formatRpPrice(item.price_format, item.price)}
                                   </span>
                                 </div>
@@ -805,34 +832,38 @@ function TvContent({ branchCode }: { branchCode: string }) {
                       ))}
                     </div>
                   ) : karatRows.length ? (
-                    <div className="tv-target-karat-rows flex flex-col">
+                    <div key="karat-tab" className="tv-target-karat-rows flex flex-col">
                       {karatRows.map((rowGroup, rowIdx) => (
-                        <div key={`karat-row-${rowIdx}`} className="tv-target-karat-row flex flex-col">
+                        <div
+                          key={`karat-row-${rowIdx}`}
+                          className="tv-target-karat-row tv-row-in flex flex-col"
+                          style={{ animationDelay: `${(rowIdx * 0.09 + 0.15).toFixed(2)}s` }}
+                        >
                           {rowIdx > 0 ? <div role="presentation" aria-hidden="true" className="my-1 h-px bg-[#eceafe]" /> : null}
-                          <div className="tv-target-karat-items grid grid-cols-3 gap-x-3 gap-y-1.5 sm:grid-cols-4 md:grid-cols-7">
+                          <div className="tv-target-karat-items grid grid-cols-3 gap-x-3 gap-y-1.5 sm:grid-cols-4 md:grid-cols-7 md:gap-x-4">
                             {rowGroup.map((row, idx) => {
                               const isFirst = rowIdx === 0 && idx === 0;
                               return (
                                 <div
                                   key={`${row.produk}-${idx}`}
                                   className={cx(
-                                    "tv-target-karat-cell flex min-w-0 flex-col justify-center rounded-xl border px-2.5 py-1",
+                                    "tv-target-karat-cell flex min-w-0 flex-col justify-center rounded-xl px-2.5 py-1",
                                     isFirst
-                                      ? "border-[#ead48e] bg-gradient-to-br from-[#fbf7ec] to-[#f6efd9] shadow-[0_4px_12px_-8px_rgba(150,110,14,0.45)]"
-                                      : "border-transparent bg-white/45"
+                                      ? "border border-[#ead48e] bg-[rgba(246,239,217,0.85)]"
+                                      : "border border-transparent"
                                   )}
                                 >
                                   <span
                                     className={cx(
-                                      "tv-target-karat-name truncate text-xs sm:text-[0.8125rem]",
-                                      isFirst ? "font-bold text-[#966E0E]" : "font-medium text-[#525252]"
+                                      "tv-target-karat-name truncate text-xs sm:text-[0.9375rem]",
+                                      isFirst ? "font-semibold text-[#724f10]" : "font-normal text-[#525252]"
                                     )}
                                     title={formatGoldProductName(row.produk)}
                                   >
                                     {formatGoldProductName(row.produk)}
                                   </span>
-                                  <span className="tv-target-karat-value whitespace-nowrap font-mono text-sm font-bold text-[#371f76] sm:text-[0.9375rem]">
-                                    {formatKaratPrice(row.harga_format || goldCurrency.format(row.harga))}
+                                  <span className="tv-target-karat-value whitespace-nowrap text-sm font-medium text-[#0f052c] tabular-nums sm:text-xl">
+                                    {formatRpPrice(row.harga_format, row.harga)}
                                   </span>
                                 </div>
                               );

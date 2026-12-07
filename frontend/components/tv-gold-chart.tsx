@@ -4,6 +4,7 @@ import type { GoldPriceHistoryPoint } from "@/lib/types";
 
 interface TvGoldChartProps {
   history: GoldPriceHistoryPoint[];
+  active?: boolean;
 }
 
 function formatRupiah(value: number): string {
@@ -40,7 +41,7 @@ function computeChange(values: number[]) {
   };
 }
 
-export function TvGoldChart({ history }: TvGoldChartProps) {
+export function TvGoldChart({ history, active = false }: TvGoldChartProps) {
   if (!history.length) {
     return (
       <div className="tv-v1-glass flex h-full w-full items-center justify-center rounded-[1.5rem] border border-white/90 px-6 text-center text-sm font-semibold text-[#525252]">
@@ -86,37 +87,37 @@ export function TvGoldChart({ history }: TvGoldChartProps) {
   return (
     <section
       aria-label="Grafik harga LM Raja Emas Indonesia"
-      className="tv-v1-glass flex h-full w-full flex-col gap-3 rounded-[1.5rem] border border-white/90 px-5 py-4 text-[#0f052c] shadow-[0_18px_42px_-18px_rgba(39,19,88,0.16),0_2px_8px_rgba(15,5,44,0.04)] sm:px-7 sm:py-5"
+      className="tv-v1-glass flex h-full w-full flex-col gap-3 rounded-[1.5rem] px-5 py-4 text-[#0f052c] sm:rounded-[2rem] sm:px-8 sm:py-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base font-bold leading-6 sm:text-lg">
+        <h2 className="text-base font-bold leading-6 sm:text-xl">
           Grafik LM Raja Emas Indonesia{" "}
           <span className="text-xs font-normal text-[#737373]">(per gram)</span>
         </h2>
-        <p className="text-xs font-medium text-[#525252] sm:text-sm">
+        <p className="text-xs font-normal text-[#525252] sm:text-sm">
           {points.length > 1 ? `${points.length} hari terakhir` : "Hari ini"}
         </p>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row lg:gap-7">
-        <div className="flex shrink-0 flex-col justify-center gap-3.5 lg:w-[245px]">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row lg:gap-8">
+        <div className="flex shrink-0 flex-col justify-center gap-3.5 lg:w-[260px]">
           <div className="flex flex-col gap-1">
-            <p className="flex items-center gap-2 text-xs font-medium text-[#525252] sm:text-sm">
-              <span aria-hidden="true" className="h-1 w-5 rounded-full bg-[#5532aa]" />
+            <p className="flex items-center gap-2.5 text-xs font-normal text-[#525252] sm:text-base">
+              <span aria-hidden="true" className="h-1 w-5 rounded-full bg-[#371f76]" />
               LM Raja Emas 1g hari ini
             </p>
-            <p className="text-2xl font-semibold tracking-tight text-[#5532aa] tabular-nums sm:text-3xl">
+            <p className="text-2xl font-medium tracking-tight text-[#371f76] tabular-nums sm:text-[2.25rem] sm:leading-[1.2]">
               Rp{formatRupiah(jualToday)}
             </p>
-            <p className="flex items-center gap-1.5 text-xs font-medium sm:text-[13px]" style={{ color: jualChange.color }}>
+            <p className="flex items-center gap-1.5 text-xs font-medium sm:text-sm" style={{ color: jualChange.color }}>
               {jualChange.hasPrev ? (
                 jualChange.up ? (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M3 17l6 -6l4 4l8 -8" />
                     <path d="M14 7l7 0l0 7" />
                   </svg>
                 ) : (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M3 7l6 6l4 -4l8 8" />
                     <path d="M21 10l0 7l-7 0" />
                   </svg>
@@ -127,25 +128,25 @@ export function TvGoldChart({ history }: TvGoldChartProps) {
             </p>
           </div>
 
-          <div role="presentation" className="h-px bg-[#ede9fe]" />
+          <div role="presentation" className="h-px bg-[#eceafe]" />
 
           <div className="flex flex-col gap-1">
-            <p className="flex items-center gap-2 text-xs font-medium text-[#525252] sm:text-sm">
-              <span aria-hidden="true" className="h-1 w-5 rounded-full bg-[#b98a12]" />
+            <p className="flex items-center gap-2.5 text-xs font-normal text-[#525252] sm:text-base">
+              <span aria-hidden="true" className="h-1 w-5 rounded-full bg-[#b78e1a]" />
               Kitkat Gold / gram hari ini
             </p>
-            <p className="text-2xl font-semibold tracking-tight text-[#0f052c] tabular-nums sm:text-3xl">
+            <p className="text-2xl font-medium tracking-tight text-[#0f052c] tabular-nums sm:text-[2.25rem] sm:leading-[1.2]">
               Rp{formatRupiah(beliToday)}
             </p>
-            <p className="flex items-center gap-1.5 text-xs font-medium sm:text-[13px]" style={{ color: beliChange.color }}>
+            <p className="flex items-center gap-1.5 text-xs font-medium sm:text-sm" style={{ color: beliChange.color }}>
               {beliChange.hasPrev ? (
                 beliChange.up ? (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M3 17l6 -6l4 4l8 -8" />
                     <path d="M14 7l7 0l0 7" />
                   </svg>
                 ) : (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M3 7l6 6l4 -4l8 8" />
                     <path d="M21 10l0 7l-7 0" />
                   </svg>
@@ -157,19 +158,19 @@ export function TvGoldChart({ history }: TvGoldChartProps) {
           </div>
         </div>
 
-        <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center pb-14 pr-2 sm:pb-16">
+        <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center">
           <svg
             role="img"
             aria-label="Grafik harga LM Raja Emas Indonesia"
             viewBox="0 0 740 340"
-            className="h-full max-h-[300px] w-full overflow-visible tabular-nums"
+            className="h-full max-h-full w-full overflow-visible tabular-nums"
           >
-            <g stroke="#e9e2fb" strokeWidth="1">
+            <g stroke="#eceafe" strokeWidth="1">
               {yTicks.map((tick) => (
                 <line key={tick.y} x1="84" y1={tick.y} x2="716" y2={tick.y} />
               ))}
             </g>
-            <g fill="#525252" fontSize="13" textAnchor="end">
+            <g fill="#525252" fontSize="14" textAnchor="end">
               {yTicks.map((tick) => (
                 <text key={tick.y} x="72" y={tick.y + 4}>
                   {tick.label}
@@ -181,42 +182,48 @@ export function TvGoldChart({ history }: TvGoldChartProps) {
               y1="16"
               x2="716"
               y2="300"
-              stroke="#c4b5fd"
+              stroke="#b3abf2"
               strokeWidth="1.5"
               strokeDasharray="4 5"
             />
             {points.length > 1 ? (
               <>
                 <path
+                  key={`beli-${active ? "on" : "off"}`}
+                  className={active ? "tv-chart-draw" : undefined}
                   d={buildPath(beliSeries)}
                   fill="none"
-                  stroke="#b98a12"
+                  stroke="#b78e1a"
                   strokeWidth="3"
                   strokeLinecap="round"
                   strokeLinejoin="round"
+                  pathLength={1000}
                 />
                 <path
+                  key={`jual-${active ? "on" : "off"}`}
+                  className={active ? "tv-chart-draw" : undefined}
                   d={buildPath(jualSeries)}
                   fill="none"
-                  stroke="#5532aa"
+                  stroke="#371f76"
                   strokeWidth="3"
                   strokeLinecap="round"
                   strokeLinejoin="round"
+                  pathLength={1000}
                 />
               </>
             ) : null}
-            <circle cx="716" cy={yOf(beliToday)} r="7" fill="#b98a12" stroke="#fff" strokeWidth="3" />
-            <circle cx="716" cy={yOf(jualToday)} r="7" fill="#5532aa" stroke="#fff" strokeWidth="3" />
-            <g fontSize="14" textAnchor="middle">
+            <circle cx="716" cy={yOf(beliToday)} r="7" fill="#b78e1a" stroke="#fff" strokeWidth="3" />
+            <circle cx="716" cy={yOf(jualToday)} r="7" fill="#371f76" stroke="#fff" strokeWidth="3" />
+            <g fontSize="15" textAnchor="middle">
               {points.map((pt, idx) => {
                 const isLast = idx === points.length - 1;
                 return (
                   <text
                     key={pt.date}
                     x={xOf(idx)}
-                    y="328"
-                    fill={isLast ? "#5532aa" : "#525252"}
-                    fontWeight={isLast ? "600" : "400"}
+                    y="330"
+                    fill={isLast ? "#371f76" : "#525252"}
+                    fontWeight={isLast ? "500" : "400"}
                   >
                     {formatDayLabel(pt.date, isLast)}
                   </text>
