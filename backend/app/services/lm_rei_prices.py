@@ -15,13 +15,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import get_settings
 from ..database import SessionLocal
-from ..models import GoldPriceSnapshot
+from ..models import Branch, GoldPriceSnapshot
 from .realtime import hub
 
 logger = logging.getLogger("antrian.lm_rei_prices")
 
 DEFAULT_LM_REI_SHEET_URL = (
-    "https://docs.google.com/spreadsheets/d/1hz_16R3D4WdrdiUbUiSIOXydm0z9uzOeEpTsK2gVj24/export?format=csv&gid=0"
+    "https://docs.google.com/spreadsheets/d/1WjX2xhlD7WjdtNHKHoDzGivDxYa4x6chJ5XF_GnTywc/export?format=csv&gid=0"
 )
 
 TARGET_LM_REI_ORDER: tuple[str, ...] = (
@@ -131,6 +131,7 @@ def parse_lm_rei_csv(csv_text: str) -> list[dict[str, Any]]:
         name = cells[code_idx + 1] if len(cells) > code_idx + 1 and cells[code_idx + 1] else default_name
         weight = _parse_weight(cells[code_idx + 2], default_weight) if len(cells) > code_idx + 2 else default_weight
         price = _parse_price_int(cells[code_idx + 3]) if len(cells) > code_idx + 3 else None
+        buyback_price = _parse_price_int(cells[code_idx + 4]) if len(cells) > code_idx + 4 else None
         if price is None:
             for extra in cells[code_idx + 2 :]:
                 candidate = _parse_price_int(extra)
@@ -139,13 +140,17 @@ def parse_lm_rei_csv(csv_text: str) -> list[dict[str, Any]]:
                     break
         if price is None:
             continue
-        found[code] = {
+        item_data: dict[str, Any] = {
             "code": code,
             "name": name,
             "weight_grams": weight,
             "price": price,
             "price_format": _format_rupiah(price),
         }
+        if buyback_price is not None and buyback_price > 0:
+            item_data["buyback_price"] = buyback_price
+            item_data["buyback_price_format"] = _format_rupiah(buyback_price)
+        found[code] = item_data
 
     return [found[code] for code in TARGET_LM_REI_ORDER if code in found]
 
@@ -257,11 +262,22 @@ async def get_lm_rei_prices(
                     except Exception:
                         pass
                 changed = await _upsert_lm_rei_snapshot(db, payload)
-                if changed and redis_client is not None:
+                if changed:
+                    if redis_client is not None:
+                        try:
+                            keys = [k async for k in redis_client.scan_iter("antrian:cache:display:*")]
+                            if keys:
+                                await redis_client.delete(*keys)
+                        except Exception:
+                            pass
                     try:
-                        keys = [k async for k in redis_client.scan_iter("antrian:cache:display:*")]
-                        if keys:
-                            await redis_client.delete(*keys)
+                        if db is not None:
+                            codes = list((await db.execute(select(Branch.code).where(Branch.active.is_(True)))).scalars())
+                        else:
+                            async with SessionLocal() as own_db:
+                                codes = list((await own_db.execute(select(Branch.code).where(Branch.active.is_(True)))).scalars())
+                        for code in codes:
+                            await hub.publish(f"display.{code}", "display_updated", {"reason": "lm_rei_prices_updated"})
                     except Exception:
                         pass
                 return payload
@@ -272,6 +288,7 @@ async def get_lm_rei_prices(
     db_snapshot = await _read_latest_lm_rei_from_db(db)
     if db_snapshot is not None:
         result = {**db_snapshot, "source": "db_cache"}
+        await _upsert_lm_rei_snapshot(db, result)
         _MEM_CACHE["data"] = result
         _MEM_CACHE["expires_at"] = now + 30.0
         return result
@@ -302,7 +319,10 @@ def _extract_lm_rei_chart_points(payload: dict[str, Any]) -> tuple[int, int] | N
     jual = int(lmb1.get("price") or 0)
     if jual <= 0:
         return None
-    if lmk20 and int(lmk20.get("price") or 0) > 0:
+    buyback_raw = lmb1.get("buyback_price")
+    if isinstance(buyback_raw, (int, float)) and int(buyback_raw) > 0:
+        beli = int(buyback_raw)
+    elif lmk20 and int(lmk20.get("price") or 0) > 0:
         beli = round(int(lmk20["price"]) / 20)
     else:
         beli = jual

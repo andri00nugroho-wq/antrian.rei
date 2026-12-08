@@ -141,7 +141,7 @@ export function TvGoldChart({ history, active = false }: TvGoldChartProps) {
           <div className="flex flex-col gap-1">
             <p className="flex items-center gap-2.5 text-xs font-normal text-[#525252] sm:text-base">
               <span aria-hidden="true" className="h-1 w-5 rounded-full bg-[#371f76]" />
-              LM Raja Emas 1g hari ini
+              Harga LM 24K 1g hari ini
             </p>
             <p className="text-2xl font-medium tracking-tight text-[#371f76] tabular-nums sm:text-[2.25rem] sm:leading-[1.2]">
               Rp{formatRupiah(jualToday)}
@@ -170,7 +170,7 @@ export function TvGoldChart({ history, active = false }: TvGoldChartProps) {
           <div className="flex flex-col gap-1">
             <p className="flex items-center gap-2.5 text-xs font-normal text-[#525252] sm:text-base">
               <span aria-hidden="true" className="h-1 w-5 rounded-full bg-[#b78e1a]" />
-              Kitkat Gold / gram hari ini
+              Harga buyback hari ini
             </p>
             <p className="text-2xl font-medium tracking-tight text-[#0f052c] tabular-nums sm:text-[2.25rem] sm:leading-[1.2]">
               Rp{formatRupiah(beliToday)}
