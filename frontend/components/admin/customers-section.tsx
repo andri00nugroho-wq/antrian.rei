@@ -236,6 +236,7 @@ export function TicketDetailModal({ ticket, onClose }: { ticket: Ticket; onClose
     { label: "Waktu ambil tiket", value: formatDateTime(ticket.queued_at) },
     { label: "Durasi pelayanan", value: formatServiceDuration(ticket) },
     { label: "Status", value: <TicketBadge status={ticket.status} /> },
+    ...(ticket.xrf_result ? [{ label: "Keterangan / Hasil XRF", value: ticket.xrf_result }] : []),
   ];
 
   return (

@@ -379,8 +379,10 @@ async def cancel_service(
 ):
     ticket = await load_ticket(db, ticket_id, branch_id=user.branch_id)
     authorize_ticket(user, ticket)
-    reason = (payload.reason or "").strip() if payload and payload.reason else "Hanya tanya harga"
+    reason = (payload.reason or "").strip() if payload and payload.reason else "Customer tidak jadi"
     ticket.transaction_outcome = "no_transaction"
+    if not ticket.xrf_result:
+        ticket.xrf_result = f"Tidak jadi: {reason}"
     transition(ticket, TicketStatus.CANCELLED)
     await record_ticket_activity(
         db,

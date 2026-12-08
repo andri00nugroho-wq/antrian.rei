@@ -124,6 +124,8 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
   const [skipReasonError, setSkipReasonError] = useState<string | null>(null);
   const [finishOpen, setFinishOpen] = useState(false);
   const [cancelInquiryOpen, setCancelInquiryOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelReasonError, setCancelReasonError] = useState<string | null>(null);
   const [services, setServices] = useState<Service[]>([]);
   const [now, setNow] = useState(() => Date.now());
 
@@ -196,6 +198,8 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
       setSkipOpen(false);
       setFinishOpen(false);
       setCancelInquiryOpen(false);
+      setCancelReason("");
+      setCancelReasonError(null);
       await loadDashboard(true);
     } catch (failure) {
       setActionError(errorMessage(failure));
@@ -468,9 +472,24 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
                       </div>
                     )}
                     {activeStatus === "serving" ? (
-                      <Alert tone="info" className="mt-3" title="Menunggu proses CS / XRF selesai">
-                        {crmStatus?.message || "Antrian akan selesai otomatis setelah CS menekan 'Tutup & pelanggan berikutnya' di monitor-cs."}
-                      </Alert>
+                      <>
+                        <button
+                          type="button"
+                          disabled={actionLoading !== null}
+                          onClick={() => {
+                            setCancelReason("");
+                            setCancelReasonError(null);
+                            setCancelInquiryOpen(true);
+                          }}
+                          className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-red-200 bg-red-50/70 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+                        >
+                          <Icon name="xmark" />
+                          <span>Customer tidak jadi / Batalkan</span>
+                        </button>
+                        <Alert tone="info" className="mt-3" title="Menunggu proses CS / XRF selesai">
+                          {crmStatus?.message || "Antrian akan selesai otomatis setelah CS menekan 'Tutup & pelanggan berikutnya' di monitor-cs."}
+                        </Alert>
+                      </>
                     ) : null}
                   </div>
                 </>
@@ -624,30 +643,60 @@ function CounterPanel({ session, onLogout }: { session: User; onLogout: () => vo
       </Modal>
       <Modal
         open={cancelInquiryOpen}
-        onClose={() => { if (!actionLoading) setCancelInquiryOpen(false); }}
-        title={`Batalkan pelayanan ${active?.ticket_code ?? ""}?`}
-        description="Gunakan opsi ini jika pelanggan hanya bertanya harga tanpa transaksi. Antrian akan dibatalkan dan counter kembali siap memanggil."
+        onClose={() => {
+          if (!actionLoading) {
+            setCancelInquiryOpen(false);
+            setCancelReasonError(null);
+          }
+        }}
+        title={`Customer tidak jadi (${active?.ticket_code ?? ""})?`}
+        description="Catat alasan atau keterangan kenapa customer tidak jadi bertransaksi. Antrian akan dibatalkan, dihapus dari Monitor CS, dan tetap tercatat di Admin & Superadmin."
         size="sm"
       >
-        <div className="flex justify-end gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={actionLoading !== null}
-            onClick={() => setCancelInquiryOpen(false)}
-          >
-            Kembali
-          </Button>
-          <Button
-            type="button"
-            variant="danger"
-            icon="xmark"
-            loading={actionLoading === "cancel-service"}
-            disabled={actionLoading !== null}
-            onClick={() => active && void runAction("cancel-service", active.id, { reason: "Hanya tanya harga" })}
-          >
-            Ya, Batalkan
-          </Button>
+        <div className="space-y-4">
+          <Field label="Alasan / keterangan tidak jadi" htmlFor="loket-cancel-reason" required>
+            <Textarea
+              id="loket-cancel-reason"
+              rows={3}
+              value={cancelReason}
+              onChange={(event) => {
+                setCancelReason(event.target.value);
+                if (cancelReasonError) setCancelReasonError(null);
+              }}
+              maxLength={500}
+              placeholder="Contoh: Harga belum cocok, hanya tanya harga, atau customer batal transaksi"
+            />
+          </Field>
+          {cancelReasonError ? <Alert tone="danger">{cancelReasonError}</Alert> : null}
+          <div className="grid grid-cols-2 gap-2.5">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={actionLoading !== null}
+              className="w-full rounded-full"
+              onClick={() => setCancelInquiryOpen(false)}
+            >
+              Kembali
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              icon="xmark"
+              loading={actionLoading === "cancel-service"}
+              disabled={actionLoading !== null}
+              className="w-full rounded-full"
+              onClick={() => {
+                const reason = cancelReason.trim();
+                if (!reason) {
+                  setCancelReasonError("Alasan atau keterangan tidak jadi wajib diisi.");
+                  return;
+                }
+                if (active) void runAction("cancel-service", active.id, { reason });
+              }}
+            >
+              Ya, Batalkan
+            </Button>
+          </div>
         </div>
       </Modal>
     </main>
