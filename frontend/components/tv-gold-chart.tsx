@@ -11,30 +11,66 @@ function formatRupiah(value: number): string {
   return value.toLocaleString("id-ID");
 }
 
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+
 function formatDayLabel(isoDate: string, isLast: boolean): string {
   if (isLast) return "Hari ini";
   const parsed = new Date(`${isoDate}T00:00:00+07:00`);
   if (Number.isNaN(parsed.getTime())) return isoDate;
-  const weekday = parsed.toLocaleDateString("id-ID", { weekday: "short" });
-  return `${weekday} ${parsed.getDate()}`;
+  return `${parsed.getDate()} ${SHORT_MONTHS[parsed.getMonth()]}`;
+}
+
+function buildSevenDayPoints(history: GoldPriceHistoryPoint[]): GoldPriceHistoryPoint[] {
+  const sorted = [...history].sort((a, b) => a.date.localeCompare(b.date));
+  const byDate = new Map(sorted.map((pt) => [pt.date, pt]));
+  const anchorIso = sorted[sorted.length - 1]?.date;
+  const anchorDate = anchorIso ? new Date(`${anchorIso}T00:00:00+07:00`) : new Date();
+  if (Number.isNaN(anchorDate.getTime())) return sorted.slice(-7);
+
+  const dates: string[] = [];
+  for (let offset = -6; offset <= 0; offset++) {
+    const d = new Date(anchorDate.getTime() + offset * 86_400_000);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    dates.push(`${yyyy}-${mm}-${dd}`);
+  }
+
+  let carry = sorted[0];
+  return dates.map((date) => {
+    const found = byDate.get(date);
+    if (found) {
+      carry = found;
+      return found;
+    }
+    return { date, jual: carry.jual, beli: carry.beli };
+  });
 }
 
 function computeChange(values: number[]) {
   if (values.length < 2) {
     return {
-      hasPrev: false,
+      show: false,
       up: true,
-      text: "Data hari ini",
+      text: "",
       color: "#525252",
     };
   }
   const latest = values[values.length - 1];
   const prev = values[values.length - 2];
   const diff = latest - prev;
+  if (diff === 0) {
+    return {
+      show: false,
+      up: true,
+      text: "",
+      color: "#525252",
+    };
+  }
   const pct = prev > 0 ? ((Math.abs(diff) / prev) * 100).toFixed(2).replace(".", ",") : "0,00";
-  const up = diff >= 0;
+  const up = diff > 0;
   return {
-    hasPrev: true,
+    show: true,
     up,
     text: `${up ? "Naik" : "Turun"} Rp${formatRupiah(Math.abs(diff))} (${pct}%)`,
     color: up ? "#15803d" : "#b91c1c",
@@ -50,13 +86,14 @@ export function TvGoldChart({ history, active = false }: TvGoldChartProps) {
     );
   }
 
-  const points = history.slice(-7);
+  const rawPoints = history.slice(-7);
+  const points = buildSevenDayPoints(rawPoints);
   const jualSeries = points.map((p) => p.jual);
   const beliSeries = points.map((p) => p.beli);
   const jualToday = jualSeries[jualSeries.length - 1];
   const beliToday = beliSeries[beliSeries.length - 1];
-  const jualChange = computeChange(jualSeries);
-  const beliChange = computeChange(beliSeries);
+  const jualChange = computeChange(rawPoints.map((p) => p.jual));
+  const beliChange = computeChange(rawPoints.map((p) => p.beli));
 
   const allValues = [...jualSeries, ...beliSeries];
   const rawMin = Math.min(...allValues);
@@ -95,7 +132,7 @@ export function TvGoldChart({ history, active = false }: TvGoldChartProps) {
           <span className="text-xs font-normal text-[#737373]">(per gram)</span>
         </h2>
         <p className="text-xs font-normal text-[#525252] sm:text-sm">
-          {points.length > 1 ? `${points.length} hari terakhir` : "Hari ini"}
+          7 hari terakhir
         </p>
       </div>
 
@@ -109,9 +146,9 @@ export function TvGoldChart({ history, active = false }: TvGoldChartProps) {
             <p className="text-2xl font-medium tracking-tight text-[#371f76] tabular-nums sm:text-[2.25rem] sm:leading-[1.2]">
               Rp{formatRupiah(jualToday)}
             </p>
-            <p className="flex items-center gap-1.5 text-xs font-medium sm:text-sm" style={{ color: jualChange.color }}>
-              {jualChange.hasPrev ? (
-                jualChange.up ? (
+            {jualChange.show ? (
+              <p className="flex items-center gap-1.5 text-xs font-medium sm:text-sm" style={{ color: jualChange.color }}>
+                {jualChange.up ? (
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M3 17l6 -6l4 4l8 -8" />
                     <path d="M14 7l7 0l0 7" />
@@ -121,11 +158,11 @@ export function TvGoldChart({ history, active = false }: TvGoldChartProps) {
                     <path d="M3 7l6 6l4 -4l8 8" />
                     <path d="M21 10l0 7l-7 0" />
                   </svg>
-                )
-              ) : null}
-              <span>{jualChange.text}</span>
-              {jualChange.hasPrev ? <span className="font-normal text-[#525252]">dari kemarin</span> : null}
-            </p>
+                )}
+                <span>{jualChange.text}</span>
+                <span className="font-normal text-[#525252]">dari kemarin</span>
+              </p>
+            ) : null}
           </div>
 
           <div role="presentation" className="h-px bg-[#eceafe]" />
@@ -138,9 +175,9 @@ export function TvGoldChart({ history, active = false }: TvGoldChartProps) {
             <p className="text-2xl font-medium tracking-tight text-[#0f052c] tabular-nums sm:text-[2.25rem] sm:leading-[1.2]">
               Rp{formatRupiah(beliToday)}
             </p>
-            <p className="flex items-center gap-1.5 text-xs font-medium sm:text-sm" style={{ color: beliChange.color }}>
-              {beliChange.hasPrev ? (
-                beliChange.up ? (
+            {beliChange.show ? (
+              <p className="flex items-center gap-1.5 text-xs font-medium sm:text-sm" style={{ color: beliChange.color }}>
+                {beliChange.up ? (
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M3 17l6 -6l4 4l8 -8" />
                     <path d="M14 7l7 0l0 7" />
@@ -150,11 +187,11 @@ export function TvGoldChart({ history, active = false }: TvGoldChartProps) {
                     <path d="M3 7l6 6l4 -4l8 8" />
                     <path d="M21 10l0 7l-7 0" />
                   </svg>
-                )
-              ) : null}
-              <span>{beliChange.text}</span>
-              {beliChange.hasPrev ? <span className="font-normal text-[#525252]">dari kemarin</span> : null}
-            </p>
+                )}
+                <span>{beliChange.text}</span>
+                <span className="font-normal text-[#525252]">dari kemarin</span>
+              </p>
+            ) : null}
           </div>
         </div>
 

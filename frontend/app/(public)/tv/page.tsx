@@ -16,37 +16,6 @@ function callSignature(call: CalledTicket): string {
   return `${call.id}:${call.call_count}`;
 }
 
-function getYouTubeVideoId(value: string): string | null {
-  try {
-    const url = new URL(value);
-    const hostname = url.hostname.toLowerCase().replace(/^www\./, "");
-    let id: string | null = null;
-    if (hostname === "youtu.be") id = url.pathname.split("/").filter(Boolean)[0] ?? null;
-    else if (hostname === "youtube.com" || hostname === "m.youtube.com") {
-      if (url.pathname === "/watch") id = url.searchParams.get("v");
-      else if (["/embed/", "/shorts/", "/live/"].some((prefix) => url.pathname.startsWith(prefix))) id = url.pathname.split("/")[2] ?? null;
-    }
-    return id && /^[a-zA-Z0-9_-]{6,20}$/.test(id) ? id : null;
-  } catch {
-    return null;
-  }
-}
-
-function getYouTubeEmbedUrl(id: string): string {
-  const params = new URLSearchParams({
-    autoplay: "1",
-    mute: "1",
-    loop: "1",
-    playlist: id,
-    controls: "0",
-    playsinline: "1",
-    enablejsapi: "1",
-    rel: "0",
-    iv_load_policy: "3",
-  });
-  return `https://www.youtube-nocookie.com/embed/${id}?${params.toString()}`;
-}
-
 export default function TvPage() {
   return (
     <BranchDeviceGate label="TV Display">
@@ -67,7 +36,6 @@ function TvContent({ branchCode }: { branchCode: string }) {
   const [announcement, setAnnouncement] = useState("");
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [failedVideoUrl, setFailedVideoUrl] = useState<string | null>(null);
-  const [loadedYouTubeUrl, setLoadedYouTubeUrl] = useState<string | null>(null);
   const [rightPanelMode, setRightPanelMode] = useState<"video" | "chart">("video");
   const [callFlash, setCallFlash] = useState<CalledTicket | null>(null);
   const callFlashTimer = useRef<number | null>(null);
@@ -78,7 +46,6 @@ function TvContent({ branchCode }: { branchCode: string }) {
   const serverOffset = useRef(0);
   const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const youtubeFrameRef = useRef<HTMLIFrameElement>(null);
   const videoElRef = useRef<HTMLVideoElement>(null);
 
   const loadDisplay = useCallback(async (background = false) => {
@@ -309,28 +276,14 @@ function TvContent({ branchCode }: { branchCode: string }) {
   }, []);
 
   const videoUrl = display?.tv_video.url ?? "";
-  const youtubeVideoId = display?.tv_video.enabled ? getYouTubeVideoId(videoUrl) : null;
-  const youtubeEmbedUrl = youtubeVideoId ? getYouTubeEmbedUrl(youtubeVideoId) : "";
-  const videoError = youtubeVideoId ? null : failedVideoUrl === videoUrl ? "Video tidak dapat diputar. Periksa URL dan koneksi internet TV." : null;
-  const effectiveVideoMuted = muted || isSpeaking;
+  const videoError = failedVideoUrl === videoUrl ? "Video tidak dapat diputar. Periksa file video di Superadmin." : null;
 
   useEffect(() => {
     if (videoElRef.current) {
-      videoElRef.current.muted = effectiveVideoMuted;
+      videoElRef.current.muted = true;
+      videoElRef.current.defaultMuted = true;
     }
-    const frame = youtubeFrameRef.current;
-    if (!frame || !youtubeEmbedUrl || loadedYouTubeUrl !== youtubeEmbedUrl) return;
-    frame.contentWindow?.postMessage(
-      JSON.stringify({ event: "command", func: "setMute", args: [effectiveVideoMuted] }),
-      "https://www.youtube-nocookie.com",
-    );
-    if (!effectiveVideoMuted) {
-      frame.contentWindow?.postMessage(
-        JSON.stringify({ event: "command", func: "playVideo", args: [] }),
-        "https://www.youtube-nocookie.com",
-      );
-    }
-  }, [youtubeEmbedUrl, loadedYouTubeUrl, effectiveVideoMuted]);
+  }, [rightPanelMode]);
 
   const toggleFullscreen = async () => {
     try {
@@ -436,26 +389,26 @@ function TvContent({ branchCode }: { branchCode: string }) {
           .tv-target-title-row h1 { font-size: clamp(14px, 2.2dvh, 32px); line-height: 1.25; }
           .tv-target-title-row p { font-size: clamp(10px, 1.35dvh, 18px); line-height: 1.35; }
           .tv-target-grid { grid-template-columns: clamp(250px, 31vw, 600px) minmax(0, 1fr); gap: clamp(12px, 1.75vw, 40px); min-height: 0; }
-          .tv-target-left { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: clamp(8px, 1.3dvh, 20px); min-height: 0; }
-          .tv-target-right { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: clamp(8px, 1.3dvh, 20px); min-height: 0; }
+          .tv-target-left { display: grid; grid-template-rows: minmax(0, 1fr) clamp(210px, 28dvh, 330px); gap: clamp(8px, 1.3dvh, 20px); min-height: 0; }
+          .tv-target-right { display: grid; grid-template-rows: minmax(0, 1fr) clamp(210px, 28dvh, 330px); gap: clamp(8px, 1.3dvh, 20px); min-height: 0; }
           .tv-target-queue { min-height: 0; gap: clamp(8px, 1.35dvh, 24px); padding: clamp(12px, 1.65dvh, 28px) clamp(14px, 1.6vw, 36px); border-radius: clamp(16px, 2.2dvh, 32px); }
-          .tv-target-ticket-label { font-size: clamp(11px, 1.45dvh, 20px); }
-          .tv-target-ticket-code { margin-top: clamp(2px, 0.35dvh, 6px); font-size: clamp(2.8rem, 8.2dvh, 7.5rem); }
-          .tv-target-counter { margin-top: clamp(4px, 0.45dvh, 8px); gap: clamp(6px, 0.7vw, 12px); font-size: clamp(0.95rem, 2.15dvh, 2rem); }
-          .tv-target-counter-rule { width: clamp(12px, 1.4vw, 28px); }
+          .tv-target-ticket-label { font-size: clamp(12px, 1.7dvh, 22px); }
+          .tv-target-ticket-code { margin-top: clamp(2px, 0.35dvh, 6px); font-size: clamp(3.3rem, 9.8dvh, 9.5rem); }
+          .tv-target-counter { margin-top: clamp(4px, 0.55dvh, 10px); gap: clamp(6px, 0.8vw, 14px); font-size: clamp(1.1rem, 2.5dvh, 2.5rem); }
+          .tv-target-counter-rule { width: clamp(14px, 1.6vw, 32px); }
           .tv-target-queue-list { gap: clamp(8px, 1.15dvh, 16px); padding-top: clamp(8px, 1.15dvh, 16px); }
           .tv-target-section-title { font-size: clamp(10px, 1.2dvh, 15px); }
           .tv-target-waiting-badge { height: clamp(20px, 2.2dvh, 28px); padding-inline: clamp(8px, 0.7vw, 12px); font-size: clamp(10px, 1.15dvh, 15px); }
           .tv-target-ticket-list { gap: clamp(10px, 1.4vw, 32px); }
           .tv-target-queue-code { font-size: clamp(0.95rem, 2.05dvh, 1.75rem); }
-          .tv-target-buyback { min-height: 0; overflow: hidden; gap: clamp(4px, 0.65dvh, 10px); padding: clamp(10px, 1.45dvh, 24px) clamp(14px, 1.5vw, 32px); border-radius: clamp(14px, 1.8dvh, 24px); }
+          .tv-target-buyback { height: 100%; min-height: 0; overflow: hidden; gap: clamp(4px, 0.65dvh, 10px); padding: clamp(12px, 1.65dvh, 26px) clamp(14px, 1.5vw, 32px); border-radius: clamp(14px, 1.8dvh, 24px); }
           .tv-target-buyback-title { font-size: clamp(0.9rem, 1.65dvh, 1.35rem); }
           .tv-target-buyback-list { flex: 1; min-height: 0; justify-content: space-between; }
-          .tv-target-buyback-row { padding-block: clamp(2px, 0.35dvh, 6px); }
-          .tv-target-buyback-name { font-size: clamp(0.72rem, 1.4dvh, 1.125rem); line-height: 1.25; }
-          .tv-target-buyback-value { font-size: clamp(0.75rem, 1.5dvh, 1.2rem); line-height: 1.25; }
+          .tv-target-buyback-row { padding-block: clamp(2px, 0.4dvh, 8px); }
+          .tv-target-buyback-name { font-size: clamp(0.75rem, 1.45dvh, 1.15rem); line-height: 1.25; }
+          .tv-target-buyback-value { font-size: clamp(0.78rem, 1.55dvh, 1.25rem); line-height: 1.25; }
           .tv-target-video { min-height: 0; height: 100%; border-radius: clamp(16px, 2.2dvh, 32px); }
-          .tv-target-karat { min-height: 0; gap: clamp(6px, 1dvh, 14px); padding: clamp(10px, 1.45dvh, 22px) clamp(14px, 1.6vw, 36px); border-radius: clamp(14px, 1.8dvh, 24px); }
+          .tv-target-karat { height: 100%; min-height: 0; gap: clamp(6px, 1.05dvh, 16px); padding: clamp(12px, 1.65dvh, 26px) clamp(14px, 1.6vw, 36px); border-radius: clamp(14px, 1.8dvh, 24px); }
           .tv-target-karat-title { font-size: clamp(0.85rem, 1.65dvh, 1.3rem); }
           .tv-target-updated { height: clamp(22px, 2.6dvh, 32px); padding-inline: clamp(8px, 0.75vw, 14px); font-size: clamp(10px, 1.15dvh, 14px); }
           .tv-target-karat-cell { padding: clamp(3px, 0.45dvh, 7px) clamp(6px, 0.6vw, 10px); border-radius: clamp(8px, 1dvh, 12px); }
@@ -535,12 +488,12 @@ function TvContent({ branchCode }: { branchCode: string }) {
                 <h1 className="text-xl font-bold tracking-tight text-[#371f76] sm:text-2xl">
                   Selamat datang di Raja Emas Indonesia
                 </h1>
-                <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#525252] sm:text-sm">
-                  <svg className="h-4 w-4 shrink-0 text-[#525252]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <p className="mt-1 flex items-center gap-1.5 text-xs leading-none text-[#525252] sm:text-sm">
+                  <svg className="h-[1.15em] w-[1.15em] shrink-0 text-[#525252]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M12 21s-6-5.686-6-10a6 6 0 1 1 12 0c0 4.314-6 10-6 10z" />
                     <circle cx="12" cy="11" r="2.5" />
                   </svg>
-                  <span>{(display?.branch?.name ?? branchCode).replace(/^raja\s+emas(?:\s+indonesia)?\s*[-–—]\s*/i, "").replace(/\s*-\s*/g, " \u2013 ")}</span>
+                  <span className="leading-none">{(display?.branch?.name ?? branchCode).replace(/^raja\s+emas(?:\s+indonesia)?\s*[-–—]\s*/i, "").replace(/\s*-\s*/g, " \u2013 ")}</span>
                 </p>
               </div>
             </div>
@@ -552,11 +505,11 @@ function TvContent({ branchCode }: { branchCode: string }) {
                   aria-label="Antrian"
                   aria-live="polite"
                   className={cx(
-                    "tv-target-queue tv-v1-glass relative flex flex-1 flex-col justify-start gap-4 overflow-hidden rounded-[2rem] px-5 pt-4 pb-5 sm:px-8 sm:pt-5 sm:pb-6",
+                    "tv-target-queue tv-v1-glass relative flex flex-1 flex-col justify-between gap-4 overflow-hidden rounded-[2rem] px-5 py-5 sm:px-8 sm:py-6",
                     callFlash && "tv-v1-ring border-[#b78e1a]"
                   )}
                 >
-                  <div className="tv-target-queue-main flex flex-col items-center gap-1 text-center">
+                  <div className="tv-target-queue-main flex flex-1 flex-col items-center justify-center gap-1.5 text-center">
                     <span className="tv-target-ticket-label text-xs font-normal tracking-normal text-[#525252] sm:text-base">
                       Nomor antrian
                     </span>
@@ -678,17 +631,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
                   >
                     <div className="h-full w-1/2 shrink-0 overflow-hidden rounded-[2rem] bg-[rgba(39,19,88,0.9)] text-[#eceafe]">
                       {display && hasVideo ? (
-                        youtubeEmbedUrl ? (
-                          <iframe
-                            key={youtubeEmbedUrl}
-                            ref={youtubeFrameRef}
-                            src={youtubeEmbedUrl}
-                            allow="autoplay; encrypted-media; picture-in-picture"
-                            allowFullScreen
-                            onLoad={() => setLoadedYouTubeUrl(youtubeEmbedUrl)}
-                            className="h-full w-full border-0"
-                          />
-                        ) : videoError ? (
+                        videoError ? (
                           <div className="flex h-full w-full items-center justify-center px-6 text-center text-sm font-bold text-amber-200" role="status">
                             {videoError}
                           </div>
@@ -698,11 +641,17 @@ function TvContent({ branchCode }: { branchCode: string }) {
                             key={videoUrl}
                             src={mediaUrl(videoUrl)}
                             autoPlay
-                            muted={effectiveVideoMuted || showChartSlide}
+                            muted
                             loop={!canShowSecondPhase}
                             playsInline
-                            controls={!showChartSlide}
-                            preload="metadata"
+                            preload="auto"
+                            onCanPlay={(event) => {
+                              const el = event.currentTarget;
+                              el.muted = true;
+                              if (!showChartSlide && el.paused) {
+                                void el.play().catch(() => {});
+                              }
+                            }}
                             onError={() => setFailedVideoUrl(videoUrl)}
                             onEnded={() => {
                               if (canShowSecondPhase) {
@@ -712,7 +661,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
                               const el = videoElRef.current;
                               if (el) {
                                 el.currentTime = 0;
-                                void el.play();
+                                void el.play().catch(() => {});
                               }
                             }}
                             id={`tv-video-${videoUrl}`}
@@ -755,7 +704,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
                         <span
                           aria-hidden="true"
                           className={cx(
-                            "absolute bottom-0 left-0 right-0 h-[3px] origin-left rounded-full bg-[#371f76] transition-transform duration-500",
+                            "absolute bottom-0 left-0 right-0 h-[2px] origin-left rounded-full bg-[#371f76] transition-transform duration-500",
                             activeBottomTab === "karat" ? "scale-x-100" : "scale-x-0",
                           )}
                         />
@@ -773,7 +722,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
                           <span
                             aria-hidden="true"
                             className={cx(
-                              "absolute bottom-0 left-0 right-0 h-[3px] origin-left rounded-full bg-[#371f76] transition-transform duration-500",
+                              "absolute bottom-0 left-0 right-0 h-[2px] origin-left rounded-full bg-[#371f76] transition-transform duration-500",
                               activeBottomTab === "lm_rei" ? "scale-x-100" : "scale-x-0",
                             )}
                           />
@@ -792,7 +741,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
                   </div>
 
                   {activeBottomTab === "lm_rei" ? (
-                    <div key="lm-tab" className="tv-target-karat-rows flex flex-col">
+                    <div key="lm-tab" className="tv-target-karat-rows flex flex-1 flex-col justify-between">
                       {lmReiRows.map((rowGroup, rowIdx) => (
                         <div
                           key={`lm-row-${rowIdx}`}
@@ -832,7 +781,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
                       ))}
                     </div>
                   ) : karatRows.length ? (
-                    <div key="karat-tab" className="tv-target-karat-rows flex flex-col">
+                    <div key="karat-tab" className="tv-target-karat-rows flex flex-1 flex-col justify-between">
                       {karatRows.map((rowGroup, rowIdx) => (
                         <div
                           key={`karat-row-${rowIdx}`}
