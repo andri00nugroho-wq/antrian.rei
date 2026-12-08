@@ -368,7 +368,7 @@ async def finish(
     await complete_ticket(db, ticket, outcome=outcome, actor=user)
     await clear_counter_monitor_state(ticket.counter_id)
     await db.commit()
-    return ActionResponse(ticket=TicketRead.model_validate(ticket), message="Pelayanan selesai")
+    return ActionResponse(ticket=TicketRead.model_validate(ticket), message="Berhasil, pelayanan selesai.")
 
 
 async def cancel_service(

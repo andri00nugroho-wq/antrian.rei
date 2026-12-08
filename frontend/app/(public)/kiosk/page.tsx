@@ -7,7 +7,7 @@ import { DisplayBrand } from "@/components/public-shell";
 import { Icon } from "@/components/icon";
 import { Alert, ErrorState, LoadingState, cx } from "@/components/ui";
 import { api } from "@/lib/api";
-import { errorMessage, formatBranchDisplayName, formatDateTime } from "@/lib/format";
+import { errorMessage, formatBranchShortName, formatDateTime } from "@/lib/format";
 import type { KioskTicketReceipt, Service } from "@/lib/types";
 import { useQueueSocket } from "@/lib/ws";
 
@@ -271,9 +271,7 @@ function KioskContent({ branchCode }: { branchCode: string }) {
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
-  const branchName = formatBranchDisplayName(branchLabel || branchCode)
-    .replace(/^Raja\s+Emas(?:\s+Indonesia)?\s*[-\u2013\u2014]\s*/i, "")
-    .replace(/\s*-\s*/g, " \u2013 ");
+  const branchName = branchLabel ? formatBranchShortName(branchLabel) : branchCode;
 
   return (
     <div className="relative flex min-h-dvh flex-col overflow-x-hidden bg-[#f6f6ff] text-[#0f052c]">

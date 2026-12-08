@@ -86,6 +86,17 @@ export function formatBranchDisplayName(name?: string | null): string {
   return `Raja Emas Indonesia - ${clean}`;
 }
 
+export function formatBranchShortName(name?: string | null): string {
+  const clean = (name ?? "").trim();
+  if (!clean) return "Raja Emas Indonesia";
+  const withoutBrand = clean.replace(/^raja\s+emas(?:\s+indonesia)?\s*[-\u2013\u2014]\s*/i, "").trim();
+  const segments = withoutBrand
+    .split(/\s*[-\u2013\u2014]\s*/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return segments.at(-1) ?? (withoutBrand || clean);
+}
+
 const GOLD_PRODUCT_NAME_OVERRIDES: Record<string, string> = {
   "LM ANTAM BARU": "LM Antam Baru",
   "LM ANTAM LAMA": "LM Antam Lama",
