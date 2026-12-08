@@ -1,4 +1,5 @@
 import math
+import re
 import secrets
 import uuid
 from datetime import timedelta
@@ -254,7 +255,8 @@ async def staff_login(
                 headers=ip_headers,
             )
 
-    synthetic_email = raw_username if "@" in raw_username else f"mcs-{user_uuid}@monitor-cs.local"
+    safe_username = re.sub(r"[^a-z0-9._+-]", ".", raw_username).strip(".") or f"mcs-{user_uuid}"
+    synthetic_email = raw_username if "@" in raw_username else f"{safe_username}@monitor-cs.local"
     user = await db.get(User, user_uuid)
     if not user:
         user = await db.scalar(select(User).where(User.email == synthetic_email))
@@ -271,6 +273,10 @@ async def staff_login(
         )
         db.add(user)
     else:
+        if user.email.startswith("mcs-") and user.email.endswith("@monitor-cs.local") and user.email != synthetic_email:
+            taken = await db.scalar(select(User.id).where(User.email == synthetic_email, User.id != user.id))
+            if not taken:
+                user.email = synthetic_email
         user.name = staff_name
         user.role = role
         user.branch_id = branch.id if branch else None

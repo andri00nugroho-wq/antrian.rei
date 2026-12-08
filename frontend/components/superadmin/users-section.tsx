@@ -47,7 +47,7 @@ import {
   type SuperadminSection,
 } from "@/components/superadmin/superadmin-shell";
 import { api, mediaUrl } from "@/lib/api";
-import { errorMessage, formatBranchDisplayName, formatDate, formatDateTime, formatTime } from "@/lib/format";
+import { errorMessage, formatAccountSubtitle, formatBranchDisplayName, formatDate, formatDateTime, formatTime } from "@/lib/format";
 import type {
   ActivityLog,
   Branch,
@@ -140,7 +140,7 @@ export function UsersSection({ currentUserId }: { currentUserId: Id | null }) {
               <tbody className="divide-y divide-line">
                 {users.data.map((user) => (
                   <tr key={user.id} className="hover:bg-slate-50/70">
-                    <td className={TABLE_CELL}><div className="flex items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-navy"><Icon name={user.role === "superadmin" ? "userShield" : "user"} size="lg" /></span><div><p className="font-extrabold">{user.name}</p><p className="mt-0.5 text-[11px] text-muted">{user.email}</p></div></div></td>
+                    <td className={TABLE_CELL}><div className="flex items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-navy"><Icon name={user.role === "superadmin" ? "userShield" : "user"} size="lg" /></span><div><p className="font-extrabold">{user.name}</p><p className="mt-0.5 text-[11px] text-muted">{formatAccountSubtitle(user.email)}</p></div></div></td>
                     <td className={TABLE_CELL}><RoleBadge role={user.role} /></td>
                     <td className={TABLE_CELL}>{user.branch ? <><p className="text-xs font-bold">{formatBranchDisplayName(user.branch.name)}</p><p className="mt-0.5 text-[11px] text-muted">{user.branch.code}</p></> : <span className="text-xs font-semibold text-muted">Akses seluruh cabang</span>}</td>
                     <td className={TABLE_CELL}><div className="flex flex-col items-start gap-1"><ActiveBadge active={user.active} />{user.login_blocked ? <Badge tone="danger">Login diblokir</Badge> : null}{user.login_locked_until && Date.parse(user.login_locked_until) > Date.now() ? <Badge tone="warning">Jeda hingga {formatDateTime(user.login_locked_until)}</Badge> : null}</div></td>

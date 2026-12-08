@@ -15,6 +15,7 @@ import { BrandMark } from "@/components/public-shell";
 import { Icon, type IconName } from "@/components/icon";
 import { Alert, Badge, Button, LoadingState, cx } from "@/components/ui";
 import { api, clearAccessToken, getAccessToken, setStoredUser } from "@/lib/api";
+import { formatAccountSubtitle } from "@/lib/format";
 import type { Id, TicketStatus, User } from "@/lib/types";
 
 export type Notice = { tone: "success" | "danger"; message: string };
@@ -301,7 +302,7 @@ export function AdminShellLayout({ children }: { children: ReactNode }) {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-extrabold">{session.name}</p>
-                <p className="truncate text-[11px] font-semibold text-slate-400">{session.email}</p>
+                <p className="truncate text-[11px] font-semibold text-slate-400">{formatAccountSubtitle(session.email)}</p>
               </div>
               <Button type="button" variant="ghost" size="icon" icon="logout" onClick={logout} aria-label="Keluar dari akun" className="shrink-0 text-slate-400 hover:bg-white/10 hover:text-white" />
             </div>

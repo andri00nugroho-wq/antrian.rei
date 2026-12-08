@@ -17,7 +17,7 @@ import { BrandMark } from "@/components/public-shell";
 import { Icon, type IconName } from "@/components/icon";
 import { Alert, Badge, Button, LoadingState, cx } from "@/components/ui";
 import { api, clearAccessToken, getAccessToken, setAccessToken, setStoredUser } from "@/lib/api";
-import { errorMessage, formatDateTime } from "@/lib/format";
+import { errorMessage, formatAccountSubtitle, formatDateTime } from "@/lib/format";
 import type { ActivityLog, StandardServiceCode, TicketStatus, User } from "@/lib/types";
 
 export type SuperadminSection =
@@ -408,7 +408,7 @@ export function SuperadminShellLayout({ children }: { children: ReactNode }) {
           <div className="border-t border-white/10 p-4">
             <div className="flex items-center gap-3 rounded-2xl bg-white/5 p-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand"><Icon name="userShield" size="lg" /></span>
-              <div className="min-w-0 flex-1"><p className="truncate text-sm font-extrabold">{session.name}</p><p className="truncate text-[11px] font-semibold text-slate-400">{session.email}</p></div>
+              <div className="min-w-0 flex-1"><p className="truncate text-sm font-extrabold">{session.name}</p><p className="truncate text-[11px] font-semibold text-slate-400">{formatAccountSubtitle(session.email)}</p></div>
               <Button type="button" variant="ghost" size="icon" icon="logout" onClick={logout} aria-label="Keluar dari akun" className="shrink-0 text-slate-400 hover:bg-white/10 hover:text-white" />
             </div>
           </div>

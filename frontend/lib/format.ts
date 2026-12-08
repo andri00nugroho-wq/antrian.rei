@@ -79,6 +79,16 @@ export function errorMessage(error: unknown): string {
   return "Terjadi kesalahan. Silakan coba kembali.";
 }
 
+export function formatAccountSubtitle(email?: string | null): string {
+  const clean = (email ?? "").trim();
+  if (!clean) return "";
+  if (/^mcs-[0-9a-f-]{36}@monitor-cs\.local$/i.test(clean)) return "Akun Monitoring CS";
+  if (clean.toLowerCase().endsWith("@monitor-cs.local")) {
+    return `@${clean.slice(0, -"@monitor-cs.local".length)}`;
+  }
+  return clean;
+}
+
 export function formatBranchDisplayName(name?: string | null): string {
   const clean = (name ?? "").trim();
   if (!clean) return "Raja Emas Indonesia";
