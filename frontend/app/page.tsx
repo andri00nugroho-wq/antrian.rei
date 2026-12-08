@@ -17,7 +17,7 @@ function roleHomePath(role: User["role"]): string {
 export default function HomePage() {
   const router = useRouter();
   const [checking, setChecking] = useState(true);
-  const [authMethod, setAuthMethod] = useState<LoginAuthMethod>("local");
+  const [authMethod, setAuthMethod] = useState<LoginAuthMethod>("monitor_cs");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);

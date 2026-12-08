@@ -130,7 +130,7 @@ export function LoginScreen({
 
             <form onSubmit={onSubmit} className="mt-5 space-y-5" noValidate>
               <Field
-                label={isMonitorCs ? "Username Monitoring CS / Email CRM" : "Email Address"}
+                label={isMonitorCs ? "Username" : "Email Address"}
                 htmlFor={`${mode}-login-email`}
                 required
               >
@@ -139,7 +139,7 @@ export function LoginScreen({
                   type={isMonitorCs ? "text" : "email"}
                   value={email}
                   onChange={(event) => onEmailChange(event.target.value)}
-                  placeholder={isMonitorCs ? "contoh: cs.petojo" : "nama@rajaemasindonesia.co.id"}
+                  placeholder={isMonitorCs ? "Masukkan username Monitoring CS" : "nama@rajaemasindonesia.co.id"}
                   autoComplete="username"
                   required
                 />
