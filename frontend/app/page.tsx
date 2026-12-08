@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { LoginScreen, type LoginAuthMethod } from "@/components/login-screen";
+import { LoginScreen } from "@/components/login-screen";
 import { LoadingState } from "@/components/ui";
 import { api, clearAccessToken, getAccessToken, setAccessToken, setStoredUser } from "@/lib/api";
 import { errorMessage } from "@/lib/format";
@@ -17,9 +17,8 @@ function roleHomePath(role: User["role"]): string {
 export default function HomePage() {
   const router = useRouter();
   const [checking, setChecking] = useState(true);
-  const [authMethod, setAuthMethod] = useState<LoginAuthMethod>("monitor_cs");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [username, setUsername] = useState("");
+  const [pin, setPin] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,21 +42,18 @@ export default function HomePage() {
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!email.trim() || !password) {
-      setError(authMethod === "monitor_cs" ? "Masukkan username dan PIN Monitoring CS." : "Masukkan email dan kata sandi.");
+    if (!username.trim() || !pin) {
+      setError("Masukkan username dan PIN Monitoring CS.");
       return;
     }
     setSubmitting(true);
     setError(null);
     try {
-      const result =
-        authMethod === "monitor_cs"
-          ? await api.staffLogin(email.trim(), password)
-          : await api.login(email.trim(), password);
+      const result = await api.staffLogin(username.trim(), pin);
       if (!result.user.active) throw new Error("Akun Anda tidak aktif. Hubungi administrator.");
       setAccessToken(result.access_token);
       setStoredUser(result.user);
-      setPassword("");
+      setPin("");
       router.replace(roleHomePath(result.user.role));
     } catch (loginError) {
       setError(errorMessage(loginError));
@@ -77,18 +73,13 @@ export default function HomePage() {
   return (
     <LoginScreen
       mode="portal"
-      authMethod={authMethod}
-      onAuthMethodChange={(method) => {
-        setAuthMethod(method);
-        setError(null);
-        setPassword("");
-      }}
-      email={email}
-      password={password}
+      authMethod="monitor_cs"
+      email={username}
+      password={pin}
       error={error}
       submitting={submitting}
-      onEmailChange={setEmail}
-      onPasswordChange={setPassword}
+      onEmailChange={setUsername}
+      onPasswordChange={setPin}
       onSubmit={submit}
     />
   );

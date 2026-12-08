@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { KioskBackground } from "@/components/kiosk-background";
 import { Icon } from "@/components/icon";
-import { LoginScreen, type LoginAuthMethod } from "@/components/login-screen";
+import { LoginScreen } from "@/components/login-screen";
 import { Alert, Button, Card, EmptyState, ErrorState, Field, LoadingState, Modal, Select, Textarea, TicketBadge, cx } from "@/components/ui";
 import { api, clearAccessToken, getAccessToken, setAccessToken, setStoredUser } from "@/lib/api";
 import { elapsedMinutes, errorMessage, formatTime } from "@/lib/format";
@@ -50,25 +50,21 @@ export default function LoketPage() {
 }
 
 function StaffLogin({ onSuccess }: { onSuccess: (token: string, user: User) => void }) {
-  const [authMethod, setAuthMethod] = useState<LoginAuthMethod>("monitor_cs");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [username, setUsername] = useState("");
+  const [pin, setPin] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!email.trim() || !password) {
-      setError(authMethod === "monitor_cs" ? "Masukkan username dan PIN Monitoring CS." : "Masukkan email dan kata sandi.");
+    if (!username.trim() || !pin) {
+      setError("Masukkan username dan PIN Monitoring CS.");
       return;
     }
     setSubmitting(true);
     setError(null);
     try {
-      const result =
-        authMethod === "monitor_cs"
-          ? await api.staffLogin(email.trim(), password)
-          : await api.login(email.trim(), password);
+      const result = await api.staffLogin(username.trim(), pin);
       if (!result.user.active) throw new Error("Akun Anda tidak aktif. Hubungi administrator.");
       onSuccess(result.access_token, result.user);
     } catch (loginError) {
@@ -81,18 +77,13 @@ function StaffLogin({ onSuccess }: { onSuccess: (token: string, user: User) => v
   return (
     <LoginScreen
       mode="counter"
-      authMethod={authMethod}
-      onAuthMethodChange={(method) => {
-        setAuthMethod(method);
-        setError(null);
-        setPassword("");
-      }}
-      email={email}
-      password={password}
+      authMethod="monitor_cs"
+      email={username}
+      password={pin}
       error={error}
       submitting={submitting}
-      onEmailChange={setEmail}
-      onPasswordChange={setPassword}
+      onEmailChange={setUsername}
+      onPasswordChange={setPin}
       onSubmit={submit}
     />
   );

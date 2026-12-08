@@ -9,13 +9,15 @@ import {
   useEffect,
   useRef,
   useState,
+  type FormEvent,
   type ReactNode,
 } from "react";
+import { LoginScreen } from "@/components/login-screen";
 import { BrandMark } from "@/components/public-shell";
 import { Icon, type IconName } from "@/components/icon";
 import { Alert, Badge, Button, LoadingState, cx } from "@/components/ui";
-import { api, clearAccessToken, getAccessToken, setStoredUser } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
+import { api, clearAccessToken, getAccessToken, setAccessToken, setStoredUser } from "@/lib/api";
+import { errorMessage, formatDateTime } from "@/lib/format";
 import type { ActivityLog, StandardServiceCode, TicketStatus, User } from "@/lib/types";
 
 export type SuperadminSection =
@@ -257,11 +259,15 @@ export function SuperadminShellLayout({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<User | null>(null);
   const [checking, setChecking] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
 
   useEffect(() => {
     const token = getAccessToken();
     if (!token) {
-      void router.replace("/admin");
+      setChecking(false);
       return;
     }
     let active = true;
@@ -279,7 +285,6 @@ export function SuperadminShellLayout({ children }: { children: ReactNode }) {
       .catch(() => {
         if (!active) return;
         clearAccessToken();
-        void router.replace("/admin");
       })
       .finally(() => {
         if (active) setChecking(false);
@@ -293,25 +298,66 @@ export function SuperadminShellLayout({ children }: { children: ReactNode }) {
     const onExpired = () => {
       clearAccessToken();
       setSession(null);
-      void router.replace("/admin");
     };
     window.addEventListener("antrian:auth-expired", onExpired);
     return () => window.removeEventListener("antrian:auth-expired", onExpired);
-  }, [router]);
+  }, []);
 
   const logout = useCallback(() => {
     clearAccessToken();
     setSession(null);
-    void router.replace("/admin");
-  }, [router]);
+    setPassword("");
+    setLoginError(null);
+  }, []);
 
-  if (checking || !session) {
+  const submitLogin = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!email.trim() || !password) {
+      setLoginError("Masukkan email dan kata sandi Superadmin.");
+      return;
+    }
+    setSubmitting(true);
+    setLoginError(null);
+    try {
+      const result = await api.login(email.trim(), password);
+      if (!result.user.active) throw new Error("Akun Anda tidak aktif. Hubungi administrator.");
+      if (result.user.role !== "superadmin") {
+        throw new Error("Akses khusus SUPERADMIN. Untuk admin cabang atau petugas, silakan login di halaman utama (/).");
+      }
+      setAccessToken(result.access_token);
+      setStoredUser(result.user);
+      setPassword("");
+      setSession(result.user);
+    } catch (err) {
+      setLoginError(errorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (checking) {
     return (
       <main className="dark-grid flex min-h-dvh items-center justify-center px-4">
         <div className="rounded-3xl bg-white/95 px-8 py-6 shadow-2xl">
           <LoadingState label="Memeriksa akses SUPERADMIN..." />
         </div>
       </main>
+    );
+  }
+
+  if (!session) {
+    return (
+      <LoginScreen
+        mode="superadmin"
+        authMethod="local"
+        email={email}
+        password={password}
+        error={loginError}
+        submitting={submitting}
+        onEmailChange={setEmail}
+        onPasswordChange={setPassword}
+        onSubmit={submitLogin}
+      />
     );
   }
 

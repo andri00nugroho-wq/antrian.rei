@@ -4,7 +4,7 @@ import { useState, type FormEventHandler } from "react";
 import { BrandLogo, BrandMark } from "@/components/public-shell";
 import { Alert, Button, Field, Input } from "@/components/ui";
 
-type LoginMode = "portal" | "counter";
+type LoginMode = "portal" | "counter" | "superadmin";
 export type LoginAuthMethod = "local" | "monitor_cs";
 
 type LoginScreenProps = {
@@ -23,13 +23,18 @@ type LoginScreenProps = {
 const copy: Record<LoginMode, { title: string; description: string; submitLabel: string }> = {
   portal: {
     title: "Sistem Manajemen",
-    description: "Masukkan email dan kata sandi akun untuk mengakses dashboard sesuai hak akses Anda.",
+    description: "Masuk dengan Username & PIN Monitoring CS untuk mengakses dashboard cabang atau loket.",
     submitLabel: "Masuk",
   },
   counter: {
     title: "Layanan Pemanggilan",
-    description: "Masuk untuk memanggil nomor berikutnya dan mengelola antrian pada counter Anda.",
+    description: "Masuk dengan Username & PIN Monitoring CS untuk mengelola antrian pada counter Anda.",
     submitLabel: "Masuk ke Counter",
+  },
+  superadmin: {
+    title: "Portal Superadmin",
+    description: "Masukkan email dan kata sandi Superadmin untuk mengelola seluruh cabang dan pengaturan sistem.",
+    submitLabel: "Masuk Superadmin",
   },
 };
 
@@ -112,7 +117,7 @@ export function LoginScreen({
                     isMonitorCs ? "bg-white text-brand shadow-sm" : "text-muted hover:text-ink"
                   }`}
                 >
-                  Monitor CS (PIN)
+                  Username & PIN
                 </button>
                 <button
                   type="button"
@@ -123,7 +128,7 @@ export function LoginScreen({
                     !isMonitorCs ? "bg-white text-brand shadow-sm" : "text-muted hover:text-ink"
                   }`}
                 >
-                  Email & Password
+                  Superadmin (Email)
                 </button>
               </div>
             ) : null}
