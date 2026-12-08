@@ -198,7 +198,7 @@ async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 2000
     }
 
     if (!response.ok) {
-      if (response.status === 401 && token && path !== "/api/auth/login") {
+      if (response.status === 401 && token && path !== "/api/auth/login" && path !== "/api/auth/staff-login") {
         clearAccessToken();
         window.dispatchEvent(new Event("antrian:auth-expired"));
       }
@@ -291,6 +291,8 @@ export const api = {
   createBooking: (body: { service_id: Id; branch_code?: string; customer_name: string; phone: string; booking_date: string; booking_time: string }) =>
     post<Booking>("/api/public/bookings", body),
   login: (email: string, password: string) => post<LoginResponse>("/api/auth/login", { email, password }),
+  staffLogin: (username: string, pin: string, branch?: string) =>
+    post<LoginResponse>("/api/auth/staff-login", { username, pin, ...(branch ? { branch } : {}) }),
   me: () => request<User>("/api/auth/me"),
   changePassword: (current_password: string, new_password: string) =>
     post<User>("/api/auth/change-password", { current_password, new_password }),

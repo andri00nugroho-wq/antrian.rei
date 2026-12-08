@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { KioskBackground } from "@/components/kiosk-background";
 import { Icon } from "@/components/icon";
-import { LoginScreen } from "@/components/login-screen";
+import { LoginScreen, type LoginAuthMethod } from "@/components/login-screen";
 import { Alert, Button, Card, EmptyState, ErrorState, Field, LoadingState, Modal, Select, Textarea, TicketBadge, cx } from "@/components/ui";
 import { api, clearAccessToken, getAccessToken, setAccessToken, setStoredUser } from "@/lib/api";
 import { elapsedMinutes, errorMessage, formatTime } from "@/lib/format";
@@ -50,6 +50,7 @@ export default function LoketPage() {
 }
 
 function StaffLogin({ onSuccess }: { onSuccess: (token: string, user: User) => void }) {
+  const [authMethod, setAuthMethod] = useState<LoginAuthMethod>("monitor_cs");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -58,13 +59,16 @@ function StaffLogin({ onSuccess }: { onSuccess: (token: string, user: User) => v
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!email.trim() || !password) {
-      setError("Masukkan email dan kata sandi.");
+      setError(authMethod === "monitor_cs" ? "Masukkan username dan PIN Monitoring CS." : "Masukkan email dan kata sandi.");
       return;
     }
     setSubmitting(true);
     setError(null);
     try {
-      const result = await api.login(email.trim(), password);
+      const result =
+        authMethod === "monitor_cs"
+          ? await api.staffLogin(email.trim(), password)
+          : await api.login(email.trim(), password);
       if (!result.user.active) throw new Error("Akun Anda tidak aktif. Hubungi administrator.");
       onSuccess(result.access_token, result.user);
     } catch (loginError) {
@@ -77,6 +81,12 @@ function StaffLogin({ onSuccess }: { onSuccess: (token: string, user: User) => v
   return (
     <LoginScreen
       mode="counter"
+      authMethod={authMethod}
+      onAuthMethodChange={(method) => {
+        setAuthMethod(method);
+        setError(null);
+        setPassword("");
+      }}
       email={email}
       password={password}
       error={error}

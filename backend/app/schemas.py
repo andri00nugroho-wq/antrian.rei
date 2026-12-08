@@ -16,6 +16,12 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=200)
 
 
+class StaffLoginRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=255)
+    pin: str = Field(min_length=1, max_length=64)
+    branch: str | None = Field(default=None, min_length=2, max_length=40)
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"

@@ -5,9 +5,12 @@ import { BrandLogo, BrandMark } from "@/components/public-shell";
 import { Alert, Button, Field, Input } from "@/components/ui";
 
 type LoginMode = "portal" | "counter";
+export type LoginAuthMethod = "local" | "monitor_cs";
 
 type LoginScreenProps = {
   mode: LoginMode;
+  authMethod?: LoginAuthMethod;
+  onAuthMethodChange?: (method: LoginAuthMethod) => void;
   email: string;
   password: string;
   error: string | null;
@@ -32,6 +35,8 @@ const copy: Record<LoginMode, { title: string; description: string; submitLabel:
 
 export function LoginScreen({
   mode,
+  authMethod = "local",
+  onAuthMethodChange,
   email,
   password,
   error,
@@ -42,6 +47,7 @@ export function LoginScreen({
 }: LoginScreenProps) {
   const [showPassword, setShowPassword] = useState(false);
   const text = copy[mode];
+  const isMonitorCs = authMethod === "monitor_cs";
 
   return (
     <main className="grid min-h-dvh w-full md:grid-cols-[52%_48%]">
@@ -95,14 +101,45 @@ export function LoginScreen({
             <h2 className="text-[2rem] font-black tracking-tight text-ink">Login</h2>
             <p className="mt-1 text-xs leading-relaxed text-muted">{text.description}</p>
 
-            <form onSubmit={onSubmit} className="mt-6 space-y-5" noValidate>
-              <Field label="Email Address" htmlFor={`${mode}-login-email`} required>
+            {onAuthMethodChange ? (
+              <div className="mt-5 grid grid-cols-2 gap-1.5 rounded-xl bg-[#f1eff8] p-1" role="tablist" aria-label="Metode login">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isMonitorCs}
+                  onClick={() => onAuthMethodChange("monitor_cs")}
+                  className={`rounded-lg px-3 py-2 text-xs font-extrabold transition ${
+                    isMonitorCs ? "bg-white text-brand shadow-sm" : "text-muted hover:text-ink"
+                  }`}
+                >
+                  Monitor CS (PIN)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!isMonitorCs}
+                  onClick={() => onAuthMethodChange("local")}
+                  className={`rounded-lg px-3 py-2 text-xs font-extrabold transition ${
+                    !isMonitorCs ? "bg-white text-brand shadow-sm" : "text-muted hover:text-ink"
+                  }`}
+                >
+                  Email & Password
+                </button>
+              </div>
+            ) : null}
+
+            <form onSubmit={onSubmit} className="mt-5 space-y-5" noValidate>
+              <Field
+                label={isMonitorCs ? "Username Monitoring CS / Email CRM" : "Email Address"}
+                htmlFor={`${mode}-login-email`}
+                required
+              >
                 <Input
                   id={`${mode}-login-email`}
-                  type="email"
+                  type={isMonitorCs ? "text" : "email"}
                   value={email}
                   onChange={(event) => onEmailChange(event.target.value)}
-                  placeholder="nama@rajaemasindonesia.co.id"
+                  placeholder={isMonitorCs ? "contoh: cs.petojo" : "nama@rajaemasindonesia.co.id"}
                   autoComplete="username"
                   required
                 />
@@ -110,9 +147,9 @@ export function LoginScreen({
               <div>
                 <div className="mb-2 flex items-center justify-between">
                   <label htmlFor={`${mode}-login-password`} className="text-sm font-extrabold text-ink">
-                    Password
+                    {isMonitorCs ? "PIN" : "Password"}
                   </label>
-                  <span className="text-xs font-extrabold text-brand">Lupa password?</span>
+                  {!isMonitorCs ? <span className="text-xs font-extrabold text-brand">Lupa password?</span> : null}
                 </div>
                 <div className="relative">
                   <Input
@@ -120,8 +157,9 @@ export function LoginScreen({
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(event) => onPasswordChange(event.target.value)}
-                    placeholder="Masukkan kata sandi"
+                    placeholder={isMonitorCs ? "Masukkan PIN Monitoring CS" : "Masukkan kata sandi"}
                     autoComplete="current-password"
+                    inputMode={isMonitorCs ? "numeric" : undefined}
                     className="pr-24"
                     required
                   />
@@ -129,7 +167,7 @@ export function LoginScreen({
                     type="button"
                     onClick={() => setShowPassword((value) => !value)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs font-extrabold text-brand"
-                    aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
+                    aria-label={showPassword ? "Sembunyikan" : "Tampilkan"}
                   >
                     {showPassword ? "Sembunyikan" : "Tampilkan"}
                   </button>

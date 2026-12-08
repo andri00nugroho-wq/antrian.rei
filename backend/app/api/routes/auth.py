@@ -1,4 +1,6 @@
 import math
+import secrets
+import uuid
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -6,10 +8,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...database import get_db
-from ...models import User
-from ...schemas import ChangePasswordRequest, LoginRequest, TokenResponse, UserRead
+from ...models import Branch, User, UserRole
+from ...schemas import ChangePasswordRequest, LoginRequest, StaffLoginRequest, TokenResponse, UserRead
 from ...security import create_access_token, get_current_user, hash_password, verify_password
 from ...services.activity_service import record_activity
+from ...services.branch_service import ensure_standard_services
+from ...services.gold_price_service import infer_branch_gold_regions
+from ...services.monitor_cs import (
+    _BRANCH_CODE_ALIASES,
+    MonitorCsVerifyError,
+    find_monitor_cs_counter_for_staff,
+    verify_monitor_cs_staff,
+)
 from ...services.rate_limit import (
     client_ip,
     enforce_rate_limit,
@@ -136,6 +146,158 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
         entity_type="auth",
         entity_id=user.id,
         summary=f"{user.name} berhasil masuk",
+    )
+    await db.commit()
+    return TokenResponse(access_token=create_access_token(user), user=UserRead.model_validate(user))
+
+
+def _map_monitor_cs_role(ext_role: str) -> UserRole:
+    normalized = ext_role.strip().lower()
+    if normalized == "superadmin":
+        return UserRole.SUPERADMIN
+    if normalized in {"admin", "headstore", "checker", "finance"}:
+        return UserRole.ADMIN
+    return UserRole.STAFF
+
+
+async def _resolve_monitor_cs_branch(
+    db: AsyncSession,
+    *,
+    ext_branch: dict | None,
+    requested_branch: str | None,
+) -> Branch | None:
+    candidates: list[str] = []
+    if isinstance(ext_branch, dict) and ext_branch.get("code"):
+        ext_code = str(ext_branch["code"]).strip().upper()
+        candidates.append(ext_code)
+        for alias in _BRANCH_CODE_ALIASES.get(ext_code, ()):
+            candidates.append(alias.upper())
+    if requested_branch and requested_branch.strip():
+        candidates.append(requested_branch.strip().upper())
+
+    for code in candidates:
+        found = await db.scalar(select(Branch).where(Branch.code == code))
+        if found:
+            return found
+
+    if isinstance(ext_branch, dict) and ext_branch.get("code"):
+        ext_code = str(ext_branch["code"]).strip().upper()[:24]
+        ext_name = str(ext_branch.get("name") or ext_code).strip()[:120]
+        karat_region, buyback_region = infer_branch_gold_regions(ext_code, ext_name)
+        branch = Branch(
+            code=ext_code,
+            name=ext_name,
+            gold_karat_region=karat_region,
+            gold_buyback_region=buyback_region,
+            active=True,
+        )
+        db.add(branch)
+        await db.flush()
+        await ensure_standard_services(db, branch.id)
+        return branch
+    return None
+
+
+@router.post("/staff-login", response_model=TokenResponse)
+async def staff_login(
+    payload: StaffLoginRequest,
+    request: Request,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+):
+    ip_headers = await _enforce_login_rate_limit("login-ip", client_ip(request), 15, 300)
+    for header_key, header_val in ip_headers.items():
+        response.headers[header_key] = header_val
+
+    try:
+        verified = await verify_monitor_cs_staff(
+            username=payload.username,
+            pin=payload.pin,
+            branch_code=payload.branch,
+        )
+    except MonitorCsVerifyError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.detail,
+            headers={**ip_headers, **exc.headers},
+        ) from exc
+
+    staff = verified["staff"]
+    ext_branch = verified.get("branch") if isinstance(verified.get("branch"), dict) else None
+    staff_id = str(staff.get("id") or "").strip()
+    staff_name = str(staff.get("name") or staff.get("username") or "Petugas CS").strip()[:120]
+    raw_username = str(staff.get("username") or payload.username).strip().lower()
+    role = _map_monitor_cs_role(str(staff.get("role") or "cs"))
+
+    try:
+        user_uuid = uuid.UUID(staff_id) if staff_id else uuid.uuid5(uuid.NAMESPACE_DNS, f"monitor-cs:{raw_username}")
+    except ValueError:
+        user_uuid = uuid.uuid5(uuid.NAMESPACE_DNS, f"monitor-cs:{staff_id or raw_username}")
+
+    branch = None
+    if role != UserRole.SUPERADMIN:
+        branch = await _resolve_monitor_cs_branch(
+            db,
+            ext_branch=ext_branch,
+            requested_branch=payload.branch,
+        )
+        if not branch:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cabang petugas tidak ditemukan di sistem antrian.",
+                headers=ip_headers,
+            )
+        if not branch.active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cabang petugas sedang nonaktif.",
+                headers=ip_headers,
+            )
+
+    synthetic_email = raw_username if "@" in raw_username else f"mcs-{user_uuid}@monitor-cs.local"
+    user = await db.get(User, user_uuid)
+    if not user:
+        user = await db.scalar(select(User).where(User.email == synthetic_email))
+    if not user:
+        # PIN is never stored; generate an unused random hash to satisfy NOT NULL constraint.
+        user = User(
+            id=user_uuid,
+            branch_id=branch.id if branch else None,
+            name=staff_name,
+            email=synthetic_email,
+            password_hash=hash_password(secrets.token_urlsafe(32)),
+            role=role,
+            active=True,
+        )
+        db.add(user)
+    else:
+        user.name = staff_name
+        user.role = role
+        user.branch_id = branch.id if branch else None
+        user.active = True
+        user.login_failed_attempts = 0
+        user.login_locked_until = None
+        user.login_blocked = False
+
+    if role == UserRole.STAFF:
+        resolved_counter_id = await find_monitor_cs_counter_for_staff(
+            db,
+            staff_id=staff_id,
+            branch_id=branch.id if branch else None,
+        )
+        if resolved_counter_id:
+            user.counter_id = resolved_counter_id
+
+    await db.flush()
+    await record_activity(
+        db,
+        actor=user,
+        branch_id=user.branch_id,
+        action="auth.staff_login",
+        entity_type="auth",
+        entity_id=user.id,
+        summary=f"{user.name} masuk via Monitor-CS",
+        metadata={"role": str(staff.get("role") or "cs"), "demo": bool(staff.get("demo", False))},
     )
     await db.commit()
     return TokenResponse(access_token=create_access_token(user), user=UserRead.model_validate(user))

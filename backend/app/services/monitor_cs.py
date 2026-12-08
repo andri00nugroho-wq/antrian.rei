@@ -930,3 +930,107 @@ async def get_ticket_monitor_status(ticket: Ticket) -> MonitorCsStatus:
         visit_status="available",
         message="Menunggu CS menekan 'Tutup & pelanggan berikutnya' di monitor-cs.",
     )
+
+
+class MonitorCsVerifyError(Exception):
+    def __init__(self, status_code: int, detail: str, headers: dict[str, str] | None = None):
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+        self.headers = headers or {}
+
+
+async def verify_monitor_cs_staff(
+    *,
+    username: str,
+    pin: str,
+    branch_code: str | None = None,
+) -> dict[str, Any]:
+    """Verify staff username + PIN against Monitor-CS POST /staff/verify (v1.4). Never stores or logs PIN."""
+    settings = get_settings()
+    api_key = settings.monitor_cs_api_key.get_secret_value().strip()
+    base_url = settings.monitor_cs_api_base_url.rstrip("/")
+    if not settings.monitor_cs_enabled or not api_key or not base_url:
+        raise MonitorCsVerifyError(503, "Integrasi Monitoring CS belum aktif atau belum dikonfigurasi.")
+
+    payload: dict[str, Any] = {"username": username.strip(), "pin": pin}
+    if branch_code and branch_code.strip():
+        normalized = branch_code.strip().upper()
+        payload["branch"] = _LOCAL_TO_MONITOR_BRANCH.get(normalized, normalized)
+
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp = await client.post(
+                f"{base_url}/staff/verify",
+                headers={"Authorization": f"Bearer {api_key}"},
+                json=payload,
+            )
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("Gagal menghubungi Monitor-CS POST /staff/verify: %s", exc)
+        raise MonitorCsVerifyError(503, "Layanan verifikasi Monitoring CS sedang tidak tersedia.") from exc
+
+    body: dict[str, Any] = {}
+    try:
+        parsed = resp.json()
+        if isinstance(parsed, dict):
+            body = parsed
+    except ValueError:
+        body = {}
+
+    if resp.status_code == 200 and body.get("valid") is True and isinstance(body.get("staff"), dict):
+        return body
+
+    err_obj = body.get("error") if isinstance(body.get("error"), dict) else {}
+    err_code = str(err_obj.get("code") or "").strip().lower()
+    err_msg = str(err_obj.get("message") or "").strip()
+
+    if resp.status_code == 401 or err_code == "invalid_credentials":
+        raise MonitorCsVerifyError(401, err_msg or "Username atau PIN Monitoring CS salah.")
+    if err_code == "wrong_branch":
+        raise MonitorCsVerifyError(403, err_msg or "Akun Anda bukan petugas cabang tersebut.")
+    if resp.status_code == 403 or err_code == "account_inactive":
+        raise MonitorCsVerifyError(403, err_msg or "Akun Monitoring CS Anda tidak aktif.")
+    if resp.status_code == 429 or err_code == "too_many_attempts":
+        headers = {"Retry-After": resp.headers["Retry-After"]} if resp.headers.get("Retry-After") else {}
+        raise MonitorCsVerifyError(
+            429,
+            err_msg or "Terlalu banyak percobaan PIN salah. Akun terkunci sementara 5 menit.",
+            headers=headers,
+        )
+
+    logger.warning("Monitor-CS /staff/verify mengembalikan HTTP %s (%s)", resp.status_code, err_code or "unknown")
+    raise MonitorCsVerifyError(503, err_msg or "Verifikasi Monitoring CS gagal. Silakan coba beberapa saat lagi.")
+
+
+async def find_monitor_cs_counter_for_staff(
+    db: AsyncSession,
+    *,
+    staff_id: str,
+    branch_id: uuid.UUID | None,
+) -> uuid.UUID | None:
+    """Resolve local Counter.id assigned to a Monitor-CS staff_id, falling back to first active branch counter."""
+    map_row = await db.get(Setting, _MONITOR_COUNTERS_KEY)
+    by_local = map_row.value.get("by_local_id") if map_row and isinstance(map_row.value, dict) else None
+    if isinstance(by_local, dict):
+        for local_id, entry in by_local.items():
+            if not isinstance(entry, dict):
+                continue
+            if str(entry.get("staff_id") or "") == staff_id:
+                try:
+                    cid = uuid.UUID(str(local_id))
+                except ValueError:
+                    continue
+                counter = await db.get(Counter, cid)
+                if counter and counter.active and (branch_id is None or counter.branch_id == branch_id):
+                    return counter.id
+
+    if branch_id is not None:
+        first_counter = await db.scalar(
+            select(Counter)
+            .where(Counter.branch_id == branch_id, Counter.active.is_(True))
+            .order_by(Counter.name.asc())
+            .limit(1)
+        )
+        if first_counter:
+            return first_counter.id
+    return None

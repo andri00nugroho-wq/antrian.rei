@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { LoginScreen } from "@/components/login-screen";
+import { LoginScreen, type LoginAuthMethod } from "@/components/login-screen";
 import { LoadingState } from "@/components/ui";
 import { api, clearAccessToken, getAccessToken, setAccessToken, setStoredUser } from "@/lib/api";
 import { errorMessage } from "@/lib/format";
@@ -17,6 +17,7 @@ function roleHomePath(role: User["role"]): string {
 export default function HomePage() {
   const router = useRouter();
   const [checking, setChecking] = useState(true);
+  const [authMethod, setAuthMethod] = useState<LoginAuthMethod>("local");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -43,13 +44,16 @@ export default function HomePage() {
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!email.trim() || !password) {
-      setError("Masukkan email dan kata sandi.");
+      setError(authMethod === "monitor_cs" ? "Masukkan username dan PIN Monitoring CS." : "Masukkan email dan kata sandi.");
       return;
     }
     setSubmitting(true);
     setError(null);
     try {
-      const result = await api.login(email.trim(), password);
+      const result =
+        authMethod === "monitor_cs"
+          ? await api.staffLogin(email.trim(), password)
+          : await api.login(email.trim(), password);
       if (!result.user.active) throw new Error("Akun Anda tidak aktif. Hubungi administrator.");
       setAccessToken(result.access_token);
       setStoredUser(result.user);
@@ -73,6 +77,12 @@ export default function HomePage() {
   return (
     <LoginScreen
       mode="portal"
+      authMethod={authMethod}
+      onAuthMethodChange={(method) => {
+        setAuthMethod(method);
+        setError(null);
+        setPassword("");
+      }}
       email={email}
       password={password}
       error={error}
