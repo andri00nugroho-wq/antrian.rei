@@ -94,13 +94,13 @@ export function DialIdWebhooksSection() {
   return (
     <div>
       <PageHeader
-        eyebrow="Integrasi inbound"
-        title="Webhook Dial.id"
-        description="Event yang berhasil diterima dan disimpan. Nomor pelanggan ditampilkan tersamarkan."
+        eyebrow="Layanan WhatsApp"
+        title="Riwayat Status WhatsApp"
+        description="Catatan status pengiriman dan penerimaan pesan WhatsApp. Nomor pelanggan ditampilkan tersamarkan."
         actions={<RefreshButton loading={events.refreshing} onClick={() => void events.reload(true)} />}
       />
       <Card className="overflow-hidden">
-        {events.loading ? <LoadingState label="Memuat event Dial.id..." /> : events.error ? (
+        {events.loading ? <LoadingState label="Memuat riwayat status WhatsApp..." /> : events.error ? (
           <div className="p-6"><ErrorState error={events.error} onRetry={() => void events.reload()} /></div>
         ) : events.data?.items.length ? (
           <div className="overflow-x-auto">
@@ -109,8 +109,8 @@ export function DialIdWebhooksSection() {
                 <tr>
                   <th className={TABLE_HEAD}>Status</th>
                   <th className={TABLE_HEAD}>Waktu</th>
-                  <th className={TABLE_HEAD}>Event</th>
-                  <th className={TABLE_HEAD}>ID Pesan</th>
+                  <th className={TABLE_HEAD}>Aktivitas</th>
+                  <th className={TABLE_HEAD}>Kode Referensi</th>
                   <th className={TABLE_HEAD}>Nomor pelanggan</th>
                   <th className={TABLE_HEAD}>Pesan</th>
                 </tr>
@@ -123,8 +123,8 @@ export function DialIdWebhooksSection() {
         ) : (
           <EmptyState
             icon="clockRotate"
-            title="Belum ada event Dial.id"
-            description="Event yang lolos verifikasi signature akan tampil di sini setelah tersimpan."
+            title="Belum ada catatan status WhatsApp"
+            description="Catatan aktivitas pengiriman pesan WhatsApp akan tampil di sini secara otomatis."
           />
         )}
         <ListPagination
@@ -133,8 +133,8 @@ export function DialIdWebhooksSection() {
           limit={LIST_PAGE_SIZE}
           loading={events.loading}
           onOffsetChange={setOffset}
-          label="Paginasi webhook Dial.id"
-          noun="event"
+          label="Halaman riwayat WhatsApp"
+          noun="catatan"
         />
       </Card>
     </div>

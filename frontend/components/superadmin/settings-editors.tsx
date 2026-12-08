@@ -176,11 +176,11 @@ export function WaTemplatesEditorCard({ branches }: { branches: Array<{ branch_i
         </div>
         {templateState ? (
           selectedBranchId === "global" ? (
-            <Badge tone="info">Default Global</Badge>
+            <Badge tone="info">Standar Pusat</Badge>
           ) : templateState.is_branch_override ? (
-            <Badge tone="gold">Override Cabang</Badge>
+            <Badge tone="gold">Khusus Cabang Ini</Badge>
           ) : (
-            <Badge tone="success">Mengikuti Global</Badge>
+            <Badge tone="success">Mengikuti Pusat</Badge>
           )
         ) : null}
       </div>
@@ -196,7 +196,7 @@ export function WaTemplatesEditorCard({ branches }: { branches: Array<{ branch_i
                 setSelectedBranchId(event.target.value);
               }}
             >
-              <option value="global">Global (Default Semua Cabang)</option>
+              <option value="global">Pusat (Berlaku Semua Cabang)</option>
               {branches.map((branch) => (
                 <option key={branch.branch_id} value={String(branch.branch_id)}>
                   {formatBranchDisplayName(branch.branch_name)} ({branch.branch_code})
@@ -212,7 +212,7 @@ export function WaTemplatesEditorCard({ branches }: { branches: Array<{ branch_i
           disabled={loading || saving}
           onClick={() => void handleReset()}
         >
-          {selectedBranchId === "global" ? "Reset ke Default Sistem" : "Ikuti Default Global"}
+          {selectedBranchId === "global" ? "Kembalikan ke Standar" : "Ikuti Standar Pusat"}
         </Button>
       </div>
 
@@ -453,11 +453,11 @@ export function TvVideoEditorCard({ branches }: { branches: Array<{ branch_id: I
         </div>
         {videoState ? (
           selectedBranchId === "global" ? (
-            <Badge tone="info">Default Global</Badge>
+            <Badge tone="info">Standar Pusat</Badge>
           ) : videoState.is_branch_override ? (
-            <Badge tone="gold">Override Cabang</Badge>
+            <Badge tone="gold">Khusus Cabang Ini</Badge>
           ) : (
-            <Badge tone="success">Mengikuti Global</Badge>
+            <Badge tone="success">Mengikuti Pusat</Badge>
           )
         ) : null}
       </div>
@@ -473,7 +473,7 @@ export function TvVideoEditorCard({ branches }: { branches: Array<{ branch_id: I
                 setSelectedBranchId(event.target.value);
               }}
             >
-              <option value="global">Global (Default Semua Cabang)</option>
+              <option value="global">Pusat (Berlaku Semua Cabang)</option>
               {branches.map((branch) => (
                 <option key={branch.branch_id} value={String(branch.branch_id)}>
                   {formatBranchDisplayName(branch.branch_name)} ({branch.branch_code})
@@ -489,7 +489,7 @@ export function TvVideoEditorCard({ branches }: { branches: Array<{ branch_id: I
           disabled={loading || saving || uploading}
           onClick={() => void handleReset()}
         >
-          {selectedBranchId === "global" ? "Reset ke Default" : "Ikuti Default Global"}
+          {selectedBranchId === "global" ? "Kembalikan ke Standar" : "Ikuti Standar Pusat"}
         </Button>
       </div>
 
@@ -728,11 +728,11 @@ export function QueueAutomationEditorCard({ branches }: { branches: Array<{ bran
         </div>
         {state ? (
           selectedBranchId === "global" ? (
-            <Badge tone="info">Default Global</Badge>
+            <Badge tone="info">Standar Pusat</Badge>
           ) : state.is_branch_override ? (
-            <Badge tone="gold">Override Cabang</Badge>
+            <Badge tone="gold">Khusus Cabang Ini</Badge>
           ) : (
-            <Badge tone="success">Mengikuti Global</Badge>
+            <Badge tone="success">Mengikuti Pusat</Badge>
           )
         ) : null}
       </div>
@@ -748,7 +748,7 @@ export function QueueAutomationEditorCard({ branches }: { branches: Array<{ bran
                 setSelectedBranchId(event.target.value);
               }}
             >
-              <option value="global">Global (Default Semua Cabang)</option>
+              <option value="global">Pusat (Berlaku Semua Cabang)</option>
               {branches.map((branch) => (
                 <option key={branch.branch_id} value={String(branch.branch_id)}>
                   {formatBranchDisplayName(branch.branch_name)} ({branch.branch_code})
@@ -764,7 +764,7 @@ export function QueueAutomationEditorCard({ branches }: { branches: Array<{ bran
           disabled={loading || saving}
           onClick={() => void handleReset()}
         >
-          {selectedBranchId === "global" ? "Reset ke Default Sistem" : "Ikuti Default Global"}
+          {selectedBranchId === "global" ? "Kembalikan ke Standar" : "Ikuti Standar Pusat"}
         </Button>
       </div>
 

@@ -60,10 +60,10 @@ export const SUPERADMIN_NAVIGATION: Array<{ id: SuperadminSection; href: string;
   { id: "pengguna", href: SUPERADMIN_ROUTES.pengguna, label: "Pengguna", icon: "users" },
   { id: "antrian", href: SUPERADMIN_ROUTES.antrian, label: "Antrian", icon: "ticket" },
   { id: "aktivitas", href: SUPERADMIN_ROUTES.aktivitas, label: "Log Aktivitas", icon: "clockRotate" },
-  { id: "webhooks", href: SUPERADMIN_ROUTES.webhooks, label: "Webhook Dial.id", icon: "clockRotate" },
+  { id: "webhooks", href: SUPERADMIN_ROUTES.webhooks, label: "Status Kirim WA", icon: "clockRotate" },
   { id: "pelanggan", href: SUPERADMIN_ROUTES.pelanggan, label: "Pelanggan Kiosk", icon: "users" },
   { id: "crm_customers", href: SUPERADMIN_ROUTES.crm_customers, label: "Customer CRM", icon: "users" },
-  { id: "api_customer", href: SUPERADMIN_ROUTES.api_customer, label: "API", icon: "lock" },
+  { id: "api_customer", href: SUPERADMIN_ROUTES.api_customer, label: "Integrasi Data", icon: "lock" },
   { id: "pengaturan", href: SUPERADMIN_ROUTES.pengaturan, label: "Pengaturan", icon: "gear" },
 ];
 
@@ -223,7 +223,7 @@ export function ActivityTimelineItem({ activity }: { activity: ActivityLog }) {
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] font-semibold text-muted">
           <span className="inline-flex items-center gap-1.5"><Icon name="user" />{activity.actor_name || "-"}</span>
           {activity.actor_email ? <span className="inline-flex items-center gap-1.5"><Icon name="email" />{activity.actor_email}</span> : null}
-          <span className="inline-flex items-center gap-1.5"><Icon name="building" />{activity.branch?.name ?? "Pusat / global"}</span>
+          <span className="inline-flex items-center gap-1.5"><Icon name="building" />{activity.branch?.name ?? "Kantor Pusat"}</span>
           <RoleBadge role={activity.actor_role} />
         </div>
       </div>

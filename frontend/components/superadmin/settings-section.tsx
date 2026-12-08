@@ -85,7 +85,7 @@ export function SuperadminSettingsSection() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Integrasi & Monitoring"
+        eyebrow="Pengaturan Pusat"
         title="Pengaturan & Pantauan WhatsApp"
         description="Kelola template pesan WhatsApp, video TV, otomasi antrian, dan pantau penggunaan layanan WhatsApp di seluruh cabang."
         actions={<RefreshButton loading={resource.refreshing} onClick={() => void resource.reload(true)} />}
@@ -119,9 +119,9 @@ export function SuperadminSettingsSection() {
               tone="blue"
             />
             <StatCard
-              label="Pesan Pending / Antri"
+              label="Pesan Menunggu Kirim"
               value={data.outbound_pending}
-              detail="Menunggu proses worker"
+              detail="Sedang dalam antrean kirim"
               icon="clock"
               tone="gold"
             />

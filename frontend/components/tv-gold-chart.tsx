@@ -98,13 +98,14 @@ export function TvGoldChart({ history, active = false }: TvGoldChartProps) {
   const allValues = [...jualSeries, ...beliSeries];
   const rawMin = Math.min(...allValues);
   const rawMax = Math.max(...allValues);
-  const step = 50_000;
-  let yMin = Math.floor((rawMin - 20_000) / step) * step;
-  let yMax = Math.ceil((rawMax + 20_000) / step) * step;
-  if (yMax - yMin < 200_000) {
+  const step = rawMax - rawMin <= 150_000 ? 25_000 : 50_000;
+  const minSpan = step * 4;
+  let yMin = Math.floor((rawMin - step * 0.4) / step) * step;
+  let yMax = Math.ceil((rawMax + step * 0.4) / step) * step;
+  if (yMax - yMin < minSpan) {
     const mid = Math.round(((yMin + yMax) / 2) / step) * step;
-    yMin = mid - 100_000;
-    yMax = mid + 100_000;
+    yMin = mid - minSpan / 2;
+    yMax = mid + minSpan / 2;
   }
   const span = Math.max(1, yMax - yMin);
 
@@ -147,14 +148,14 @@ export function TvGoldChart({ history, active = false }: TvGoldChartProps) {
               Rp{formatRupiah(jualToday)}
             </p>
             {jualChange.show ? (
-              <p className="flex items-center gap-1.5 text-xs font-medium sm:text-sm" style={{ color: jualChange.color }}>
+              <p className="flex items-center gap-1 whitespace-nowrap text-[11px] font-medium sm:text-xs" style={{ color: jualChange.color }}>
                 {jualChange.up ? (
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <svg className="shrink-0" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M3 17l6 -6l4 4l8 -8" />
                     <path d="M14 7l7 0l0 7" />
                   </svg>
                 ) : (
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <svg className="shrink-0" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M3 7l6 6l4 -4l8 8" />
                     <path d="M21 10l0 7l-7 0" />
                   </svg>
@@ -176,14 +177,14 @@ export function TvGoldChart({ history, active = false }: TvGoldChartProps) {
               Rp{formatRupiah(beliToday)}
             </p>
             {beliChange.show ? (
-              <p className="flex items-center gap-1.5 text-xs font-medium sm:text-sm" style={{ color: beliChange.color }}>
+              <p className="flex items-center gap-1 whitespace-nowrap text-[11px] font-medium sm:text-xs" style={{ color: beliChange.color }}>
                 {beliChange.up ? (
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <svg className="shrink-0" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M3 17l6 -6l4 4l8 -8" />
                     <path d="M14 7l7 0l0 7" />
                   </svg>
                 ) : (
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <svg className="shrink-0" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M3 7l6 6l4 -4l8 8" />
                     <path d="M21 10l0 7l-7 0" />
                   </svg>
@@ -226,7 +227,7 @@ export function TvGoldChart({ history, active = false }: TvGoldChartProps) {
             {points.length > 1 ? (
               <>
                 <path
-                  key={`beli-${active ? "on" : "off"}`}
+                  key={`beli-${active ? "on" : "off"}-${beliSeries.join(",")}`}
                   className={active ? "tv-chart-draw" : undefined}
                   d={buildPath(beliSeries)}
                   fill="none"
@@ -237,7 +238,7 @@ export function TvGoldChart({ history, active = false }: TvGoldChartProps) {
                   pathLength={1000}
                 />
                 <path
-                  key={`jual-${active ? "on" : "off"}`}
+                  key={`jual-${active ? "on" : "off"}-${jualSeries.join(",")}`}
                   className={active ? "tv-chart-draw" : undefined}
                   d={buildPath(jualSeries)}
                   fill="none"
@@ -249,6 +250,12 @@ export function TvGoldChart({ history, active = false }: TvGoldChartProps) {
                 />
               </>
             ) : null}
+            {points.slice(0, -1).map((pt, idx) => (
+              <g key={`pts-${pt.date}`}>
+                <circle cx={xOf(idx)} cy={yOf(pt.beli)} r="3.5" fill="#b78e1a" stroke="#fff" strokeWidth="1.5" />
+                <circle cx={xOf(idx)} cy={yOf(pt.jual)} r="3.5" fill="#371f76" stroke="#fff" strokeWidth="1.5" />
+              </g>
+            ))}
             <circle cx="716" cy={yOf(beliToday)} r="7" fill="#b78e1a" stroke="#fff" strokeWidth="3" />
             <circle cx="716" cy={yOf(jualToday)} r="7" fill="#371f76" stroke="#fff" strokeWidth="3" />
             <g fontSize="15" textAnchor="middle">

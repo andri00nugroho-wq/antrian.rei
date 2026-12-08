@@ -395,8 +395,9 @@ function TvContent({ branchCode }: { branchCode: string }) {
           .tv-target-ticket-label { font-size: clamp(12px, 1.7dvh, 22px); }
           .tv-target-ticket-code { margin-top: clamp(2px, 0.35dvh, 6px); font-size: clamp(3.3rem, 9.8dvh, 9.5rem); }
           .tv-target-counter { margin-top: clamp(4px, 0.55dvh, 10px); gap: clamp(6px, 0.8vw, 14px); font-size: clamp(1.1rem, 2.5dvh, 2.5rem); }
+          .tv-target-empty-call { margin-top: clamp(4px, 0.5dvh, 8px); font-size: clamp(0.8rem, 1.55dvh, 1.25rem); }
           .tv-target-counter-rule { width: clamp(14px, 1.6vw, 32px); }
-          .tv-target-queue-list { gap: clamp(8px, 1.15dvh, 16px); padding-top: clamp(8px, 1.15dvh, 16px); }
+          .tv-target-queue-list { gap: clamp(12px, 1.9dvh, 26px); padding-top: clamp(14px, 2.2dvh, 30px); padding-bottom: clamp(4px, 0.8dvh, 14px); }
           .tv-target-section-title { font-size: clamp(10px, 1.2dvh, 15px); }
           .tv-target-waiting-badge { height: clamp(20px, 2.2dvh, 28px); padding-inline: clamp(8px, 0.7vw, 12px); font-size: clamp(10px, 1.15dvh, 15px); }
           .tv-target-ticket-list { gap: clamp(10px, 1.4vw, 32px); }
@@ -535,15 +536,15 @@ function TvContent({ branchCode }: { branchCode: string }) {
                         <p className="tv-target-ticket-code text-6xl font-semibold leading-none tracking-[-0.03em] text-[#d7d4fc] tabular-nums sm:text-[5.5rem] xl:text-[6.75rem]">
                           ---
                         </p>
-                        <p className="tv-target-counter mt-1 text-lg font-bold text-[#525252] sm:text-2xl">
+                        <p className="tv-target-empty-call mt-1 text-sm font-medium text-[#737373] sm:text-base">
                           Belum ada nomor yang dipanggil
                         </p>
                       </>
                     )}
                   </div>
 
-                  <div className="tv-target-queue-list flex flex-col gap-3.5 border-t border-[#eceafe] pt-4">
-                    <div className="tv-target-queue-next flex flex-col gap-1.5">
+                  <div className="tv-target-queue-list flex flex-col gap-4 border-t border-[#eceafe] pt-5 pb-1">
+                    <div className="tv-target-queue-next flex flex-col gap-2">
                       <div className="flex flex-wrap items-center gap-2.5">
                         <h2 className="tv-target-section-title text-xs font-normal text-[#525252] sm:text-sm">Antrian berikutnya</h2>
                         <span className="tv-target-waiting-badge inline-flex h-7 items-center whitespace-nowrap rounded-full border border-[#d7d4fc] bg-[#eceafe] px-3 text-xs font-medium text-[#371f76] sm:text-sm">
@@ -565,7 +566,7 @@ function TvContent({ branchCode }: { branchCode: string }) {
                       )}
                     </div>
                     <div role="presentation" className="h-px bg-[#eceafe]" />
-                    <div className="tv-target-queue-recent flex flex-col gap-1.5">
+                    <div className="tv-target-queue-recent flex flex-col gap-2">
                       <h2 className="tv-target-section-title text-xs font-normal text-[#525252] sm:text-sm">Panggilan terakhir</h2>
                       {recentCalls.length ? (
                         <ul className="tv-target-ticket-list flex flex-wrap items-center gap-6 sm:gap-8">

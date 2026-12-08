@@ -705,7 +705,7 @@ select:disabled {
 
 @page kiosk-ticket {
   size: 58mm auto;
-  margin: 2mm;
+  margin: 1mm 2mm;
 }
 
 .kiosk-print-ticket {
@@ -742,9 +742,10 @@ select:disabled {
     -webkit-print-color-adjust: exact;
   }
   .print-ticket.kiosk-print-ticket {
-    width: 54mm !important;
-    max-width: 54mm !important;
-    padding: 2mm !important;
+    width: 100% !important;
+    max-width: 48mm !important;
+    padding: 1.5mm 1mm !important;
+    margin: 0 !important;
     border: none !important;
     border-radius: 0 !important;
   }

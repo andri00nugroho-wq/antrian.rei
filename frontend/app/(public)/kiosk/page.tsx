@@ -272,7 +272,7 @@ function KioskContent({ branchCode }: { branchCode: string }) {
   }, []);
 
   const branchName = formatBranchDisplayName(branchLabel || branchCode)
-    .replace(/^Raja Emas Indonesia\s*[-\u2013]\s*/i, "")
+    .replace(/^Raja\s+Emas(?:\s+Indonesia)?\s*[-\u2013\u2014]\s*/i, "")
     .replace(/\s*-\s*/g, " \u2013 ");
 
   return (
@@ -696,22 +696,22 @@ function KioskContent({ branchCode }: { branchCode: string }) {
         </main>
       )}
 
-      {/* Hidden Thermal Print Layout (58mm) */}
+      {/* Hidden Thermal Print Layout (Blueprint BP-ECO58 / 58mm paper, 48mm print width) */}
       {issuedTicket ? (
-        <div className="print-ticket kiosk-print-ticket hidden bg-white p-2 text-center text-black">
-          <p className="text-[10px] font-extrabold uppercase tracking-[0.12em]">Raja Emas Indonesia</p>
-          <p className="mt-0.5 text-[11px] font-medium">{issuedTicket.branch_name}</p>
+        <div className="print-ticket kiosk-print-ticket hidden bg-white p-1.5 text-center text-black">
+          <p className="text-xs font-extrabold uppercase tracking-wider">Raja Emas Indonesia</p>
+          <p className="mt-0.5 text-xs font-semibold">{issuedTicket.branch_name}</p>
           {issuedTicket.customer_name ? (
-            <p className="mt-0.5 text-[11px] font-semibold text-black">{issuedTicket.customer_name}</p>
+            <p className="mt-0.5 text-xs font-bold text-black">{issuedTicket.customer_name}</p>
           ) : null}
-          {issuedTicket.phone ? <p className="mt-0.5 text-[10px] text-black">{issuedTicket.phone}</p> : null}
-          <div className="my-2.5 border-y border-dashed border-slate-500 py-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-wider">Nomor antrian</p>
-            <p className="mt-1 text-4xl font-black leading-none tracking-tight">{issuedTicket.ticket_code}</p>
+          {issuedTicket.phone ? <p className="mt-0.5 text-[11px] text-black">{issuedTicket.phone}</p> : null}
+          <div className="my-2 border-y border-dashed border-black py-2.5">
+            <p className="text-xs font-bold uppercase tracking-wider">Nomor antrian</p>
+            <p className="mt-1 text-[52px] font-black leading-none tracking-tight">{issuedTicket.ticket_code}</p>
           </div>
-          <p className="text-sm font-extrabold">{issuedTicket.service_name}</p>
-          <p className="mt-1 text-[10px]">{formatDateTime(issuedTicket.queued_at)}</p>
-          <p className="mt-2.5 border-t border-dashed border-slate-400 pt-2 text-[10px]">
+          <p className="text-base font-extrabold">{issuedTicket.service_name}</p>
+          <p className="mt-1 text-xs font-medium">{formatDateTime(issuedTicket.queued_at)}</p>
+          <p className="mt-2 border-t border-dashed border-black pt-2 text-[11px] font-medium">
             Mohon menunggu nomor dipanggil di layar.
           </p>
         </div>
