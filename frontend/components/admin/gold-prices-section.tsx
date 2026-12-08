@@ -62,7 +62,9 @@ const GoldPrices = dynamic(
 );
 
 export function GoldPricesSection() {
-  const resource = useRemoteData<GoldPriceData>(() => api.prices(), []);
+  const { session } = useAdminSession();
+  const branchCode = session.branch?.code;
+  const resource = useRemoteData<GoldPriceData>(() => api.prices(branchCode), [branchCode]);
   const prices = resource.data;
 
   return (

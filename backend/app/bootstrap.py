@@ -7,6 +7,7 @@ from .database import SessionLocal
 from .models import Branch, User, UserRole
 from .security import hash_password
 from .services.branch_service import ensure_default_branch, ensure_standard_counters, ensure_standard_services
+from .services.gold_price_service import infer_branch_gold_regions
 from .services.secrets import encrypt_secret
 from .services.settings_service import ensure_defaults
 
@@ -18,6 +19,11 @@ async def bootstrap() -> None:
         await ensure_defaults(db)
         all_branches = (await db.execute(select(Branch))).scalars().all()
         for existing_branch in all_branches:
+            if existing_branch.gold_karat_region == "jawa" and existing_branch.gold_buyback_region == "jawa":
+                karat_region, buyback_region = infer_branch_gold_regions(existing_branch.code, existing_branch.name)
+                if (karat_region, buyback_region) != ("jawa", "jawa"):
+                    existing_branch.gold_karat_region = karat_region
+                    existing_branch.gold_buyback_region = buyback_region
             await ensure_standard_services(db, existing_branch.id)
             await ensure_standard_counters(db, existing_branch.id)
         if settings.admin_email and settings.admin_password.get_secret_value():
