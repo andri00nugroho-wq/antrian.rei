@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -116,6 +117,64 @@ async def _load_latest_snapshot_from_db(db: AsyncSession | None = None) -> dict 
     except Exception as exc:
         logger.warning("Gagal membaca snapshot harga emas dari DB: %s", exc)
         return None
+
+
+def infer_branch_gold_regions(code: str | None, name: str | None) -> tuple[str, str]:
+    """Infer (gold_karat_region, gold_buyback_region) from branch code and name."""
+    haystack = f" {(code or '').upper()} {(name or '').upper()} "
+
+    def _has_word(*words: str) -> bool:
+        return any(re.search(rf"(?<![A-Z0-9]){re.escape(w)}(?![A-Z0-9])", haystack) for w in words)
+
+    if _has_word("BATAM"):
+        return "batam", "batam"
+    if _has_word("LOMBOK", "MATARAM"):
+        return "bali-sumatera-lombok-bangka", "kalimantan-sulawesi-lombok"
+    if not _has_word("BANDUNG") and "BUAH BATU" not in haystack and _has_word(
+        "BALI",
+        "DENPASAR",
+        "SUMATERA",
+        "SUMATRA",
+        "ACEH",
+        "MEDAN",
+        "BINJAI",
+        "PADANG",
+        "PEKANBARU",
+        "RIAU",
+        "JAMBI",
+        "PALEMBANG",
+        "LUBUK",
+        "BENGKULU",
+        "LAMPUNG",
+        "BANGKA",
+        "BELITUNG",
+    ):
+        return "bali-sumatera-lombok-bangka", "sumatera-bali"
+    if _has_word(
+        "KALIMANTAN",
+        "BANJARMASIN",
+        "BALIKPAPAN",
+        "SAMARINDA",
+        "PALANGKA",
+        "PONTIANAK",
+        "TARAKAN",
+        "SULAWESI",
+        "MAKASSAR",
+        "PALU",
+        "SULTENG",
+        "GORONTALO",
+        "KENDARI",
+        "MANADO",
+        "AMBON",
+        "MALUKU",
+        "PAPUA",
+        "JAYAPURA",
+        "SORONG",
+        "KUPANG",
+        "TERNATE",
+    ):
+        return "kalimantan-sulawesi-indonesia-timur", "kalimantan-sulawesi-lombok"
+    return "jawa", "jawa"
 
 
 def filter_gold_prices(

@@ -16,6 +16,7 @@ from ..models import Branch, Counter, Setting, Ticket, TicketStatus
 from ..state_machine import ensure_aware, transition, utcnow
 from .activity_service import record_ticket_activity
 from .branch_service import ensure_standard_services
+from .gold_price_service import infer_branch_gold_regions
 from .jobs import enqueue_branch_counter_updates
 from .queue_service import call_next_ticket_for_counter, complete_ticket, enqueue_ticket_realtime_updates
 from .realtime import hub
@@ -800,9 +801,12 @@ async def sync_monitor_cs_counters(db: AsyncSession) -> int:
             ext_counter_id=ext_id,
         )
         if not branch:
+            karat_region, buyback_region = infer_branch_gold_regions(branch_code, ext_branch_name)
             branch = Branch(
                 code=branch_code.upper()[:24],
                 name=(ext_branch_name or branch_code.upper())[:120],
+                gold_karat_region=karat_region,
+                gold_buyback_region=buyback_region,
                 active=True,
             )
             db.add(branch)
