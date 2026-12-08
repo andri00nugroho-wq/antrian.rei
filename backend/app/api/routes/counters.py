@@ -31,6 +31,7 @@ from ...services.monitor_cs import (
     poll_monitor_cs_events,
     push_call_to_monitor_cs,
     set_counter_paused,
+    start_call_in_monitor_cs,
 )
 from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event
 from ...services.queue_service import (
@@ -316,6 +317,7 @@ async def start(ticket_id: uuid.UUID, user: User = Depends(get_counter_user), db
     )
     await enqueue_waiting_reminders(db, branch_id=ticket.branch_id, service_id=ticket.service_id)
     await enqueue_counter_update(db, ticket)
+    await start_call_in_monitor_cs(db, ticket)
     await clear_counter_monitor_state(ticket.counter_id)
     await db.commit()
     return ActionResponse(ticket=TicketRead.model_validate(ticket), message="Pelayanan dimulai")

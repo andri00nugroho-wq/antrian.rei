@@ -101,7 +101,27 @@ async def _clear_call_id(ticket_id: uuid.UUID) -> None:
             pass
 
 
-async def push_call_to_monitor_cs(db: AsyncSession, ticket: Ticket) -> str | None:
+def _resolve_service_type(ticket: Ticket) -> str | None:
+    if not ticket.service:
+        return None
+    code = (ticket.service.code or "").strip().upper()
+    if code == "A":
+        return "jual"
+    if code == "B":
+        return "cek"
+    if code == "C":
+        return "beli"
+    name = (ticket.service.name or "").strip().lower()
+    if "jual" in name or "buyback" in name:
+        return "jual"
+    if "beli" in name:
+        return "beli"
+    if "cek" in name:
+        return "cek"
+    return None
+
+
+async def push_call_to_monitor_cs(db: AsyncSession, ticket: Ticket, *, started: bool = False) -> str | None:
     """Send POST /calls to Monitor-CS so the called ticket appears on the CS console."""
     settings = get_settings()
     api_key = settings.monitor_cs_api_key.get_secret_value().strip()
@@ -126,6 +146,11 @@ async def push_call_to_monitor_cs(db: AsyncSession, ticket: Ticket) -> str | Non
 
     if ticket.service and ticket.service.name:
         payload["service"] = ticket.service.name[:60]
+    service_type = _resolve_service_type(ticket)
+    if service_type:
+        payload["service_type"] = service_type
+    if started:
+        payload["started"] = True
     if ticket.called_at:
         payload["called_at"] = ensure_aware(ticket.called_at).isoformat()
 
@@ -146,6 +171,35 @@ async def push_call_to_monitor_cs(db: AsyncSession, ticket: Ticket) -> str | Non
     except Exception as exc:
         logger.warning("Gagal mengirim POST /calls ke Monitor-CS untuk tiket %s: %s", ticket.ticket_code, exc)
     return None
+
+
+async def start_call_in_monitor_cs(db: AsyncSession, ticket: Ticket) -> bool:
+    """Send POST /calls/{id}/start to Monitor-CS when counter clicks Mulai layanan (v1.3)."""
+    settings = get_settings()
+    api_key = settings.monitor_cs_api_key.get_secret_value().strip()
+    base_url = settings.monitor_cs_api_base_url.rstrip("/")
+    if not settings.monitor_cs_enabled or not api_key or not base_url:
+        return False
+
+    call_id = await _get_call_id(ticket.id)
+    if not call_id:
+        created = await push_call_to_monitor_cs(db, ticket, started=True)
+        return bool(created)
+
+    try:
+        async with httpx.AsyncClient(timeout=4.0) as client:
+            resp = await client.post(
+                f"{base_url}/calls/{call_id}/start",
+                headers={"Authorization": f"Bearer {api_key}"},
+            )
+        if resp.status_code in {200, 204}:
+            return True
+        if resp.status_code == 409:
+            return False
+        logger.warning("POST /calls/%s/start di Monitor-CS mengembalikan HTTP %s", call_id, resp.status_code)
+    except Exception as exc:
+        logger.warning("Gagal mengirim POST /calls/%s/start ke Monitor-CS: %s", call_id, exc)
+    return False
 
 
 async def cancel_call_in_monitor_cs(ticket_id: uuid.UUID) -> bool:

@@ -237,7 +237,7 @@ async def get_lm_rei_prices(
             if cached_raw:
                 cached_data = json.loads(cached_raw)
                 _MEM_CACHE["data"] = cached_data
-                _MEM_CACHE["expires_at"] = now + 30.0
+                _MEM_CACHE["expires_at"] = now + 5.0
                 return cached_data
         except Exception:
             pass
@@ -255,7 +255,7 @@ async def get_lm_rei_prices(
                     "items": items,
                 }
                 _MEM_CACHE["data"] = payload
-                _MEM_CACHE["expires_at"] = now + _CACHE_TTL_SECONDS
+                _MEM_CACHE["expires_at"] = now + 5.0
                 if redis_client is not None:
                     try:
                         await redis_client.setex(_REDIS_CACHE_KEY, _CACHE_TTL_SECONDS, json.dumps(payload))
