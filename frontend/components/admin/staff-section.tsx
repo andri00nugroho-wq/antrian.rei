@@ -132,7 +132,7 @@ export function StaffSection({ currentUser }: { currentUser: User }) {
                 <div className="hidden overflow-x-auto lg:block">
                   <table className="w-full min-w-[900px] border-collapse">
                     <caption className="sr-only">Daftar akun staf</caption>
-                    <thead className="bg-slate-50"><tr>{["Nama", "Email", "Peran", "Counter", "Status", "Aksi"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr></thead>
+                    <thead className="bg-slate-50"><tr>{["Nama", "Username", "Peran", "Counter", "Status", "Aksi"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr></thead>
                     <tbody className="divide-y divide-line">{resource.data.map((staff) => {
                       const locked = lockedForDelete(staff);
                       return (
