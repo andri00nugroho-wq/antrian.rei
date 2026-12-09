@@ -200,18 +200,31 @@ export function StaffSection({ currentUser }: { currentUser: User }) {
               <table className="w-full min-w-[760px] border-collapse">
                 <caption className="sr-only">Daftar nama dan jabatan karyawan cabang</caption>
                 <thead className="bg-slate-50">
-                  <tr>{["NIP", "Nama Karyawan", "Jabatan", "Sub Divisi", "Perusahaan"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr>
+                  <tr>{["NIP", "Nama Karyawan", "Username", "Jabatan", "Sub Divisi", "Perusahaan"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {employees.map((emp) => (
-                    <tr key={emp.nip} className="hover:bg-slate-50/70">
-                      <td className={cx(TABLE_CELL, "font-mono text-xs font-bold text-muted")}>{emp.nip}</td>
-                      <td className={cx(TABLE_CELL, "font-extrabold")}>{emp.name}</td>
-                      <td className={TABLE_CELL}><Badge tone={emp.position.toLowerCase().includes("head") ? "gold" : "info"}>{emp.position || "-"}</Badge></td>
-                      <td className={TABLE_CELL}>{emp.sub_division || "-"}</td>
-                      <td className={cx(TABLE_CELL, "text-xs text-muted")}>{emp.company || "-"}</td>
-                    </tr>
-                  ))}
+                  {employees.map((emp) => {
+                    const matchedAccount =
+                      visibleStaff.find((s) => s.name.trim().toLowerCase() === emp.name.trim().toLowerCase()) ??
+                      (emp.position.toLowerCase().includes("head store")
+                        ? visibleStaff.find((s) => s.role === "admin")
+                        : undefined);
+                    const usernameLabel = matchedAccount
+                      ? formatAccountSubtitle(matchedAccount.email)
+                      : emp.email
+                        ? formatAccountSubtitle(emp.email)
+                        : "-";
+                    return (
+                      <tr key={emp.nip} className="hover:bg-slate-50/70">
+                        <td className={cx(TABLE_CELL, "font-mono text-xs font-bold text-muted")}>{emp.nip}</td>
+                        <td className={cx(TABLE_CELL, "font-extrabold")}>{emp.name}</td>
+                        <td className={cx(TABLE_CELL, "text-xs font-bold text-brand")}>{usernameLabel}</td>
+                        <td className={TABLE_CELL}><Badge tone={emp.position.toLowerCase().includes("head") ? "gold" : "info"}>{emp.position || "-"}</Badge></td>
+                        <td className={TABLE_CELL}>{emp.sub_division || "-"}</td>
+                        <td className={cx(TABLE_CELL, "text-xs text-muted")}>{emp.company || "-"}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
