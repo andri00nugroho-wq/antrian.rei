@@ -38,7 +38,7 @@ import {
   type StaffRole,
 } from "@/components/admin/admin-shell";
 import { api } from "@/lib/api";
-import { errorMessage, formatBranchDisplayName, formatDate, formatDateTime, formatTime } from "@/lib/format";
+import { errorMessage, formatAccountSubtitle, formatBranchDisplayName, formatDate, formatDateTime, formatTime } from "@/lib/format";
 import type {
   AdminDashboard,
   AdminStaff,
@@ -49,6 +49,7 @@ import type {
   Id,
   Service,
   Setting,
+  StaffDirectoryListResponse,
   Ticket,
   TicketStatus,
   User,
@@ -71,6 +72,8 @@ function staffDraft(staff?: AdminStaff | null): StaffDraft {
 
 export function StaffSection({ currentUser }: { currentUser: User }) {
   const resource = useRemoteData<AdminStaff[]>(() => api.adminStaff(), []);
+  const directory = useRemoteData<StaffDirectoryListResponse>(() => api.adminStaffDirectory(), []);
+  const [empSearch, setEmpSearch] = useState("");
   const counters = useRemoteData<Counter[]>(() => api.adminCounters(), []);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<AdminStaff | null>(null);
@@ -135,7 +138,7 @@ export function StaffSection({ currentUser }: { currentUser: User }) {
                       return (
                         <tr key={staff.id} className="hover:bg-slate-50/70">
                           <td className={TABLE_CELL}><p className="font-extrabold">{staff.name}</p>{sameId(staff.id, currentUser.id) ? <p className="text-[11px] font-bold text-brand">Akun Anda</p> : null}</td>
-                          <td className={TABLE_CELL}>{staff.email}</td>
+                          <td className={TABLE_CELL}>{formatAccountSubtitle(staff.email)}</td>
                           <td className={TABLE_CELL}><Badge tone={staff.role === "admin" ? "gold" : "info"}><Icon name={staff.role === "admin" ? "userShield" : "user"} />{staff.role === "admin" ? "Administrator" : "Staf"}</Badge></td>
                           <td className={TABLE_CELL}>{(counters.data ?? []).find((counter) => sameId(counter.id, staff.counter_id ?? ""))?.name ?? "Tidak ditugaskan"}</td>
                           <td className={TABLE_CELL}><ActiveBadge active={staff.active} /></td>
@@ -149,7 +152,7 @@ export function StaffSection({ currentUser }: { currentUser: User }) {
                   const locked = lockedForDelete(staff);
                   return (
                     <article key={staff.id} className="space-y-4 p-5">
-                      <div className="flex items-start justify-between gap-3"><div><h3 className="font-black">{staff.name}</h3><p className="mt-1 break-all text-xs text-muted">{staff.email}</p></div><ActiveBadge active={staff.active} /></div>
+                      <div className="flex items-start justify-between gap-3"><div><h3 className="font-black">{staff.name}</h3><p className="mt-1 break-all text-xs text-muted">{formatAccountSubtitle(staff.email)}</p></div><ActiveBadge active={staff.active} /></div>
                       <div className="flex flex-wrap gap-2"><Badge tone={staff.role === "admin" ? "gold" : "info"}>{staff.role === "admin" ? "Administrator" : "Staf"}</Badge><Badge>{(counters.data ?? []).find((counter) => sameId(counter.id, staff.counter_id ?? ""))?.name ?? "Tanpa counter"}</Badge></div>
                       <div className={cx("grid gap-2", isSuperadmin ? "grid-cols-3" : "grid-cols-2")}><Button type="button" variant={staff.active ? "outline" : "primary"} size="sm" loading={togglingId === String(staff.id)} disabled={(sameId(staff.id, currentUser.id) || (staff.role === "admin" && staff.active && activeAdmins <= 1)) && staff.active} onClick={() => void toggleActive(staff)}>{staff.active ? "Nonaktifkan" : "Aktifkan"}</Button><Button type="button" variant="outline" size="sm" icon="edit" onClick={() => { setEditing(staff); setFormOpen(true); }}>Ubah</Button>{isSuperadmin ? <Button type="button" variant="ghost" size="sm" icon="trash" disabled={locked} onClick={() => setDeleting(staff)} className="text-red-600 hover:bg-red-50">Hapus</Button> : null}</div>
                       {isSuperadmin && locked ? <p className="text-xs text-muted">{deleteReason(staff)}</p> : null}
@@ -160,6 +163,59 @@ export function StaffSection({ currentUser }: { currentUser: User }) {
             ) : <EmptyState icon="users" title="Belum ada staf" description={isSuperadmin ? "Tambahkan akun administrator atau petugas counter." : "Data staf akan disinkronkan otomatis dari pusat."} action={isSuperadmin ? <Button type="button" icon="plus" onClick={() => { setEditing(null); setFormOpen(true); }}>Tambah staf</Button> : undefined} />}
           </>
         ) : null}
+      </Card>
+      <Card className="mt-6 overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div>
+            <h2 className="font-black text-ink">Data Karyawan Cabang</h2>
+            <p className="mt-0.5 text-xs text-muted">Nama dan jabatan karyawan resmi dari direktori karyawan REI.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              value={empSearch}
+              onChange={(event) => setEmpSearch(event.target.value)}
+              placeholder="Cari nama, NIP, atau jabatan..."
+              aria-label="Cari karyawan cabang"
+              className="sm:w-64"
+            />
+            <RefreshButton loading={directory.refreshing} onClick={() => void directory.reload(true)} />
+          </div>
+        </div>
+        {directory.loading ? <LoadingState label="Memuat data karyawan..." /> : directory.error && !directory.data ? (
+          <div className="p-6"><ErrorState error={directory.error} onRetry={() => void directory.reload(true)} /></div>
+        ) : (() => {
+          const term = empSearch.trim().toLowerCase();
+          const employees = (directory.data?.items ?? []).filter((emp) => {
+            if (!term) return true;
+            return [emp.nip, emp.name, emp.position, emp.sub_division, emp.company].some((v) =>
+              (v ?? "").toLowerCase().includes(term),
+            );
+          });
+          if (!employees.length) {
+            return <EmptyState icon="users" title="Data karyawan belum ditemukan" description="Pastikan nama cabang cocok dengan data karyawan REI." />;
+          }
+          return (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] border-collapse">
+                <caption className="sr-only">Daftar nama dan jabatan karyawan cabang</caption>
+                <thead className="bg-slate-50">
+                  <tr>{["NIP", "Nama Karyawan", "Jabatan", "Sub Divisi", "Perusahaan"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {employees.map((emp) => (
+                    <tr key={emp.nip} className="hover:bg-slate-50/70">
+                      <td className={cx(TABLE_CELL, "font-mono text-xs font-bold text-muted")}>{emp.nip}</td>
+                      <td className={cx(TABLE_CELL, "font-extrabold")}>{emp.name}</td>
+                      <td className={TABLE_CELL}><Badge tone={emp.position.toLowerCase().includes("head") ? "gold" : "info"}>{emp.position || "-"}</Badge></td>
+                      <td className={TABLE_CELL}>{emp.sub_division || "-"}</td>
+                      <td className={cx(TABLE_CELL, "text-xs text-muted")}>{emp.company || "-"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        })()}
       </Card>
       {formOpen ? <StaffFormModal key={editing?.id ?? "new"} staff={editing} counters={counters.data ?? []} currentUser={currentUser} activeAdmins={activeAdmins} onClose={() => setFormOpen(false)} onSaved={(message) => { setFormOpen(false); setNotice({ tone: "success", message }); void resource.reload(true); }} /> : null}
       <ConfirmDialog open={Boolean(deleting)} onClose={() => { if (!deleteLoading) setDeleting(null); }} onConfirm={() => void remove()} title={`Hapus akun ${deleting?.name ?? "staf"}?`} description="Akun akan dihapus permanen. Pastikan tidak ada akses aktif yang masih membutuhkan akun ini." loading={deleteLoading} />

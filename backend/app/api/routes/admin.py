@@ -18,6 +18,7 @@ from ...models import (
     JobStatus,
     MediaAsset,
     Service,
+    StaffDirectoryRecord,
     Ticket,
     TicketStatus,
     User,
@@ -35,6 +36,8 @@ from ...schemas import (
     ServiceRead,
     ServiceUpdate,
     SettingsUpdate,
+    StaffDirectoryEntryRead,
+    StaffDirectoryListResponse,
     TicketAdminRead,
     TicketListResponse,
     UserCreate,
@@ -337,6 +340,70 @@ async def list_staff(scope: BranchScope = Depends(get_branch_scope), db: AsyncSe
         .order_by(User.name)
     )
     return result.scalars().all()
+
+
+@router.get("/staff-directory", response_model=StaffDirectoryListResponse)
+async def list_branch_staff_directory(
+    search: str | None = Query(default=None, max_length=120),
+    refresh: bool = Query(default=False),
+    scope: BranchScope = Depends(get_branch_scope),
+    db: AsyncSession = Depends(get_db),
+):
+    from ...services.staff_directory import (
+        StaffDirectoryError,
+        branch_label_matches,
+        ensure_staff_directory_synced,
+        sync_staff_directory_to_db,
+    )
+
+    source = "postgres"
+    try:
+        if refresh:
+            async with db.begin_nested():
+                await sync_staff_directory_to_db(db)
+            await db.commit()
+            source = "api_synced"
+        else:
+            source = await ensure_staff_directory_synced(db, max_age_minutes=30)
+    except StaffDirectoryError:
+        source = "postgres_fallback"
+
+    rows = (
+        await db.execute(select(StaffDirectoryRecord).order_by(StaffDirectoryRecord.name.asc()))
+    ).scalars().all()
+    term = (search or "").strip().lower()
+    matched: list[StaffDirectoryRecord] = []
+    for row in rows:
+        if not branch_label_matches(scope.branch.name, row.branch_label):
+            continue
+        if term and not any(
+            term in (val or "").lower()
+            for val in (row.nip, row.name, row.position, row.sub_division, row.company, row.branch_label)
+        ):
+            continue
+        matched.append(row)
+
+    return StaffDirectoryListResponse(
+        total=len(matched),
+        limit=len(matched) or 1,
+        offset=0,
+        source=source,
+        synced_at=matched[0].synced_at if matched else None,
+        items=[
+            StaffDirectoryEntryRead(
+                nip=row.nip,
+                name=row.name,
+                branch_label=row.branch_label,
+                company=row.company,
+                sub_division=row.sub_division,
+                position=row.position,
+                employment_status=row.employment_status,
+                phone=row.phone,
+                email=row.email,
+            )
+            for row in matched
+        ],
+    )
 
 
 @router.post("/staff", response_model=UserRead, status_code=status.HTTP_201_CREATED)

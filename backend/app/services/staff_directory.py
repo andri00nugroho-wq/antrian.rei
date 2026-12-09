@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import re
 from dataclasses import dataclass
 from datetime import timedelta
@@ -20,6 +21,8 @@ logger = logging.getLogger("antrian.staff_directory")
 DEFAULT_STAFF_SHEET_URL = (
     "https://docs.google.com/spreadsheets/d/17UmpSTcOhMStjnbcMdtDbyJwEVw8bilmT58sAVxVeSw/export?format=csv"
 )
+DEFAULT_EMPLOYEE_API_URL = "https://api-rei-a.vercel.app/api/v1/employees"
+DEFAULT_EMPLOYEE_API_KEY = "rei_DuGC-XKFMMPwY41kaNEEDkO_2VL3O1A7F3KDWsdCX2Y"
 DEFAULT_SYNCED_STAFF_PASSWORD = "ReiStaff2026!"
 REQUEST_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
 
@@ -141,9 +144,66 @@ async def fetch_ionbit_customer_services() -> list[StaffSheetEntry]:
     return entries
 
 
+async def fetch_rei_employees() -> list[StaffSheetEntry]:
+    endpoint = os.getenv("EMPLOYEE_API_URL", "").strip() or DEFAULT_EMPLOYEE_API_URL
+    api_key = os.getenv("EMPLOYEE_API_KEY", "").strip() or DEFAULT_EMPLOYEE_API_KEY
+    headers = {"X-API-Key": api_key, "Accept": "application/json"}
+
+    entries: list[StaffSheetEntry] = []
+    limit = 5000
+    offset = 0
+
+    try:
+        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, follow_redirects=True) as client:
+            while True:
+                response = await client.get(
+                    endpoint,
+                    headers=headers,
+                    params={"limit": limit, "offset": offset},
+                )
+                if response.status_code >= 400:
+                    raise StaffDirectoryError(
+                        f"API Data Karyawan mengembalikan status {response.status_code}",
+                        status_code=502,
+                    )
+                payload = response.json()
+                items = payload.get("data") or []
+                total = int(payload.get("total") or 0)
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    nip = str(item.get("nip") or "").strip()
+                    name = str(item.get("nama") or "").strip()
+                    if not nip or not name:
+                        continue
+                    position = str(item.get("kategori_jabatan") or item.get("posisi_jabatan") or "").strip()
+                    entries.append(
+                        StaffSheetEntry(
+                            nip=nip[:64],
+                            name=name[:120],
+                            branch_label=str(item.get("cabang") or "").strip()[:120],
+                            company=str(item.get("perusahaan") or "").strip()[:160],
+                            sub_division=str(item.get("sub_divisi") or "").strip()[:160],
+                            position=position[:160],
+                            employment_status="Aktif",
+                            phone="",
+                            email="",
+                        )
+                    )
+                offset += len(items)
+                if not items or (total and offset >= total) or len(items) < limit:
+                    break
+    except StaffDirectoryError:
+        raise
+    except httpx.HTTPError as exc:
+        raise StaffDirectoryError(f"Gagal mengambil data karyawan dari API: {exc}") from exc
+
+    return entries
+
+
 async def fetch_staff_sheet(sheet_url: str | None = None) -> list[StaffSheetEntry]:
     _ = sheet_url
-    return await fetch_ionbit_customer_services()
+    return await fetch_rei_employees()
 
 
 def branch_label_matches(branch_name: str, sheet_label: str) -> bool:
@@ -154,8 +214,9 @@ def branch_label_matches(branch_name: str, sheet_label: str) -> bool:
     if norm_branch == norm_label:
         return True
 
-    # Handle "Jakarta Pusat - Petojo" -> "Petojo" or "Bandung - Buah Batu" -> "Bandung Buah Batu"
-    suffix = _normalize_text(branch_name.split("-")[-1]) if "-" in branch_name else ""
+    # Handle "Jakarta Pusat - Petojo" / "RAJA EMAS – JAKARTA PUSAT – PETOJO" -> "Petojo"
+    parts = [part.strip() for part in re.split(r"[-–—]", branch_name) if part.strip()]
+    suffix = _normalize_text(parts[-1]) if len(parts) > 1 else ""
     if suffix and suffix == norm_label:
         return True
 

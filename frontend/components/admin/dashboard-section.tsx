@@ -64,17 +64,17 @@ export function DashboardSection({ branch }: { branch: User["branch"] }) {
 
   return (
     <div>
-      <section className="relative mb-5 overflow-hidden rounded-3xl bg-navy p-6 text-white shadow-xl sm:p-8">
-        <div className="absolute -right-20 -top-24 h-72 w-72 rounded-full bg-brand/30 blur-3xl" />
-        <div className="absolute bottom-0 right-1/4 h-32 w-32 rounded-full bg-gold/10 blur-2xl" />
+      <section className="relative mb-5 overflow-hidden rounded-3xl border border-white/80 bg-white/80 p-6 text-[#0f052c] shadow-[0_18px_42px_-24px_rgba(55,31,118,0.28)] backdrop-blur-xl sm:p-8">
+        <div className="absolute -right-20 -top-24 h-72 w-72 rounded-full bg-[#e1c162]/20 blur-3xl" />
+        <div className="absolute bottom-0 right-1/4 h-32 w-32 rounded-full bg-[#371f76]/10 blur-2xl" />
         <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div>
-            <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-gold">Operasional cabang</p>
-            <h1 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">{branch?.name ?? dashboard?.branch.name ?? "Ringkasan antrian"}</h1>
-            <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-300">Pantau antrean, layanan, booking, dan status WhatsApp cabang Anda.</p>
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#966e0e]">Operasional cabang</p>
+            <h1 className="mt-2 text-2xl font-black tracking-tight text-[#371f76] sm:text-3xl">{branch?.name ?? dashboard?.branch.name ?? "Ringkasan antrian"}</h1>
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#525252]">Pantau antrean, layanan, booking, dan status WhatsApp cabang Anda.</p>
             <div className="mt-4 flex flex-wrap gap-2"><Badge tone="gold">{branchCode ?? "PUSAT"}</Badge><Badge tone="success"><Icon name="shield" />Khusus cabang ini</Badge></div>
           </div>
-          <div className="flex flex-wrap gap-2"><ButtonLink href="/loket" target="_blank" variant="outline" icon="desktop" className="border-white/15 bg-white/5 text-white hover:bg-white/10">Buka loket</ButtonLink><ButtonLink href={branchCode ? `/tv?branch=${encodeURIComponent(branchCode)}` : "/tv"} target="_blank" variant="gold" icon="desktop">Buka TV cabang</ButtonLink><ButtonLink href={branchCode ? `/kiosk?branch=${encodeURIComponent(branchCode)}` : "/kiosk"} target="_blank" variant="outline" icon="qrcode" className="border-white/15 bg-white/5 text-white hover:bg-white/10">Buka kiosk</ButtonLink><Button variant="ghost" size="icon" icon="refresh" loading={resource.refreshing} onClick={() => void resource.reload(true)} aria-label="Segarkan ringkasan" className="text-white hover:bg-white/10" /></div>
+          <div className="flex flex-wrap gap-2"><ButtonLink href="/loket" target="_blank" variant="outline" icon="desktop" className="border-[#d9d6e4] bg-white/90 text-[#371f76] hover:bg-[#f6f6ff]">Buka loket</ButtonLink><ButtonLink href={branchCode ? `/tv?branch=${encodeURIComponent(branchCode)}` : "/tv"} target="_blank" variant="gold" icon="desktop">Buka TV cabang</ButtonLink><ButtonLink href={branchCode ? `/kiosk?branch=${encodeURIComponent(branchCode)}` : "/kiosk"} target="_blank" variant="outline" icon="qrcode" className="border-[#d9d6e4] bg-white/90 text-[#371f76] hover:bg-[#f6f6ff]">Buka kiosk</ButtonLink><Button variant="ghost" size="icon" icon="refresh" loading={resource.refreshing} onClick={() => void resource.reload(true)} aria-label="Segarkan ringkasan" className="text-[#371f76] hover:bg-[#f6f6ff]" /></div>
         </div>
       </section>
       <Card className="mb-5 p-4 sm:p-5">

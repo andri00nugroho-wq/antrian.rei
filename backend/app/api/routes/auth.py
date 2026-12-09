@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...database import get_db
-from ...models import Branch, User, UserRole
+from ...models import Branch, StaffDirectoryRecord, User, UserRole
 from ...schemas import ChangePasswordRequest, LoginRequest, StaffLoginRequest, TokenResponse, UserRead
 from ...security import create_access_token, get_current_user, hash_password, verify_password
 from ...services.activity_service import record_activity
@@ -254,6 +254,26 @@ async def staff_login(
                 detail="Cabang petugas sedang nonaktif.",
                 headers=ip_headers,
             )
+
+    if role == UserRole.ADMIN and branch and staff_name.upper().startswith(("HEAD STORE", "ADMIN ")):
+        from ...services.staff_directory import (
+            StaffDirectoryError,
+            branch_label_matches,
+            ensure_staff_directory_synced,
+        )
+
+        try:
+            await ensure_staff_directory_synced(db, max_age_minutes=30)
+        except StaffDirectoryError:
+            pass
+        emp_rows = (await db.execute(select(StaffDirectoryRecord))).scalars().all()
+        head_matches = [
+            row.name
+            for row in emp_rows
+            if branch_label_matches(branch.name, row.branch_label) and "head store" in (row.position or "").lower()
+        ]
+        if len(head_matches) == 1:
+            staff_name = head_matches[0][:120]
 
     safe_username = re.sub(r"[^a-z0-9._+-]", ".", raw_username).strip(".") or f"mcs-{user_uuid}"
     synthetic_email = raw_username if "@" in raw_username else f"{safe_username}@monitor-cs.local"

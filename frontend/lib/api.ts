@@ -363,6 +363,8 @@ export const api = {
     patch<AdminStaff>(`/api/admin/staff/${encodeURIComponent(String(id))}`, body),
   deleteStaff: (id: Id) => remove<unknown>(`/api/admin/staff/${encodeURIComponent(String(id))}`),
   adminSettings: () => cachedGet<Setting[]>("admin:settings", 15_000, () => request<Setting[]>("/api/admin/settings")),
+  adminStaffDirectory: (params: { search?: string; refresh?: boolean } = {}) =>
+    request<StaffDirectoryListResponse>(`/api/admin/staff-directory${queryString(params)}`),
   updateSettings: (settings: Record<string, unknown>) => {
     invalidateReadCache("admin:settings");
     return put<Setting[]>("/api/admin/settings", { settings });
