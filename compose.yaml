@@ -41,20 +41,20 @@ services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
-    mem_limit: 384m
-    cpus: "0.75"
+    mem_limit: 512m
+    cpus: "1.0"
     command:
       - postgres
       - -c
-      - max_connections=40
+      - max_connections=80
       - -c
-      - shared_buffers=64MB
+      - shared_buffers=128MB
       - -c
-      - effective_cache_size=192MB
+      - effective_cache_size=384MB
       - -c
-      - work_mem=4MB
+      - work_mem=8MB
       - -c
-      - maintenance_work_mem=32MB
+      - maintenance_work_mem=64MB
     environment:
       POSTGRES_DB: antrian
       POSTGRES_USER: antrian

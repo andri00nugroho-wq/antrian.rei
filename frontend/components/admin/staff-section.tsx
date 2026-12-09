@@ -38,7 +38,7 @@ import {
   type StaffRole,
 } from "@/components/admin/admin-shell";
 import { api } from "@/lib/api";
-import { errorMessage, formatAccountSubtitle, formatBranchDisplayName, formatDate, formatDateTime, formatTime } from "@/lib/format";
+import { errorMessage, formatBranchDisplayName, formatDate, formatDateTime, formatTime } from "@/lib/format";
 import type {
   AdminDashboard,
   AdminStaff,
@@ -133,13 +133,12 @@ export function StaffSection({ currentUser }: { currentUser: User }) {
                 <div className="hidden overflow-x-auto lg:block">
                   <table className="w-full min-w-[900px] border-collapse">
                     <caption className="sr-only">Daftar akun staf</caption>
-                    <thead className="bg-slate-50"><tr>{["Nama", "Username", "Peran", "Counter", "Status", "Aksi"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr></thead>
+                    <thead className="bg-slate-50"><tr>{["Nama", "Peran", "Counter", "Status", "Aksi"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr></thead>
                     <tbody className="divide-y divide-line">{visibleStaff.map((staff) => {
                       const locked = lockedForDelete(staff);
                       return (
                         <tr key={staff.id} className="hover:bg-slate-50/70">
                           <td className={TABLE_CELL}><p className="font-extrabold">{staff.name}</p>{sameId(staff.id, currentUser.id) ? <p className="text-[11px] font-bold text-brand">Akun Anda</p> : null}</td>
-                          <td className={TABLE_CELL}>{formatAccountSubtitle(staff.email)}</td>
                           <td className={TABLE_CELL}><Badge tone={staff.role === "admin" ? "gold" : "info"}><Icon name={staff.role === "admin" ? "userShield" : "user"} />{staff.role === "admin" ? "Administrator" : "Staf"}</Badge></td>
                           <td className={TABLE_CELL}>{(counters.data ?? []).find((counter) => sameId(counter.id, staff.counter_id ?? ""))?.name ?? "Tidak ditugaskan"}</td>
                           <td className={TABLE_CELL}><ActiveBadge active={staff.active} /></td>
@@ -153,7 +152,7 @@ export function StaffSection({ currentUser }: { currentUser: User }) {
                   const locked = lockedForDelete(staff);
                   return (
                     <article key={staff.id} className="space-y-4 p-5">
-                      <div className="flex items-start justify-between gap-3"><div><h3 className="font-black">{staff.name}</h3><p className="mt-1 break-all text-xs text-muted">{formatAccountSubtitle(staff.email)}</p></div><ActiveBadge active={staff.active} /></div>
+                      <div className="flex items-start justify-between gap-3"><div><h3 className="font-black">{staff.name}</h3></div><ActiveBadge active={staff.active} /></div>
                       <div className="flex flex-wrap gap-2"><Badge tone={staff.role === "admin" ? "gold" : "info"}>{staff.role === "admin" ? "Administrator" : "Staf"}</Badge><Badge>{(counters.data ?? []).find((counter) => sameId(counter.id, staff.counter_id ?? ""))?.name ?? "Tanpa counter"}</Badge></div>
                       <div className={cx("grid gap-2", isSuperadmin ? "grid-cols-3" : "grid-cols-2")}><Button type="button" variant={staff.active ? "outline" : "primary"} size="sm" loading={togglingId === String(staff.id)} disabled={(sameId(staff.id, currentUser.id) || (staff.role === "admin" && staff.active && activeAdmins <= 1)) && staff.active} onClick={() => void toggleActive(staff)}>{staff.active ? "Nonaktifkan" : "Aktifkan"}</Button><Button type="button" variant="outline" size="sm" icon="edit" onClick={() => { setEditing(staff); setFormOpen(true); }}>Ubah</Button>{isSuperadmin ? <Button type="button" variant="ghost" size="sm" icon="trash" disabled={locked} onClick={() => setDeleting(staff)} className="text-red-600 hover:bg-red-50">Hapus</Button> : null}</div>
                       {isSuperadmin && locked ? <p className="text-xs text-muted">{deleteReason(staff)}</p> : null}
@@ -200,31 +199,18 @@ export function StaffSection({ currentUser }: { currentUser: User }) {
               <table className="w-full min-w-[760px] border-collapse">
                 <caption className="sr-only">Daftar nama dan jabatan karyawan cabang</caption>
                 <thead className="bg-slate-50">
-                  <tr>{["NIP", "Nama Karyawan", "Username", "Jabatan", "Sub Divisi", "Perusahaan"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr>
+                  <tr>{["NIP", "Nama Karyawan", "Jabatan", "Sub Divisi", "Perusahaan"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {employees.map((emp) => {
-                    const matchedAccount =
-                      visibleStaff.find((s) => s.name.trim().toLowerCase() === emp.name.trim().toLowerCase()) ??
-                      (emp.position.toLowerCase().includes("head store")
-                        ? visibleStaff.find((s) => s.role === "admin")
-                        : undefined);
-                    const usernameLabel = matchedAccount
-                      ? formatAccountSubtitle(matchedAccount.email)
-                      : emp.email
-                        ? formatAccountSubtitle(emp.email)
-                        : "-";
-                    return (
-                      <tr key={emp.nip} className="hover:bg-slate-50/70">
-                        <td className={cx(TABLE_CELL, "font-mono text-xs font-bold text-muted")}>{emp.nip}</td>
-                        <td className={cx(TABLE_CELL, "font-extrabold")}>{emp.name}</td>
-                        <td className={cx(TABLE_CELL, "text-xs font-bold text-brand")}>{usernameLabel}</td>
-                        <td className={TABLE_CELL}><Badge tone={emp.position.toLowerCase().includes("head") ? "gold" : "info"}>{emp.position || "-"}</Badge></td>
-                        <td className={TABLE_CELL}>{emp.sub_division || "-"}</td>
-                        <td className={cx(TABLE_CELL, "text-xs text-muted")}>{emp.company || "-"}</td>
-                      </tr>
-                    );
-                  })}
+                  {employees.map((emp) => (
+                    <tr key={emp.nip} className="hover:bg-slate-50/70">
+                      <td className={cx(TABLE_CELL, "font-mono text-xs font-bold text-muted")}>{emp.nip}</td>
+                      <td className={cx(TABLE_CELL, "font-extrabold")}>{emp.name}</td>
+                      <td className={TABLE_CELL}><Badge tone={emp.position.toLowerCase().includes("head") ? "gold" : "info"}>{emp.position || "-"}</Badge></td>
+                      <td className={TABLE_CELL}>{emp.sub_division || "-"}</td>
+                      <td className={cx(TABLE_CELL, "text-xs text-muted")}>{emp.company || "-"}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
