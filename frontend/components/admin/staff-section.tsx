@@ -82,7 +82,8 @@ export function StaffSection({ currentUser }: { currentUser: User }) {
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const isSuperadmin = currentUser.role === "superadmin";
-  const activeAdmins = (resource.data ?? []).filter((staff) => staff.role === "admin" && staff.active).length;
+  const visibleStaff = (resource.data ?? []).filter((staff) => staff.email.toLowerCase().endsWith("@monitor-cs.local"));
+  const activeAdmins = visibleStaff.filter((staff) => staff.role === "admin" && staff.active).length;
 
   const lockedForDelete = (staff: AdminStaff) => !isSuperadmin || sameId(staff.id, currentUser.id) || (staff.role === "admin" && staff.active && activeAdmins <= 1);
 
@@ -127,13 +128,13 @@ export function StaffSection({ currentUser }: { currentUser: User }) {
         {resource.loading ? <LoadingState label="Memuat staf..." /> : resource.error && !resource.data ? <div className="p-6"><ErrorState error={resource.error} onRetry={() => void resource.reload()} /></div> : resource.data ? (
           <>
             {resource.error ? <Alert tone="danger" className="m-5">Data terakhir masih ditampilkan. {errorMessage(resource.error)}</Alert> : null}
-            {resource.data.length ? (
+            {visibleStaff.length ? (
               <>
                 <div className="hidden overflow-x-auto lg:block">
                   <table className="w-full min-w-[900px] border-collapse">
                     <caption className="sr-only">Daftar akun staf</caption>
                     <thead className="bg-slate-50"><tr>{["Nama", "Username", "Peran", "Counter", "Status", "Aksi"].map((label) => <th key={label} scope="col" className={TABLE_HEAD}>{label}</th>)}</tr></thead>
-                    <tbody className="divide-y divide-line">{resource.data.map((staff) => {
+                    <tbody className="divide-y divide-line">{visibleStaff.map((staff) => {
                       const locked = lockedForDelete(staff);
                       return (
                         <tr key={staff.id} className="hover:bg-slate-50/70">
@@ -148,7 +149,7 @@ export function StaffSection({ currentUser }: { currentUser: User }) {
                     })}</tbody>
                   </table>
                 </div>
-                <div className="divide-y divide-line lg:hidden">{resource.data.map((staff) => {
+                <div className="divide-y divide-line lg:hidden">{visibleStaff.map((staff) => {
                   const locked = lockedForDelete(staff);
                   return (
                     <article key={staff.id} className="space-y-4 p-5">
