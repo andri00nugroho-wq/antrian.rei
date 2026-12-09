@@ -123,24 +123,29 @@ export function UsersSection({ currentUserId }: { currentUserId: Id | null }) {
     }
   };
 
+  const visibleUsers = (users.data ?? []).filter(
+    (user) => user.role === "superadmin" || user.email.toLowerCase().endsWith("@monitor-cs.local"),
+  );
+
   return (
     <div>
-      <PageHeader eyebrow="Akses pusat & cabang" title="Pengguna" description="Kelola akun SUPERADMIN, admin cabang, dan staf." actions={<><RefreshButton loading={users.refreshing} onClick={() => void users.reload(true)} /><Button icon="plus" onClick={openCreate}>Tambah pengguna</Button></>} />
+      <PageHeader eyebrow="Akses pusat & cabang" title="Pengguna" description="Kelola akun SUPERADMIN dan akun cabang dari Monitoring CS." actions={<><RefreshButton loading={users.refreshing} onClick={() => void users.reload(true)} /><Button icon="plus" onClick={openCreate}>Tambah pengguna</Button></>} />
       {notice ? <NoticeAlert notice={notice} onDismiss={() => setNotice(null)} /> : null}
       {users.error ? <ErrorState error={users.error} onRetry={() => void users.reload()} /> : null}
       <Card className="overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="w-full sm:max-w-xs"><Field label="Filter cabang" htmlFor="user-branch-filter"><Select id="user-branch-filter" value={branchFilter} onChange={(event) => setBranchFilter(event.target.value)}><option value="all">Semua cabang & SUPERADMIN</option>{branches.data?.items.map((branch) => <option key={branch.id} value={String(branch.id)}>{formatBranchDisplayName(branch.name)}</option>)}</Select></Field></div>
-          <p className="text-xs font-bold text-muted">{users.data?.length ?? 0} pengguna</p>
+          <p className="text-xs font-bold text-muted">{visibleUsers.length} pengguna</p>
         </div>
-        {users.loading ? <LoadingState label="Memuat pengguna..." /> : users.data?.length ? (
+        {users.loading ? <LoadingState label="Memuat pengguna..." /> : visibleUsers.length ? (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[920px]">
-              <thead className="bg-slate-50"><tr><th className={TABLE_HEAD}>Pengguna</th><th className={TABLE_HEAD}>Peran</th><th className={TABLE_HEAD}>Cabang</th><th className={TABLE_HEAD}>Status</th><th className={TABLE_HEAD}>Aksi</th></tr></thead>
+              <thead className="bg-slate-50"><tr><th className={TABLE_HEAD}>Pengguna</th><th className={TABLE_HEAD}>Username</th><th className={TABLE_HEAD}>Peran</th><th className={TABLE_HEAD}>Cabang</th><th className={TABLE_HEAD}>Status</th><th className={TABLE_HEAD}>Aksi</th></tr></thead>
               <tbody className="divide-y divide-line">
-                {users.data.map((user) => (
+                {visibleUsers.map((user) => (
                   <tr key={user.id} className="hover:bg-slate-50/70">
-                    <td className={TABLE_CELL}><div className="flex items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-navy"><Icon name={user.role === "superadmin" ? "userShield" : "user"} size="lg" /></span><div><p className="font-extrabold">{user.name}</p><p className="mt-0.5 text-[11px] text-muted">{formatAccountSubtitle(user.email)}</p></div></div></td>
+                    <td className={TABLE_CELL}><div className="flex items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-navy"><Icon name={user.role === "superadmin" ? "userShield" : "user"} size="lg" /></span><div><p className="font-extrabold">{user.name}</p></div></div></td>
+                    <td className={cx(TABLE_CELL, "text-xs font-bold text-brand")}>{formatAccountSubtitle(user.email)}</td>
                     <td className={TABLE_CELL}><RoleBadge role={user.role} /></td>
                     <td className={TABLE_CELL}>{user.branch ? <><p className="text-xs font-bold">{formatBranchDisplayName(user.branch.name)}</p><p className="mt-0.5 text-[11px] text-muted">{user.branch.code}</p></> : <span className="text-xs font-semibold text-muted">Akses seluruh cabang</span>}</td>
                     <td className={TABLE_CELL}><div className="flex flex-col items-start gap-1"><ActiveBadge active={user.active} />{user.login_blocked ? <Badge tone="danger">Login diblokir</Badge> : null}{user.login_locked_until && Date.parse(user.login_locked_until) > Date.now() ? <Badge tone="warning">Jeda hingga {formatDateTime(user.login_locked_until)}</Badge> : null}</div></td>
