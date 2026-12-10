@@ -1,17 +1,14 @@
 import uuid
-from datetime import date
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ...config import get_settings
 from ...database import get_db
-from ...models import Booking, BookingStatus, Branch, Counter, Service, Ticket, TicketStatus, User, UserRole
+from ...models import Counter, Ticket, TicketStatus, User, UserRole
 from ...schemas import (
     ActionResponse,
-    BookingRead,
     CounterDashboard,
     CounterPauseRequest,
     CounterPauseResponse,
@@ -22,6 +19,7 @@ from ...schemas import (
 )
 from ...security import get_counter_user
 from ...services.activity_service import record_activity, record_ticket_activity
+from ...services.jobs import enqueue_realtime_event
 from ...services.monitor_cs import (
     cancel_call_in_monitor_cs,
     clear_counter_monitor_state,
@@ -33,18 +31,15 @@ from ...services.monitor_cs import (
     set_counter_paused,
     start_call_in_monitor_cs,
 )
-from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event
 from ...services.queue_service import (
-    business_today,
     call_next_ticket_for_counter,
     complete_ticket,
-    create_ticket,
     enqueue_message,
-    enqueue_ticket_realtime_updates as enqueue_counter_update,
     enqueue_waiting_reminders,
     expire_ticket_if_needed,
-    public_ticket_url,
-    queue_metrics,
+)
+from ...services.queue_service import (
+    enqueue_ticket_realtime_updates as enqueue_counter_update,
 )
 from ...services.settings_service import get_settings_map, render_template
 from ...state_machine import transition, utcnow
@@ -401,110 +396,3 @@ async def cancel_service(
         ticket=TicketRead.model_validate(ticket),
         message=f"Pelayanan dibatalkan ({reason})",
     )
-
-
-@router.get("/bookings", response_model=list[BookingRead])
-async def list_counter_bookings(
-    booking_date: date | None = Query(default=None, alias="date"),
-    user: User = Depends(get_counter_user),
-    db: AsyncSession = Depends(get_db),
-):
-    query = (
-        select(Booking)
-        .where(Booking.branch_id == user.branch_id)
-        .options(selectinload(Booking.service))
-        .order_by(Booking.booking_date, Booking.booking_time)
-    )
-    if booking_date:
-        query = query.where(Booking.booking_date == booking_date)
-    result = await db.execute(query.limit(500))
-    return result.scalars().all()
-
-
-@router.post("/bookings/{booking_id}/convert", response_model=BookingRead)
-async def convert_counter_booking(
-    booking_id: uuid.UUID,
-    user: User = Depends(get_counter_user),
-    db: AsyncSession = Depends(get_db),
-):
-    result = await db.execute(
-        select(Booking)
-        .where(Booking.id == booking_id, Booking.branch_id == user.branch_id)
-        .with_for_update()
-    )
-    booking = result.scalar_one_or_none()
-    if not booking:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking tidak ditemukan")
-    if booking.ticket_id:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Booking sudah dikonversi menjadi tiket")
-    if booking.status not in {BookingStatus.SCHEDULED, BookingStatus.CONFIRMED}:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Booking tidak dapat dikonversi")
-    if booking.booking_date != business_today():
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Booking hanya dapat dikonversi pada tanggal booking")
-    branch = await db.scalar(select(Branch).where(Branch.id == user.branch_id))
-    if not branch:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cabang tidak ditemukan")
-    ticket = await create_ticket(
-        db,
-        booking.service_id,
-        customer_name=booking.customer_name,
-        phone=booking.phone,
-        source="booking",
-        branch_id=branch.id,
-        actor=user,
-    )
-    position, estimate, _ = await queue_metrics(db, ticket)
-    settings = await get_settings_map(db, branch_id=branch.id)
-    service = await db.scalar(
-        select(Service).where(Service.id == booking.service_id, Service.branch_id == branch.id)
-    )
-    if not service:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Layanan tidak ditemukan")
-    text = render_template(
-        settings["wa_templates"]["ticket"],
-        {
-            "kode": ticket.ticket_code,
-            "layanan": service.name,
-            "posisi": position,
-            "estimasi": estimate,
-            "link": public_ticket_url(ticket.token),
-            "nama": booking.customer_name,
-            "hp": booking.phone,
-        },
-    )
-    await enqueue_message(
-        db,
-        branch_id=branch.id,
-        phone=booking.phone,
-        text=text,
-        kind="ticket",
-        ticket_id=ticket.id,
-        unique_key=f"ticket:{ticket.id}",
-    )
-    booking.ticket_id = ticket.id
-    booking.status = BookingStatus.CONFIRMED
-    await enqueue_realtime_event(
-        db,
-        f"display.{branch.code}",
-        "display.updated",
-        {"ticket_code": ticket.ticket_code, "status": ticket.status.value},
-        branch_id=branch.id,
-    )
-    await enqueue_branch_counter_updates(
-        db,
-        branch.id,
-        {"ticket_code": ticket.ticket_code, "status": ticket.status.value},
-    )
-    await record_activity(
-        db,
-        actor=user,
-        branch_id=branch.id,
-        action="booking.converted",
-        entity_type="booking",
-        entity_id=booking.id,
-        summary=f"Booking {str(booking.id)[:8].upper()} divalidasi di counter menjadi tiket {ticket.ticket_code}",
-        metadata={"ticket_id": str(ticket.id), "ticket_code": ticket.ticket_code},
-    )
-    await db.commit()
-    await db.refresh(booking, ["service"])
-    return booking

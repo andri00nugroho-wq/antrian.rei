@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import get_settings
 from ..models import Branch, Counter, Service
-from .secrets import decrypt_secret
 
 
 @dataclass(frozen=True)
@@ -103,23 +102,6 @@ async def ensure_standard_counters(db: AsyncSession, branch_id: uuid.UUID) -> No
             db.add(Counter(branch_id=branch_id, name=f"Counter {index}", service_id=service.id, active=True))
         elif not existing.active:
             existing.active = True
-
-
-def _extract_branch_wa_config(branch: Branch) -> ResolvedWaConfig | None:
-    if not branch.active or not branch.apico_id_enabled:
-        return None
-    token = decrypt_secret(branch.apico_id_auth_token)
-    secret = decrypt_secret(branch.apico_id_webhook_secret)
-    if not branch.apico_id_wa_number or not token or not branch.apico_id_phone_number_id:
-        return None
-    return ResolvedWaConfig(
-        enabled=True,
-        api_base_url=branch.apico_id_api_base_url,
-        auth_token=token,
-        wa_number=branch.apico_id_wa_number,
-        phone_number_id=branch.apico_id_phone_number_id,
-        webhook_secret=secret,
-    )
 
 
 async def resolve_branch_wa_config(db: AsyncSession, branch: Branch) -> ResolvedWaConfig | None:

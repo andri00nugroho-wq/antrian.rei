@@ -25,7 +25,7 @@ from .services.branch_service import (
     ensure_standard_counters,
     ensure_standard_services,
 )
-from .services.gold_price_service import infer_branch_gold_regions
+from .services.gold_price_service import infer_branch_gold_regions, infer_region_and_province
 from .services.settings_service import ensure_defaults
 
 logger = logging.getLogger("antrian.seed")
@@ -101,6 +101,10 @@ async def run_seed(
                 if (karat_region, buyback_region) != ("jawa", "jawa"):
                     branch.gold_karat_region = karat_region
                     branch.gold_buyback_region = buyback_region
+            if not branch.province:
+                region, province = infer_region_and_province(branch.code, branch.name)
+                branch.region = region
+                branch.province = province
             await ensure_standard_services(db, branch.id)
             await ensure_standard_counters(db, branch.id)
 

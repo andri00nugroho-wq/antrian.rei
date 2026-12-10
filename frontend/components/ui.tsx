@@ -14,8 +14,8 @@ import {
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { Icon, type IconName } from "./icon";
-import { bookingStatusMeta, errorMessage, ticketStatusMeta } from "@/lib/format";
-import type { BookingStatus, TicketStatus } from "@/lib/types";
+import { errorMessage, ticketStatusMeta } from "@/lib/format";
+import type { TicketStatus } from "@/lib/types";
 
 export function cx(...classes: Array<string | false | null | undefined>): string {
   return classes.filter(Boolean).join(" ");
@@ -115,11 +115,6 @@ export function Badge({ tone = "neutral", children, className }: { tone?: "neutr
 
 export function TicketBadge({ status }: { status: TicketStatus }) {
   const meta = ticketStatusMeta(status);
-  return <Badge tone={meta.tone}>{meta.label}</Badge>;
-}
-
-export function BookingBadge({ status }: { status: BookingStatus }) {
-  const meta = bookingStatusMeta(status);
   return <Badge tone={meta.tone}>{meta.label}</Badge>;
 }
 

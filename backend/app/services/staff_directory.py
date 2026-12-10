@@ -15,6 +15,7 @@ from ..config import get_settings
 from ..models import Branch, StaffDirectoryRecord, User, UserRole
 from ..security import hash_password
 from ..state_machine import utcnow
+from .gold_price_service import infer_region_and_province
 
 logger = logging.getLogger("antrian.staff_directory")
 
@@ -275,11 +276,13 @@ async def sync_staff_directory_to_db(
 
     for nip, entry in deduped.items():
         row = existing_by_nip.get(nip)
+        region, _ = infer_region_and_province(entry.branch_label)
         if row is None:
             db.add(
                 StaffDirectoryRecord(
                     nip=nip[:64],
                     name=entry.name[:120],
+                    region=region,
                     branch_label=entry.branch_label[:120],
                     company=entry.company[:160],
                     sub_division=entry.sub_division[:160],
@@ -294,6 +297,7 @@ async def sync_staff_directory_to_db(
         else:
             changed = (
                 row.name != entry.name[:120]
+                or row.region != region
                 or row.branch_label != entry.branch_label[:120]
                 or row.company != entry.company[:160]
                 or row.sub_division != entry.sub_division[:160]
@@ -304,6 +308,7 @@ async def sync_staff_directory_to_db(
             )
             if changed:
                 row.name = entry.name[:120]
+                row.region = region
                 row.branch_label = entry.branch_label[:120]
                 row.company = entry.company[:160]
                 row.sub_division = entry.sub_division[:160]

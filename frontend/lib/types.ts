@@ -1,7 +1,6 @@
 export type Id = string | number;
 export type TicketStatus = "waiting" | "called" | "serving" | "completed" | "skipped" | "cancelled";
 export type StandardServiceCode = "A" | "B" | "C" | "D";
-export type BookingStatus = "scheduled" | "confirmed" | "cancelled" | "completed";
 export type UserRole = "superadmin" | "admin" | "staff" | string;
 export type JobStatus = "pending" | "queued" | "processing" | "done" | "failed";
 
@@ -22,10 +21,6 @@ export interface BranchIdentity {
 export interface Branch extends BranchIdentity {
   gold_karat_region: string;
   gold_buyback_region: string;
-  apico_id_enabled: boolean;
-  apico_id_configured: boolean;
-  apico_id_wa_number: string;
-  apico_id_phone_number_id: string;
   created_at: string;
 }
 
@@ -304,20 +299,6 @@ export interface TicketActionResult {
   message?: string;
 }
 
-export interface Booking {
-  id: Id;
-  branch_id: Id;
-  service_id: Id;
-  customer_name: string;
-  phone: string;
-  booking_date: string;
-  booking_time: string;
-  status: BookingStatus;
-  ticket_id: Id | null;
-  created_at: string;
-  service: Service;
-}
-
 export interface User {
   id: Id;
   branch_id: Id | null;
@@ -498,7 +479,6 @@ export interface AdminDashboard {
   active_waiting: number;
   active_serving: number;
   pending_jobs: number;
-  apico_id_enabled: boolean;
 }
 
 export interface AdminTicketList {

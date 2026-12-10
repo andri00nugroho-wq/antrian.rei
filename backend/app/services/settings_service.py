@@ -13,9 +13,6 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "closing_time": "17:00",
     "reminder_threshold": 2,
     "reminder_enabled": True,
-    "qr_ttl_seconds": 300,
-    "session_ttl_seconds": 600,
-    "booking_slot_capacity": 10,
     "tv_video_enabled": False,
     "tv_video_url": "",
     "tv_video_title": "Informasi Raja Emas Indonesia",
@@ -28,7 +25,6 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "reminder": "Halo {nama}, tinggal {posisi} antrian lagi untuk nomor *{kode}*. Mohon bersiap.",
         "completed": "Nomor antrian *{nomor_antrian}* telah selesai dilayani.\nMohon berikan penilaian Anda melalui tautan berikut: {link_penilaian}",
         "survey": "Bagaimana pelayanan kami? Balas dengan angka 1 (sangat kurang) sampai 5 (sangat puas).",
-        "booking": "Booking Anda untuk *{layanan}* pada {tanggal} pukul {jam} telah tercatat. Nomor: {kode}.",
     },
     "wa_meta_templates": {
         "ticket": "",

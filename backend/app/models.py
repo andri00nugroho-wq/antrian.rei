@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any
 
@@ -17,7 +17,6 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
-    Time,
     UniqueConstraint,
     func,
     text,
@@ -66,19 +65,6 @@ class JobStatus(StrEnum):
     FAILED = "failed"
 
 
-class SessionStatus(StrEnum):
-    WAITING_SERVICE = "waiting_service"
-    COMPLETED = "completed"
-    EXPIRED = "expired"
-
-
-class BookingStatus(StrEnum):
-    SCHEDULED = "scheduled"
-    CONFIRMED = "confirmed"
-    CANCELLED = "cancelled"
-    COMPLETED = "completed"
-
-
 def enum_values(enum_class: type[StrEnum]) -> list[str]:
     return [member.value for member in enum_class]
 
@@ -96,12 +82,8 @@ class Branch(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     gold_karat_region: Mapped[str] = mapped_column(String(80), default="jawa", nullable=False)
     gold_buyback_region: Mapped[str] = mapped_column(String(80), default="jawa", nullable=False)
-    apico_id_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    apico_id_api_base_url: Mapped[str] = mapped_column(String(500), default="https://chat.api.co.id/api/v1/public", nullable=False)
-    apico_id_auth_token: Mapped[str | None] = mapped_column(Text)
-    apico_id_wa_number: Mapped[str] = mapped_column(String(32), default="", nullable=False)
-    apico_id_phone_number_id: Mapped[str] = mapped_column(String(160), default="", nullable=False)
-    apico_id_webhook_secret: Mapped[str | None] = mapped_column(Text)
+    region: Mapped[str] = mapped_column(String(32), default="jawa", server_default="jawa", nullable=False, index=True)
+    province: Mapped[str] = mapped_column(String(80), default="", server_default="", nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -233,59 +215,12 @@ class Ticket(Base):
     )
 
 
-class QrToken(Base):
-    __tablename__ = "qr_tokens"
-
-    id: Mapped[uuid.UUID] = uuid_pk()
-    branch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("branches.id", ondelete="RESTRICT"), nullable=False, index=True)
-    token: Mapped[str] = mapped_column(String(80), unique=True, nullable=False, index=True)
-    kiosk_id: Mapped[str] = mapped_column(String(80), default="kiosk-1", nullable=False, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    phone: Mapped[str | None] = mapped_column(String(32))
-    ticket_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tickets.id", ondelete="SET NULL"))
-
-    __table_args__ = (
-        Index("ix_qr_tokens_branch_kiosk_active", "branch_id", "kiosk_id", "used_at", "expires_at"),
-        Index(
-            "uq_qr_tokens_active_kiosk",
-            "branch_id",
-            "kiosk_id",
-            unique=True,
-            postgresql_where=text("used_at IS NULL"),
-            sqlite_where=text("used_at IS NULL"),
-        ),
-    )
-
-
-class WaSession(Base):
-    __tablename__ = "wa_sessions"
-
-    id: Mapped[uuid.UUID] = uuid_pk()
-    branch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("branches.id", ondelete="RESTRICT"), nullable=False, index=True)
-    phone: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
-    qr_token_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("qr_tokens.id", ondelete="CASCADE"), unique=True, nullable=False)
-    status: Mapped[SessionStatus] = mapped_column(
-        SAEnum(SessionStatus, native_enum=False, values_callable=enum_values), default=SessionStatus.WAITING_SERVICE, nullable=False
-    )
-    selected_service_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("services.id", ondelete="SET NULL"))
-    ticket_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tickets.id", ondelete="SET NULL"))
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
-
-    __table_args__ = (Index("ix_wa_sessions_branch_phone_expires", "branch_id", "phone", "expires_at"),)
-
-
 class WaMessage(Base):
     __tablename__ = "wa_messages"
 
     id: Mapped[uuid.UUID] = uuid_pk()
     branch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("branches.id", ondelete="RESTRICT"), nullable=False, index=True)
     ticket_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tickets.id", ondelete="SET NULL"), index=True)
-    session_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("wa_sessions.id", ondelete="SET NULL"))
     direction: Mapped[MessageDirection] = mapped_column(
         SAEnum(MessageDirection, native_enum=False, values_callable=enum_values), nullable=False
     )
@@ -378,36 +313,13 @@ class WebhookEvent(Base):
     __table_args__ = (UniqueConstraint("branch_id", "provider_event_id", name="uq_webhook_event_branch"),)
 
 
-class Booking(Base):
-    __tablename__ = "bookings"
-
-    id: Mapped[uuid.UUID] = uuid_pk()
-    branch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("branches.id", ondelete="RESTRICT"), nullable=False, index=True)
-    service_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("services.id", ondelete="RESTRICT"), nullable=False)
-    customer_name: Mapped[str] = mapped_column(String(120), nullable=False)
-    phone: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
-    booking_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
-    booking_time: Mapped[time] = mapped_column(Time, nullable=False)
-    status: Mapped[BookingStatus] = mapped_column(
-        SAEnum(BookingStatus, native_enum=False, values_callable=enum_values), default=BookingStatus.SCHEDULED, nullable=False
-    )
-    ticket_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tickets.id", ondelete="SET NULL"))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    service: Mapped[Service] = relationship(lazy="selectin")
-
-    __table_args__ = (
-        UniqueConstraint("branch_id", "service_id", "booking_date", "booking_time", "phone", name="uq_booking_slot_phone"),
-        Index("ix_bookings_date_status", "booking_date", "status"),
-        Index("ix_bookings_branch_date_status", "branch_id", "booking_date", "status"),
-    )
-
-
 class StaffDirectoryRecord(Base):
     __tablename__ = "staff_directory"
 
     id: Mapped[uuid.UUID] = uuid_pk()
     nip: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
+    region: Mapped[str] = mapped_column(String(32), default="jawa", server_default="jawa", nullable=False, index=True)
     branch_label: Mapped[str] = mapped_column(String(120), default="", nullable=False, index=True)
     company: Mapped[str] = mapped_column(String(160), default="", nullable=False)
     sub_division: Mapped[str] = mapped_column(String(160), default="", nullable=False)

@@ -2,13 +2,15 @@ import asyncio
 
 from alembic import context
 from sqlalchemy import pool
-from sqlalchemy.ext.asyncio import async_engine_from_config
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import get_settings
-from app.database import Base
+from app.database import Base, _prepare_async_db_config
 
 config = context.config
-config.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
+_raw_db_url = get_settings().database_url
+_clean_db_url, _db_connect_args = _prepare_async_db_config(_raw_db_url)
+config.set_main_option("sqlalchemy.url", _clean_db_url.replace("%", "%%"))
 target_metadata = Base.metadata
 
 
@@ -25,10 +27,10 @@ def run_migrations_offline() -> None:
 
 
 async def run_migrations_online() -> None:
-    connectable = async_engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
+    connectable = create_async_engine(
+        _clean_db_url,
         poolclass=pool.NullPool,
+        connect_args=_db_connect_args,
     )
     def do_run_migrations(connection) -> None:
         context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)

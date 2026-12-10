@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncGenerator
+from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -7,14 +8,39 @@ from sqlalchemy.orm import DeclarativeBase, Session
 
 from .config import get_settings
 
+
+def _prepare_async_db_config(raw_url: str) -> tuple[str, dict]:
+    """Strip libpq ssl/sslmode query params for asyncpg and configure pooler-safe connect_args."""
+    if raw_url.startswith("sqlite"):
+        return raw_url, {"check_same_thread": False}
+
+    parts = urlsplit(raw_url)
+    query = parse_qs(parts.query, keep_blank_values=True)
+    connect_args: dict = {}
+
+    ssl_vals = query.pop("sslmode", None) or query.pop("ssl", None)
+    if ssl_vals and ssl_vals[0] and ssl_vals[0].lower() not in {"disable", "false", "0"}:
+        connect_args["ssl"] = ssl_vals[0]
+
+    if parts.hostname and "-pooler" in parts.hostname:
+        connect_args["statement_cache_size"] = 0
+
+    clean_query = urlencode(query, doseq=True)
+    clean_url = urlunsplit((parts.scheme, parts.netloc, parts.path, clean_query, parts.fragment))
+    return clean_url, connect_args
+
+
 settings = get_settings()
+_db_url, _connect_args = _prepare_async_db_config(settings.database_url)
 engine_kwargs: dict = {"pool_pre_ping": True}
 if settings.database_url.startswith("sqlite"):
-    engine_kwargs["connect_args"] = {"check_same_thread": False}
+    engine_kwargs["connect_args"] = _connect_args
 else:
     engine_kwargs.update(pool_size=8, max_overflow=8, pool_recycle=1800)
+    if _connect_args:
+        engine_kwargs["connect_args"] = _connect_args
 
-engine = create_async_engine(settings.database_url, **engine_kwargs)
+engine = create_async_engine(_db_url, **engine_kwargs)
 SessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 

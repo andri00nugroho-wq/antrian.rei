@@ -11,8 +11,6 @@ from sqlalchemy.orm import selectinload
 
 from ...database import get_db
 from ...models import (
-    Booking,
-    BookingStatus,
     Counter,
     Job,
     JobStatus,
@@ -25,8 +23,6 @@ from ...models import (
     UserRole,
 )
 from ...schemas import (
-    BookingRead,
-    BookingStatusUpdate,
     CounterCreate,
     CounterRead,
     CounterUpdate,
@@ -48,15 +44,8 @@ from ...schemas import (
 from ...security import BranchScope, get_branch_scope, hash_password, require_admin
 from ...services.activity_service import record_activity
 from ...services.branch_service import STANDARD_SERVICE_NAMES
-from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event, retry_failed_job
-from ...services.queue_service import (
-    business_today,
-    create_ticket,
-    enqueue_message,
-    public_ticket_url,
-    queue_metrics,
-)
-from ...services.settings_service import DEFAULT_SETTINGS, get_settings_map, render_template, set_settings
+from ...services.jobs import enqueue_realtime_event, retry_failed_job
+from ...services.settings_service import DEFAULT_SETTINGS, get_settings_map, set_settings
 
 router = APIRouter(prefix="/admin", tags=["Admin"], dependencies=[Depends(require_admin)])
 
@@ -757,142 +746,3 @@ async def update_xrf(
         .where(Ticket.id == ticket_id, Ticket.branch_id == scope.branch.id)
     )
     return result.scalar_one()
-
-
-@router.get("/bookings", response_model=list[BookingRead])
-async def list_bookings(
-    booking_date: date | None = Query(default=None, alias="date"),
-    scope: BranchScope = Depends(get_branch_scope),
-    db: AsyncSession = Depends(get_db),
-):
-    query = (
-        select(Booking)
-        .where(Booking.branch_id == scope.branch.id)
-        .options(selectinload(Booking.service))
-        .order_by(Booking.booking_date, Booking.booking_time)
-    )
-    if booking_date:
-        query = query.where(Booking.booking_date == booking_date)
-    result = await db.execute(query.limit(500))
-    return result.scalars().all()
-
-
-@router.patch("/bookings/{booking_id}/status", response_model=BookingRead)
-async def update_booking_status(
-    booking_id: uuid.UUID,
-    payload: BookingStatusUpdate,
-    scope: BranchScope = Depends(get_branch_scope),
-    db: AsyncSession = Depends(get_db),
-):
-    result = await db.execute(
-        select(Booking)
-        .where(Booking.id == booking_id, Booking.branch_id == scope.branch.id)
-        .with_for_update()
-    )
-    booking = result.scalar_one_or_none()
-    if not booking:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking tidak ditemukan")
-    if booking.status != payload.status and booking.status in {BookingStatus.CANCELLED, BookingStatus.COMPLETED}:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Booking final tidak dapat diubah")
-    if payload.status == BookingStatus.COMPLETED and not booking.ticket_id:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Booking belum memiliki tiket")
-    booking.status = payload.status
-    await record_activity(
-        db,
-        actor=scope.user,
-        branch_id=scope.branch.id,
-        action="booking.status_updated",
-        entity_type="booking",
-        entity_id=booking.id,
-        summary=f"Status booking {str(booking.id)[:8].upper()} menjadi {booking.status.value}",
-        metadata={"status": booking.status.value},
-    )
-    await db.commit()
-    await db.refresh(booking, ["service"])
-    return booking
-
-
-@router.post("/bookings/{booking_id}/convert", response_model=BookingRead)
-async def convert_booking(
-    booking_id: uuid.UUID,
-    scope: BranchScope = Depends(get_branch_scope),
-    db: AsyncSession = Depends(get_db),
-):
-    result = await db.execute(
-        select(Booking)
-        .where(Booking.id == booking_id, Booking.branch_id == scope.branch.id)
-        .with_for_update()
-    )
-    booking = result.scalar_one_or_none()
-    if not booking:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking tidak ditemukan")
-    if booking.ticket_id:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Booking sudah dikonversi menjadi tiket")
-    if booking.status not in {BookingStatus.SCHEDULED, BookingStatus.CONFIRMED}:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Booking tidak dapat dikonversi")
-    if booking.booking_date != business_today():
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Booking hanya dapat dikonversi pada tanggal booking")
-    ticket = await create_ticket(
-        db,
-        booking.service_id,
-        customer_name=booking.customer_name,
-        phone=booking.phone,
-        source="booking",
-        branch_id=scope.branch.id,
-        actor=scope.user,
-    )
-    position, estimate, _ = await queue_metrics(db, ticket)
-    settings = await get_settings_map(db, branch_id=scope.branch.id)
-    service = await db.scalar(
-        select(Service).where(Service.id == booking.service_id, Service.branch_id == scope.branch.id)
-    )
-    if not service:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Layanan tidak ditemukan")
-    text = render_template(
-        settings["wa_templates"]["ticket"],
-        {
-            "kode": ticket.ticket_code,
-            "layanan": service.name,
-            "posisi": position,
-            "estimasi": estimate,
-            "link": public_ticket_url(ticket.token),
-            "nama": booking.customer_name,
-            "hp": booking.phone,
-        },
-    )
-    await enqueue_message(
-        db,
-        branch_id=scope.branch.id,
-        phone=booking.phone,
-        text=text,
-        kind="ticket",
-        ticket_id=ticket.id,
-        unique_key=f"ticket:{ticket.id}",
-    )
-    booking.ticket_id = ticket.id
-    booking.status = BookingStatus.CONFIRMED
-    await enqueue_realtime_event(
-        db,
-        f"display.{scope.branch.code}",
-        "display.updated",
-        {"ticket_code": ticket.ticket_code, "status": ticket.status.value},
-        branch_id=scope.branch.id,
-    )
-    await enqueue_branch_counter_updates(
-        db,
-        scope.branch.id,
-        {"ticket_code": ticket.ticket_code, "status": ticket.status.value},
-    )
-    await record_activity(
-        db,
-        actor=scope.user,
-        branch_id=scope.branch.id,
-        action="booking.converted",
-        entity_type="booking",
-        entity_id=booking.id,
-        summary=f"Booking {str(booking.id)[:8].upper()} dikonversi menjadi {ticket.ticket_code}",
-        metadata={"ticket_id": str(ticket.id), "ticket_code": ticket.ticket_code},
-    )
-    await db.commit()
-    await db.refresh(booking, ["service"])
-    return booking

@@ -1,4 +1,4 @@
-import type { TicketStatus, BookingStatus } from "./types";
+import type { TicketStatus } from "./types";
 
 export function toDateInputValue(date = new Date()): string {
   const year = date.getFullYear();
@@ -61,17 +61,6 @@ const ticketStatus: Record<TicketStatus, { label: string; tone: "neutral" | "inf
 
 export function ticketStatusMeta(status: TicketStatus) {
   return ticketStatus[status] ?? { label: status, tone: "neutral" as const };
-}
-
-const bookingStatus: Record<BookingStatus, { label: string; tone: "neutral" | "info" | "warning" | "success" | "danger" }> = {
-  scheduled: { label: "Terjadwal", tone: "neutral" },
-  confirmed: { label: "Dikonfirmasi", tone: "info" },
-  cancelled: { label: "Dibatalkan", tone: "danger" },
-  completed: { label: "Selesai", tone: "success" },
-};
-
-export function bookingStatusMeta(status: BookingStatus) {
-  return bookingStatus[status] ?? { label: status, tone: "neutral" as const };
 }
 
 export function errorMessage(error: unknown): string {

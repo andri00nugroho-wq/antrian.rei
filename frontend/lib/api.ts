@@ -5,8 +5,6 @@ import type {
   AdminStaff,
   AdminTicketList,
   ActivityLogListResponse,
-  Booking,
-  BookingStatus,
   Branch,
   BranchIdentity,
   BranchInput,
@@ -250,8 +248,6 @@ export function mediaUrl(value: string): string {
 export const api = {
   health: () => request<{ status: string }>("/api/health"),
   publicBranches: () => request<BranchIdentity[]>("/api/public/branches"),
-  kioskQr: (kioskId = "kiosk-1", branch?: string) =>
-    request<KioskQr>(`/api/kiosk/qr${queryString({ kiosk_id: kioskId, branch })}`),
   kioskCustomerLookup: (phone: string, branch?: string) =>
     request<{ found: boolean; customer_name: string | null }>(`/api/kiosk/customer-lookup${queryString({ phone, branch })}`),
   createKioskTicket: (
@@ -288,8 +284,6 @@ export const api = {
     const url = `/api/prices${queryString({ branch, all_regions: allRegions ? "true" : undefined })}`;
     return cachedGet<GoldPriceData>(`prices:${url}`, 30_000, () => request<GoldPriceData>(url));
   },
-  createBooking: (body: { service_id: Id; branch_code?: string; customer_name: string; phone: string; booking_date: string; booking_time: string }) =>
-    post<Booking>("/api/public/bookings", body),
   login: (email: string, password: string) => post<LoginResponse>("/api/auth/login", { email, password }),
   staffLogin: (username: string, pin: string, branch?: string) =>
     post<LoginResponse>("/api/auth/staff-login", { username, pin, ...(branch ? { branch } : {}) }),
@@ -300,8 +294,6 @@ export const api = {
     post<{ ticket: string; expires_in: number }>("/api/realtime/ticket", { channel }),
   counterMine: (counterId?: Id, serviceId?: Id, allServices?: boolean) =>
     request<CounterDashboard>(`/api/counters/mine${queryString({ counter_id: counterId, service_id: serviceId, all_services: allServices })}`),
-  counterBookings: (date?: string) => request<Booking[]>(`/api/counters/bookings${queryString({ date })}`),
-  convertCounterBooking: (id: Id) => post<Booking>(`/api/counters/bookings/${encodeURIComponent(String(id))}/convert`),
   callNext: (counterId: Id, serviceId?: Id, allServices?: boolean) => post<TicketActionResult>(`/api/counters/${encodeURIComponent(String(counterId))}/call-next${queryString({ service_id: serviceId, all_services: allServices })}`),
   pauseCounter: (counterId: Id, paused: boolean) =>
     post<{ counter_id: Id; paused: boolean; message: string }>(`/api/counters/${encodeURIComponent(String(counterId))}/pause`, { paused }),
@@ -376,10 +368,6 @@ export const api = {
       xrf_reference: xrfReference,
       xrf_result: xrfResult,
     }),
-  adminBookings: (date: string) => request<Booking[]>(`/api/admin/bookings${queryString({ date })}`),
-  updateBookingStatus: (id: Id, status: BookingStatus) =>
-    patch<Booking>(`/api/admin/bookings/${encodeURIComponent(String(id))}/status`, { status }),
-  convertBooking: (id: Id) => post<Booking>(`/api/admin/bookings/${encodeURIComponent(String(id))}/convert`),
   adminJobs: (status?: JobStatus, limit = 200) =>
     request<AdminJobList>(`/api/admin/jobs${queryString({ status, limit })}`),
   retryJob: (id: Id) => post<AdminJob>(`/api/admin/jobs/${encodeURIComponent(String(id))}/retry`),

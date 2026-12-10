@@ -1,7 +1,8 @@
-from . import common as _common
+import app.api.routes.superadmin as superadmin_pkg
+
 from .common import *
 from .common import _build_branch_traffic_summary, _load_customer_api_state
-import app.api.routes.superadmin as superadmin_pkg
+
 
 @router.get("/dashboard", response_model=SuperadminDashboardRead)
 async def dashboard(
@@ -308,67 +309,6 @@ async def update_branch(
         entity_id=branch.id,
         summary=f"Cabang {branch.code} - {branch.name} diperbarui",
         metadata={"changed_fields": sorted(values)},
-    )
-    await db.commit()
-    return branch_read(branch)
-
-
-@router.put("/branches/{branch_id}/whatsapp", response_model=BranchRead)
-async def update_branch_whatsapp(
-    branch_id: uuid.UUID,
-    payload: BranchWhatsAppUpdate,
-    _user: User = Depends(require_superadmin),
-    db: AsyncSession = Depends(get_db),
-):
-    branch = await db.get(Branch, branch_id)
-    if not branch:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cabang tidak ditemukan")
-    parsed = urlparse(payload.api_base_url)
-    settings = get_settings()
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="URL API.co.id tidak valid")
-    if parsed.scheme == "http" and parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="API non-lokal harus menggunakan HTTPS")
-    if settings.environment == "production" and parsed.scheme != "https":
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="API production harus menggunakan HTTPS")
-    token = payload.auth_token if payload.auth_token is not None else decrypt_secret(branch.apico_id_auth_token)
-    webhook_secret = (
-        payload.webhook_secret
-        if payload.webhook_secret is not None
-        else decrypt_secret(branch.apico_id_webhook_secret)
-    )
-    try:
-        wa_number = normalize_phone(payload.wa_number) if payload.wa_number else ""
-    except WaGatewayError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
-    if payload.enabled and (not token or not wa_number or not webhook_secret):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Token, nomor WhatsApp, dan webhook secret wajib diisi",
-        )
-    if webhook_secret and len(webhook_secret) < 16:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Webhook secret minimal 16 karakter")
-    branch.apico_id_enabled = payload.enabled
-    branch.apico_id_api_base_url = payload.api_base_url.rstrip("/")
-    branch.apico_id_auth_token = encrypt_secret(token)
-    branch.apico_id_wa_number = wa_number
-    branch.apico_id_phone_number_id = payload.phone_number_id.strip()
-    branch.apico_id_webhook_secret = encrypt_secret(webhook_secret)
-    await record_activity(
-        db,
-        actor=_user,
-        branch_id=branch.id,
-        action="branch.whatsapp_updated",
-        entity_type="branch",
-        entity_id=branch.id,
-        summary=f"Konfigurasi WhatsApp cabang {branch.code} diperbarui",
-        metadata={
-            "enabled": branch.apico_id_enabled,
-            "wa_number": branch.apico_id_wa_number,
-            "phone_number_id": branch.apico_id_phone_number_id,
-            "auth_token_changed": payload.auth_token is not None,
-            "webhook_secret_changed": payload.webhook_secret is not None,
-        },
     )
     await db.commit()
     return branch_read(branch)

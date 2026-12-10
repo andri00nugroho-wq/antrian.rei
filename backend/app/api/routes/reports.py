@@ -136,5 +136,4 @@ async def dashboard(
         active_waiting=waiting,
         active_serving=serving,
         pending_jobs=pending,
-        apico_id_enabled=scope.branch.apico_id_enabled and bool(scope.branch.apico_id_api_base_url),
     )

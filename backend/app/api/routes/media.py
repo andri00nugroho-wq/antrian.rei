@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,6 +17,12 @@ from ...models import MediaAsset, User, UserRole
 from ...schemas import MediaUploadRead
 from ...security import BranchScope, get_branch_scope, require_superadmin
 from ...services.activity_service import record_activity
+from ...services.s3_storage import (
+    S3StorageError,
+    delete_s3_object,
+    presign_s3_get_url,
+    upload_file_to_s3,
+)
 
 router = APIRouter(tags=["Media"])
 _FILENAME = re.compile(r"[a-f0-9]{32}\.(?:mp4|webm)")
@@ -148,6 +154,19 @@ async def _save_uploaded_media(
             os.replace(temporary_path, destination)
             temporary_path = None
 
+        uploaded_to_s3 = False
+        if get_settings().s3_enabled:
+            try:
+                await upload_file_to_s3(destination, filename, _MEDIA_TYPES[final_extension])
+                uploaded_to_s3 = True
+            except S3StorageError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=str(exc),
+                ) from exc
+            finally:
+                destination.unlink(missing_ok=True)
+
         asset = MediaAsset(
             filename=filename,
             branch_id=branch_id,
@@ -165,11 +184,20 @@ async def _save_uploaded_media(
             entity_type="media",
             entity_id=asset.filename,
             summary=f"Video {_MEDIA_TYPES[final_extension]} diunggah",
-            metadata={"content_type": asset.content_type, "size_bytes": asset.size_bytes},
+            metadata={
+                "content_type": asset.content_type,
+                "size_bytes": asset.size_bytes,
+                "storage": "s3" if uploaded_to_s3 else "local",
+            },
         )
         await db.commit()
     except Exception:
         destination.unlink(missing_ok=True)
+        if locals().get("uploaded_to_s3"):
+            try:
+                await delete_s3_object(filename)
+            except Exception:
+                pass
         raise
     finally:
         await file.close()
@@ -213,10 +241,16 @@ async def serve_media(filename: str, db: AsyncSession = Depends(get_db)):
     if not asset:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media tidak ditemukan")
     path = media_directory() / filename
-    if not path.is_file():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media tidak ditemukan")
-    return FileResponse(
-        path,
-        media_type=_MEDIA_TYPES[path.suffix],
-        headers={"Cache-Control": "public, max-age=31536000, immutable"},
-    )
+    if path.is_file():
+        return FileResponse(
+            path,
+            media_type=_MEDIA_TYPES[path.suffix],
+            headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        )
+    if get_settings().s3_enabled:
+        return RedirectResponse(
+            url=presign_s3_get_url(filename),
+            status_code=status.HTTP_307_TEMPORARY_REDIRECT,
+            headers={"Cache-Control": "private, no-store"},
+        )
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media tidak ditemukan")

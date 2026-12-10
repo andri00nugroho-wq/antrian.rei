@@ -76,8 +76,6 @@ def policy_for(method: str, path: str) -> RatePolicy | None:
         return _POLICIES[5]
     if method == "GET" and path == "/api/kiosk/customer-lookup":
         return _POLICIES[6]
-    if method == "POST" and path == "/api/public/bookings":
-        return _POLICIES[1]
     if method == "POST" and path == "/api/tickets/backup":
         return _POLICIES[2]
     if method == "POST" and path in {

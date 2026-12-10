@@ -72,6 +72,22 @@ class Settings(BaseSettings):
         return (self.tracking_base_url or self.public_base_url).rstrip("/")
     media_dir: str = ""
     media_max_bytes: int = 104_857_600
+    s3_endpoint: str = ""
+    s3_bucket: str = ""
+    s3_access_key_id: SecretStr = SecretStr("")
+    s3_secret_access_key: SecretStr = SecretStr("")
+    s3_region: str = "us-east-1"
+    s3_prefix: str = "antrian/media"
+    s3_presign_ttl_seconds: int = 3600
+
+    @property
+    def s3_enabled(self) -> bool:
+        return bool(
+            self.s3_endpoint.strip()
+            and self.s3_bucket.strip()
+            and self.s3_access_key_id.get_secret_value().strip()
+            and self.s3_secret_access_key.get_secret_value().strip()
+        )
 
     @field_validator("media_max_bytes")
     @classmethod

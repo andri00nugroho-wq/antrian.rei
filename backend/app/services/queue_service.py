@@ -203,7 +203,7 @@ async def call_next_ticket_for_counter(
     actor: User | None = None,
 ) -> Ticket | None:
     """Call the next waiting ticket for a counter, enqueueing WA, reminders, and realtime updates."""
-    from .settings_service import get_settings_map, render_template
+    from .settings_service import get_settings_map
 
     query = select(Ticket).where(Ticket.branch_id == branch_id, Ticket.status == TicketStatus.WAITING)
     if service_id:
@@ -468,7 +468,6 @@ async def enqueue_message(
     text: str,
     kind: str,
     ticket_id: uuid.UUID | None = None,
-    session_id: uuid.UUID | None = None,
     unique_key: str | None = None,
     buttons: list[dict[str, str]] | None = None,
 ) -> WaMessage:
@@ -485,7 +484,6 @@ async def enqueue_message(
     message = WaMessage(
         branch_id=branch_id,
         ticket_id=ticket_id,
-        session_id=session_id,
         direction=MessageDirection.OUTBOUND,
         kind=kind,
         delivery_status=DeliveryStatus.PENDING,

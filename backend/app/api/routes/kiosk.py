@@ -1,84 +1,24 @@
 import re
-import secrets
-from datetime import timedelta
-from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...config import get_settings
 from ...database import get_db
-from ...models import CrmCustomer, QrToken, Ticket, User
-from ...schemas import KioskTicketCreate, KioskTicketReceipt, QrRead
+from ...models import CrmCustomer, Ticket, User
+from ...schemas import KioskTicketCreate, KioskTicketReceipt
 from ...security import get_current_user, resolve_user_branch
-from ...services.whatsapp import WaGatewayError, normalize_phone
 from ...services.branch_service import resolve_branch_wa_config
 from ...services.crm_customers import lookup_and_cache_crm_customer_by_phone
 from ...services.jobs import enqueue_branch_counter_updates, enqueue_realtime_event
 from ...services.queue_service import create_ticket, enqueue_message, queue_metrics
-from ...services.shortener import shorten_url
 from ...services.realtime import hub
-from ...services.settings_service import get_setting, get_settings_map, render_template
-from ...state_machine import utcnow
+from ...services.settings_service import get_settings_map, render_template
+from ...services.shortener import shorten_url
+from ...services.whatsapp import WaGatewayError, normalize_phone
 
 router = APIRouter(prefix="/kiosk", tags=["Kiosk"])
-
-
-@router.get("/qr", response_model=QrRead)
-async def get_qr(
-    kiosk_id: str = Query(default="kiosk-1", min_length=1, max_length=80),
-    branch: str | None = Query(default=None, min_length=2, max_length=24),
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    branch_data = await resolve_user_branch(db, user, branch)
-    wa_config = await resolve_branch_wa_config(db, branch_data)
-    if not wa_config or not wa_config.wa_number:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="WhatsApp cabang belum dikonfigurasi",
-        )
-    now = utcnow()
-    if db.bind.dialect.name == "postgresql":
-        await db.execute(
-            text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
-            {"key": f"kiosk:{branch_data.id}:{kiosk_id}"},
-        )
-    result = await db.execute(
-        select(QrToken)
-        .where(QrToken.branch_id == branch_data.id, QrToken.kiosk_id == kiosk_id, QrToken.used_at.is_(None), QrToken.expires_at > now)
-        .order_by(QrToken.created_at.desc())
-        .limit(1)
-    )
-    token = result.scalar_one_or_none()
-    if not token:
-        previous = await db.execute(
-            select(QrToken)
-            .where(QrToken.branch_id == branch_data.id, QrToken.kiosk_id == kiosk_id, QrToken.used_at.is_(None))
-            .with_for_update()
-        )
-        for old_token in previous.scalars():
-            old_token.used_at = now
-        ttl = int(await get_setting(db, "qr_ttl_seconds", 300, branch_id=branch_data.id))
-        token = QrToken(
-            branch_id=branch_data.id,
-            token=secrets.token_urlsafe(32),
-            kiosk_id=kiosk_id,
-            expires_at=now + timedelta(seconds=ttl),
-        )
-        db.add(token)
-        await db.commit()
-        await db.refresh(token)
-    prefill_text = f"Halo Raja Emas Indonesia ({branch_data.name}), saya ingin mengambil nomor antrian.\nKode Kiosk: {token.token}"
-    qr_payload = f"https://wa.me/{wa_config.wa_number}?text={quote(prefill_text)}"
-    return QrRead(
-        token=token.token,
-        qr_payload=qr_payload,
-        expires_at=token.expires_at,
-        kiosk_id=token.kiosk_id,
-        branch={"id": branch_data.id, "code": branch_data.code, "name": branch_data.name, "active": branch_data.active},
-    )
 
 
 @router.get("/customer-lookup")

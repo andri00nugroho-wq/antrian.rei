@@ -22,7 +22,6 @@ from app.main import app  # noqa: E402
 from app.models import Branch, Counter, Service, User, UserRole  # noqa: E402
 from app.security import get_current_user  # noqa: E402
 from app.services.branch_service import ensure_default_branch  # noqa: E402
-from app.services.secrets import encrypt_secret  # noqa: E402
 from app.services.settings_service import ensure_defaults  # noqa: E402
 
 
@@ -46,11 +45,6 @@ async def clean_db():
         await connection.run_sync(Base.metadata.create_all)
     async with SessionLocal() as db:
         branch = await ensure_default_branch(db)
-        branch.apico_id_enabled = True
-        branch.apico_id_auth_token = encrypt_secret("test-only-api-token")
-        branch.apico_id_wa_number = "6281234567890"
-        branch.apico_id_phone_number_id = "test-phone-number-id"
-        branch.apico_id_webhook_secret = encrypt_secret("test-only-webhook-secret")
         await ensure_defaults(db)
         services = {
             code: Service(branch_id=branch.id, code=code, name=name, avg_duration_minutes=duration, sort_order=order)

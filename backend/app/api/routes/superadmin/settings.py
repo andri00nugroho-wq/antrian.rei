@@ -1,5 +1,6 @@
 from .common import *
 
+
 @router.get("/whatsapp-overview", response_model=SuperadminWaOverviewResponse)
 async def get_whatsapp_overview(
     _user: User = Depends(require_superadmin),
@@ -18,11 +19,6 @@ async def get_whatsapp_overview(
         )
     ).all()
     wa_tickets_map = {row[0]: int(row[1]) for row in wa_tickets_rows}
-
-    wa_sessions_rows = (
-        await db.execute(select(WaSession.branch_id, func.count()).group_by(WaSession.branch_id))
-    ).all()
-    wa_sessions_map = {row[0]: int(row[1]) for row in wa_sessions_rows}
 
     msg_rows = (
         await db.execute(
@@ -74,8 +70,8 @@ async def get_whatsapp_overview(
 
     branch_items: list[SuperadminWaBranchUsage] = []
     for branch in branches:
-        direct = bool(branch.apico_id_enabled and branch.apico_id_auth_token and branch.apico_id_wa_number)
         resolved = await resolve_branch_wa_config(db, branch)
+        direct = bool(resolved)
         b_stat = branch_msg_stats.get(
             branch.id,
             {"outbound_total": 0, "outbound_sent": 0, "outbound_failed": 0, "inbound_total": 0},
@@ -89,9 +85,9 @@ async def get_whatsapp_overview(
                 direct_configured=direct,
                 effective_wa_number=resolved.wa_number if resolved else "",
                 effective_phone_number_id=resolved.phone_number_id if resolved else "",
-                using_central_fallback=bool(resolved and not direct),
+                using_central_fallback=False,
                 wa_tickets=wa_tickets_map.get(branch.id, 0),
-                wa_sessions=wa_sessions_map.get(branch.id, 0),
+                wa_sessions=0,
                 outbound_total=b_stat["outbound_total"],
                 outbound_sent=b_stat["outbound_sent"],
                 outbound_failed=b_stat["outbound_failed"],
@@ -409,8 +405,8 @@ async def update_superadmin_queue_automation(
                 {
                     "reminder_enabled": bool(DEFAULT_SETTINGS["reminder_enabled"]),
                     "reminder_threshold": int(DEFAULT_SETTINGS["reminder_threshold"]),
-                    "qr_ttl_seconds": int(DEFAULT_SETTINGS["qr_ttl_seconds"]),
-                    "session_ttl_seconds": int(DEFAULT_SETTINGS["session_ttl_seconds"]),
+                    "qr_ttl_seconds": int(DEFAULT_SETTINGS.get("qr_ttl_seconds", 300)),
+                    "session_ttl_seconds": int(DEFAULT_SETTINGS.get("session_ttl_seconds", 600)),
                 },
             )
     else:

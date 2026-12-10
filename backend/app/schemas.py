@@ -1,10 +1,10 @@
 import uuid
-from datetime import date, datetime, time
+from datetime import date, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-from .models import BookingStatus, JobStatus, TicketStatus, UserRole
+from .models import JobStatus, TicketStatus, UserRole
 
 
 class ORMModel(BaseModel):
@@ -48,10 +48,6 @@ class PublicBranchRead(BranchIdentity):
 class BranchRead(BranchIdentity):
     gold_karat_region: str
     gold_buyback_region: str
-    apico_id_enabled: bool
-    apico_id_configured: bool = False
-    apico_id_wa_number: str
-    apico_id_phone_number_id: str
     created_at: datetime
 
 
@@ -524,7 +520,6 @@ class DashboardRead(BaseModel):
     active_waiting: int
     active_serving: int
     pending_jobs: int
-    apico_id_enabled: bool
 
 
 class SettingItem(BaseModel):
@@ -534,10 +529,6 @@ class SettingItem(BaseModel):
 
 class SettingsUpdate(BaseModel):
     settings: dict[str, Any]
-
-
-class BookingStatusUpdate(BaseModel):
-    status: BookingStatus
 
 
 class JobRead(ORMModel):
@@ -568,39 +559,6 @@ class WebSocketTicketRequest(BaseModel):
 class WebSocketTicketResponse(BaseModel):
     ticket: str
     expires_in: int
-
-
-class BookingCreate(BaseModel):
-    service_id: uuid.UUID
-    branch_code: str | None = Field(default=None, min_length=2, max_length=24)
-    customer_name: str = Field(min_length=2, max_length=120)
-    phone: str = Field(min_length=8, max_length=32)
-    booking_date: date
-    booking_time: time
-
-    @field_validator("phone")
-    @classmethod
-    def normalize_phone(cls, value: str) -> str:
-        digits = "".join(char for char in value if char.isdigit())
-        if digits.startswith("0"):
-            digits = "62" + digits[1:]
-        if not digits.startswith("62") or len(digits) < 10:
-            raise ValueError("Nomor WhatsApp tidak valid")
-        return digits
-
-
-class BookingRead(ORMModel):
-    id: uuid.UUID
-    branch_id: uuid.UUID
-    service_id: uuid.UUID
-    customer_name: str
-    phone: str
-    booking_date: date
-    booking_time: time
-    status: BookingStatus
-    ticket_id: uuid.UUID | None
-    created_at: datetime
-    service: ServiceRead
 
 
 class SurveyCreate(BaseModel):

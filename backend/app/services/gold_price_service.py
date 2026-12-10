@@ -119,6 +119,87 @@ async def _load_latest_snapshot_from_db(db: AsyncSession | None = None) -> dict 
         return None
 
 
+def infer_region_and_province(code_or_label: str | None, name: str | None = None) -> tuple[str, str]:
+    """Infer (region, province) from branch code/label and name for clustering & partitioning."""
+    haystack = f" {(code_or_label or '').upper()} {(name or '').upper()} "
+
+    def _has_word(*words: str) -> bool:
+        return any(re.search(rf"(?<![A-Z0-9]){re.escape(w)}(?![A-Z0-9])", haystack) for w in words)
+
+    if _has_word("PUSAT", "PST", "HO", "HEAD OFFICE", "HRGA", "IT", "FINANCE"):
+        return "pusat", "DKI Jakarta"
+    if _has_word("BATAM", "TANJUNG PINANG", "KEPRI"):
+        return "sumatera", "Kepulauan Riau"
+    if _has_word("MEDAN", "BINJAI", "PEMATANG SIANTAR", "DELI SERDANG"):
+        return "sumatera", "Sumatera Utara"
+    if _has_word("ACEH", "BANDA ACEH"):
+        return "sumatera", "Aceh"
+    if _has_word("PADANG", "BUKITTINGGI"):
+        return "sumatera", "Sumatera Barat"
+    if _has_word("PEKANBARU", "RIAU", "DUMAI"):
+        return "sumatera", "Riau"
+    if _has_word("JAMBI"):
+        return "sumatera", "Jambi"
+    if _has_word("PALEMBANG", "LUBUK", "SUMATERA SELATAN"):
+        return "sumatera", "Sumatera Selatan"
+    if _has_word("BENGKULU"):
+        return "sumatera", "Bengkulu"
+    if _has_word("LAMPUNG", "BANDAR LAMPUNG"):
+        return "sumatera", "Lampung"
+    if _has_word("BANGKA", "BELITUNG", "PANGKAL PINANG"):
+        return "sumatera", "Bangka Belitung"
+    if _has_word("BALI", "DENPASAR", "BADUNG", "GIANYAR", "KUTA"):
+        return "bali_nusra", "Bali"
+    if _has_word("LOMBOK", "MATARAM"):
+        return "bali_nusra", "Nusa Tenggara Barat"
+    if _has_word("KUPANG", "NTT"):
+        return "bali_nusra", "Nusa Tenggara Timur"
+    if _has_word("BANJARMASIN", "BANJARBARU"):
+        return "kalimantan", "Kalimantan Selatan"
+    if _has_word("BALIKPAPAN", "SAMARINDA", "BONTANG"):
+        return "kalimantan", "Kalimantan Timur"
+    if _has_word("PONTIANAK", "SINGKAWANG"):
+        return "kalimantan", "Kalimantan Barat"
+    if _has_word("PALANGKA", "PALANGKARAYA"):
+        return "kalimantan", "Kalimantan Tengah"
+    if _has_word("TARAKAN"):
+        return "kalimantan", "Kalimantan Utara"
+    if _has_word("MAKASSAR", "GOWA", "PAREPARE"):
+        return "sulawesi", "Sulawesi Selatan"
+    if _has_word("MANADO", "BITUNG"):
+        return "sulawesi", "Sulawesi Utara"
+    if _has_word("PALU", "SULTENG"):
+        return "sulawesi", "Sulawesi Tengah"
+    if _has_word("KENDARI"):
+        return "sulawesi", "Sulawesi Tenggara"
+    if _has_word("GORONTALO"):
+        return "sulawesi", "Gorontalo"
+    if _has_word("AMBON", "MALUKU"):
+        return "maluku_papua", "Maluku"
+    if _has_word("JAYAPURA", "PAPUA", "SORONG", "TIMIKA"):
+        return "maluku_papua", "Papua"
+    if _has_word("TANGERANG", "SERANG", "CILEGON", "BSD", "ALAM SUTERA", "KARAWACI", "BINTARO", "GADING SERPONG"):
+        return "jawa", "Banten"
+    if _has_word("SURABAYA", "MALANG", "SIDOARJO", "GRESIK", "KEDIRI", "JEMBER", "MADIUN", "MOJOKERTO"):
+        return "jawa", "Jawa Timur"
+    if _has_word("YOGYAKARTA", "JOGJA", "MALIOBORO", "SLEMAN", "BANTUL"):
+        return "jawa", "DI Yogyakarta"
+    if _has_word("SEMARANG", "SOLO", "SURAKARTA", "MAGELANG", "TEGAL", "PEKALONGAN", "PURWOKERTO", "KUDUS"):
+        return "jawa", "Jawa Tengah"
+    if _has_word(
+        "BANDUNG", "BEKASI", "BOGOR", "DEPOK", "CIMAHI", "CIREBON", "TASIKMALAYA",
+        "GARUT", "KARAWANG", "CIKARANG", "SUKABUMI", "RANCAEKEK", "DELTAMAS", "CIBUBUR",
+    ):
+        return "jawa", "Jawa Barat"
+    if _has_word(
+        "JAKARTA", "JAKPUS", "JAKSEL", "JAKBAR", "JAKTIM", "JAKUT", "CIKINI", "PETOJO",
+        "CENGKARENG", "KELAPA GADING", "MELAWAI", "BLOK M", "SENAYAN", "KEMANG",
+        "MANGGA DUA", "PASAR BARU", "TEBET", "PLUIT", "PIK", "JATINEGARA",
+    ):
+        return "jawa", "DKI Jakarta"
+    return "jawa", ""
+
+
 def infer_branch_gold_regions(code: str | None, name: str | None) -> tuple[str, str]:
     """Infer (gold_karat_region, gold_buyback_region) from branch code and name."""
     haystack = f" {(code or '').upper()} {(name or '').upper()} "

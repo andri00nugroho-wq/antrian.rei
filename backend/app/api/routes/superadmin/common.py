@@ -17,7 +17,6 @@ from ....config import get_settings
 from ....database import get_db
 from ....models import (
     ActivityLog,
-    Booking,
     Branch,
     BranchSetting,
     Counter,
@@ -26,7 +25,6 @@ from ....models import (
     JobStatus,
     MediaAsset,
     MessageDirection,
-    QrToken,
     Service,
     Setting,
     Ticket,
@@ -34,7 +32,6 @@ from ....models import (
     User,
     UserRole,
     WaMessage,
-    WaSession,
     WebhookEvent,
 )
 from ....schemas import (
@@ -118,11 +115,7 @@ router = APIRouter(prefix="/superadmin", tags=["SUPERADMIN"])
 external_router = APIRouter(prefix="/external", tags=["external"])
 
 def branch_read(branch: Branch) -> BranchRead:
-    result = BranchRead.model_validate(branch)
-    result.apico_id_configured = bool(
-        branch.apico_id_auth_token and branch.apico_id_wa_number and branch.apico_id_webhook_secret
-    )
-    return result
+    return BranchRead.model_validate(branch)
 
 
 def validate_regions(karat_region: str, buyback_region: str) -> None:
@@ -225,7 +218,7 @@ def _build_branch_traffic_summary(branch: Branch, tickets: list[Ticket]) -> Bran
 async def _delete_tickets_by_ids(db: AsyncSession, ticket_ids: list[uuid.UUID]) -> int:
     if not ticket_ids:
         return 0
-    for model in (QrToken, WaSession, WaMessage, Booking):
+    for model in (WaMessage,):
         await db.execute(update(model).where(model.ticket_id.in_(ticket_ids)).values(ticket_id=None))
     result = await db.execute(delete(Ticket).where(Ticket.id.in_(ticket_ids)))
     return int(result.rowcount or len(ticket_ids))
