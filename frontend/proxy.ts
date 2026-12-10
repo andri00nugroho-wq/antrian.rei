@@ -47,21 +47,11 @@ function isAllowedTrackingPath(pathname: string, method: string): boolean {
   return false;
 }
 
-function generateNonce(): string {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  let binary = "";
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary);
-}
-
-function buildCspHeader(nonce: string): string {
+function buildCspHeader(): string {
   const isDev = process.env.NODE_ENV !== "production";
   const scriptSrc = isDev
-    ? `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'unsafe-eval'`
-    : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`;
+    ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
+    : "script-src 'self' 'unsafe-inline'";
   return [
     "default-src 'self'",
     scriptSrc,
@@ -77,6 +67,8 @@ function buildCspHeader(nonce: string): string {
     "frame-ancestors 'self'",
   ].join("; ");
 }
+
+const CSP_HEADER = buildCspHeader();
 
 export default function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -108,14 +100,8 @@ export default function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const nonce = generateNonce();
-  const requestHeaders = new Headers(request.headers);
-  requestHeaders.set("x-nonce", nonce);
-
-  const response = NextResponse.next({
-    request: { headers: requestHeaders },
-  });
-  response.headers.set("Content-Security-Policy", buildCspHeader(nonce));
+  const response = NextResponse.next();
+  response.headers.set("Content-Security-Policy", CSP_HEADER);
   response.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("X-Frame-Options", "SAMEORIGIN");

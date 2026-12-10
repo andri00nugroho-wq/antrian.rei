@@ -36,11 +36,11 @@ const nextConfig: NextConfig = {
         headers: securityHeaders,
       },
       {
-        source: "/:asset(.*\\.(?:webp|png|jpg|jpeg|svg|ico|woff2?|css|js))",
+        source: "/:asset(.*\\.(?:webp|png|jpg|jpeg|svg|ico|woff2?|css|js|webmanifest))",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
       {
-        source: "/((?!_next/static|_next/image|api|ws|healthz|.*\\.(?:webp|png|jpg|jpeg|svg|ico|woff2?|mp4|webm|css|js)$).*)",
+        source: "/((?!_next/static|_next/image|api|ws|healthz|.*\\.(?:webp|png|jpg|jpeg|svg|ico|woff2?|mp4|webm|css|js|webmanifest)$).*)",
         headers: [
           { key: "Cache-Control", value: "no-store, no-cache, must-revalidate, proxy-revalidate" },
           { key: "Pragma", value: "no-cache" },

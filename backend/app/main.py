@@ -1,4 +1,5 @@
 import asyncio
+import time
 import uuid
 from contextlib import asynccontextmanager
 
@@ -166,8 +167,24 @@ async def integrity_error_handler(_request: Request, _exc: IntegrityError):
     return JSONResponse(status_code=409, content={"detail": "Data sudah digunakan atau melanggar aturan unik"})
 
 
+_health_cache_expires = 0.0
+_health_cache_redis_id: int | None = None
+_health_cache_content: dict | None = None
+
+
 @app.get("/api/health", response_model=HealthRead)
 async def health():
+    global _health_cache_expires, _health_cache_redis_id, _health_cache_content
+    now_mono = time.monotonic()
+    redis_id = id(hub.redis) if hub.redis is not None else None
+    if (
+        _health_cache_content is not None
+        and now_mono < _health_cache_expires
+        and redis_id is not None
+        and redis_id == _health_cache_redis_id
+    ):
+        return JSONResponse(status_code=200, content=_health_cache_content)
+
     try:
         async with SessionLocal() as db:
             await db.execute(text("SELECT 1"))
@@ -188,8 +205,15 @@ async def health():
         version="1.0.0",
         database=database,
         redis=redis,
-    )
-    return JSONResponse(status_code=200 if healthy else 503, content=payload.model_dump(mode="json"))
+    ).model_dump(mode="json")
+    if healthy:
+        _health_cache_content = payload
+        _health_cache_redis_id = redis_id
+        _health_cache_expires = now_mono + 1.0
+    else:
+        _health_cache_content = None
+        _health_cache_expires = 0.0
+    return JSONResponse(status_code=200 if healthy else 503, content=payload)
 
 
 app.include_router(auth.router, prefix="/api")
