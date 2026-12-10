@@ -1,0 +1,51 @@
+name: Build, Push to Harbor & Update GitOps
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout app repo
+        uses: actions/checkout@v4
+
+      - name: Set short SHA
+        id: meta
+        run: echo "sha=${GITHUB_SHA::7}" >> $GITHUB_OUTPUT
+
+      - name: Login to Harbor
+        uses: docker/login-action@v3
+        with:
+          registry: image.rajaemas.cloud
+          username: ${{ secrets.HARBOR_USER }}
+          password: ${{ secrets.HARBOR_PASSWORD }}
+
+      - name: Build and push backend + frontend
+        run: |
+          TAG="${{ steps.meta.outputs.sha }}"
+          DOCKER_BUILDKIT=0 docker build --pull --network=host --target backend \
+            -t "image.rajaemas.cloud/rajaemas/antrian-backend:${TAG}" .
+          DOCKER_BUILDKIT=0 docker build --pull --network=host --target frontend \
+            --build-arg BACKEND_API_URL=http://antrian-backend:8000 \
+            --build-arg NEXT_PUBLIC_TRACKING_BASE_URL=https://livetracking.rajaemas.cloud \
+            -t "image.rajaemas.cloud/rajaemas/antrian-frontend:${TAG}" .
+          docker push "image.rajaemas.cloud/rajaemas/antrian-backend:${TAG}"
+          docker push "image.rajaemas.cloud/rajaemas/antrian-frontend:${TAG}"
+
+      - name: Update GitOps manifests (dev, staging saja — production TIDAK ikut)
+        run: |
+          TAG="${{ steps.meta.outputs.sha }}"
+          git clone "https://rajaemas:${{ secrets.GIT_PUSH_TOKEN }}@code.rajaemas.cloud/rajaemas/antrian-gitops.git" /tmp/gitops
+          cd /tmp/gitops
+          git config user.name "gitea-ci"
+          git config user.email "rajaemas@lmrei.id"
+          for env in dev staging; do
+            sed -i "/antrian-backend/,/newTag:/s/newTag: .*/newTag: \"${TAG}\"/" "environments/${env}/kustomization.yaml"
+            sed -i "/antrian-frontend/,/newTag:/s/newTag: .*/newTag: \"${TAG}\"/" "environments/${env}/kustomization.yaml"
+          done
+          git add environments/
+          git commit -m "chore(gitops): bump antrian image to ${TAG}" || exit 0
+          git push origin main
