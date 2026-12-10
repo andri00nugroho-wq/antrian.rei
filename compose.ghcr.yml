@@ -165,20 +165,15 @@ services:
     logging: *default-logging
 
   proxy:
-    image: caddy:2-alpine
+    image: vicanso/pingap:0.16.1
     restart: unless-stopped
     mem_limit: 192m
     cpus: "1.5"
-    environment:
-      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    command: ["-c", "/opt/pingap/conf", "--autoreload"]
     ports:
       - "${HTTP_PORT:-80}:80"
-      - "${HTTPS_PORT:-443}:443"
-      - "${HTTPS_PORT:-443}:443/udp"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
+      - ./pingap:/opt/pingap/conf:ro
     depends_on:
       backend:
         condition: service_healthy
@@ -190,5 +185,3 @@ volumes:
   postgres_data:
   redis_data:
   media_data:
-  caddy_data:
-  caddy_config:

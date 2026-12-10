@@ -19,7 +19,7 @@ flowchart LR
     end
 
     subgraph Edge["Reverse Proxy"]
-        CAD["Caddy 2 (HTTP/HTTPS/HTTP3, zstd/gzip)"]
+        CAD["Pingap 0.16.1 (HTTP, zstd/gzip/brotli, security headers)"]
     end
 
     subgraph App["Layanan Aplikasi"]
@@ -56,7 +56,7 @@ flowchart LR
 ```
 
 ### Penjelasan Alur Utama
-1. **Reverse Proxy (`Caddyfile`)**: Menangani terminasi HTTP/HTTPS/HTTP3, kompresi `zstd`/`gzip`, security headers, batas ukuran body (`1 MB` untuk API umum, `105 MB` untuk upload media `/api/*/media`), serta load-balancing `least_conn` ke replika frontend.
+1. **Reverse Proxy (`pingap/`)**: Pingap 0.16.1 menangani routing `/api/*`, `/ws/*`, dan `/`, kompresi (`gzip`/`brotli`/`zstd`), security headers, serta load-balancing `round_robin` ke replika frontend.
 2. **Backend API (`backend/app/main.py`)**: FastAPI async dengan rate limiting berbasis Redis, autentikasi JWT (HS256) + Argon2, `pg_advisory_xact_lock` untuk penomoran tiket harian per cabang/layanan, WebSocket hub realtime, dan sintesis suara TV (`gTTS`).
 3. **Background Worker (`backend/app/worker.py`)**: Memproses job asinkron (Redis Streams dengan fallback PostgreSQL) untuk pengiriman pesan WhatsApp, pengingat antrian mendekat (*2-ahead*), survei kepuasan, penutupan otomatis akhir hari (`day.close`), sinkronisasi Monitor-CS, sinkronisasi `crm_customers`, direktori staf, dan harga LM REI.
 4. **PostgreSQL 17 & Redis 7**: PostgreSQL menyimpan seluruh data relasional dengan optimasi index `pg_trgm` GIN (pencarian nomor HP/nama cepat di Kiosk & Superadmin), partial index antrian aktif (`waiting`/`called`/`serving`), dan index `BRIN` pada tabel historis/log. Redis dipakai untuk pub/sub WebSocket, cache display TV, idempotensi Kiosk, rate limiter, dan job stream.
@@ -67,9 +67,9 @@ flowchart LR
 
 - **Backend**: FastAPI (Python 3.12+), SQLAlchemy Async, Alembic, PostgreSQL 17, Redis 7, WebSocket realtime, gTTS (pengumuman suara TV), Argon2 & JWT (PyJWT).
 - **Worker**: Background worker (`python -m app.worker` dari image `antrian-backend:local`) untuk pemrosesan job antrian & WhatsApp, pengingat antrian mendekat, sinkronisasi **Monitor-CS** (`GET /counters` tiap 60 detik & polling `GET /events` tiap 2,5 detik bila aktif), sinkronisasi **Customer CRM IONBIT** (tiap 3 menit), sinkronisasi **Direktori Staf**, serta harga LM REI.
-- **Frontend**: Next.js 16 (App Router, `output: "standalone"`, `compress: false`), React 19, TypeScript, Tailwind CSS 4, Font Awesome, Open Sans + Nunito.
+- **Frontend**: Next.js 16 (App Router, `output: "standalone"`, `compress: true`), React 19, TypeScript, Tailwind CSS 4, Font Awesome, Open Sans + Nunito.
 - **Widgets**: Vite + React (`widgets/`) untuk embed widget ringkasan antrian.
-- **Reverse Proxy**: Caddy 2 (`Caddyfile`, `encode zstd gzip`).
+- **Reverse Proxy**: Pingap `0.16.1` (`pingap/*.toml`, compression & security headers).
 - **Orkestrasi**: Docker Compose (`compose.yaml`).
 
 ---
@@ -128,7 +128,7 @@ flowchart LR
 ├── frontend/           # Next.js 16 App Router (kiosk, tv, loket, admin, superadmin, tracking)
 ├── widgets/            # Vite + React queue summary widget
 ├── scripts/            # Utilitas operasional (backup database)
-├── Caddyfile           # Konfigurasi reverse proxy Caddy
+├── pingap/             # Konfigurasi reverse proxy Pingap (*.toml)
 ├── compose.yaml        # Docker Compose (postgres, redis, backend, worker, frontend, proxy)
 └── .env.example        # Template environment variables
 ```

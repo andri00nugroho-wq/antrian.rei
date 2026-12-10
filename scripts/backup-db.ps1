@@ -27,7 +27,7 @@ $outStream.Close()
 $inStream.Close()
 Remove-Item -Force $tempSql
 
-Write-Host "[2/3] Backing up .env & Caddyfile ..."
+Write-Host "[2/3] Backing up .env ..."
 if (Test-Path "C:\antrian\.env") {
   Copy-Item "C:\antrian\.env" $envBackup -Force
 }
