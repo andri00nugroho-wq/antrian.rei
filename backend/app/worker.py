@@ -9,12 +9,12 @@ from typing import Any
 import httpx
 import redis.asyncio as redis
 from redis.exceptions import RedisError, ResponseError
-from sqlalchemy import and_, or_, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import and_, or_, select, text
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 from sqlalchemy.orm import selectinload
 
 from .config import get_settings
-from .database import SessionLocal
+from .database import SessionLocal, engine
 from .models import (
     Branch,
     DeliveryStatus,
@@ -63,6 +63,98 @@ from .state_machine import utcnow
 
 logger = logging.getLogger("antrian.worker")
 _stop = asyncio.Event()
+
+_LEADER_LOCK_ID = 727272101
+_LEADER_RETRY_SECONDS = 5.0
+_LEADER_KEEPALIVE_SECONDS = 10.0
+_RECOVER_STUCK_INTERVAL_SECONDS = 30.0
+_XAUTOCLAIM_INTERVAL_SECONDS = 10.0
+_DISPATCH_INTERVAL_SECONDS = 30.0
+_POSTGRES_FALLBACK_INTERVAL_SECONDS = 30.0
+_STREAM_BLOCK_IDLE_MS = 5000
+_STREAM_BLOCK_LEADER_POLL_MS = 2500
+
+
+class WorkerLeaderLock:
+    """Session-level PostgreSQL advisory lock for gating periodic sync tasks to a single worker pod."""
+
+    def __init__(self, db_engine: AsyncEngine, lock_id: int = _LEADER_LOCK_ID) -> None:
+        self._engine = db_engine
+        self._lock_id = lock_id
+        self._conn: AsyncConnection | None = None
+        self._is_leader = False
+        self._last_attempt = -_LEADER_RETRY_SECONDS
+        self._last_keepalive = 0.0
+
+    @property
+    def is_leader(self) -> bool:
+        return self._is_leader
+
+    async def _close_conn(self) -> None:
+        if self._conn is not None:
+            try:
+                await self._conn.close()
+            except Exception:
+                pass
+            self._conn = None
+
+    async def ensure(self, now: float) -> bool:
+        if self._engine.dialect.name == "sqlite":
+            self._is_leader = True
+            return True
+
+        if self._is_leader and self._conn is not None:
+            if now - self._last_keepalive < _LEADER_KEEPALIVE_SECONDS:
+                return True
+            try:
+                await self._conn.execute(text("SELECT 1"))
+                self._last_keepalive = now
+                return True
+            except Exception as exc:
+                logger.warning("Koneksi leader advisory lock terputus, melepas kepemimpinan: %s", exc)
+                self._is_leader = False
+                await self._close_conn()
+                self._last_attempt = now
+                return False
+
+        if now - self._last_attempt < _LEADER_RETRY_SECONDS:
+            return False
+        self._last_attempt = now
+
+        conn: AsyncConnection | None = None
+        try:
+            conn = await self._engine.connect()
+            conn = await conn.execution_options(isolation_level="AUTOCOMMIT")
+            acquired = bool(
+                (await conn.execute(text("SELECT pg_try_advisory_lock(:lock_id)"), {"lock_id": self._lock_id})).scalar()
+            )
+            if acquired:
+                self._conn = conn
+                self._is_leader = True
+                self._last_keepalive = now
+                logger.info("Worker mengambil alih kepemimpinan sync berkala (advisory lock %s)", self._lock_id)
+                return True
+            await conn.close()
+            return False
+        except Exception as exc:
+            logger.warning("Gagal mencoba advisory lock leader worker: %s", exc)
+            if conn is not None:
+                try:
+                    await conn.close()
+                except Exception:
+                    pass
+            return False
+
+    async def release(self) -> None:
+        was_leader = self._is_leader
+        self._is_leader = False
+        if self._conn is not None:
+            try:
+                if was_leader and self._engine.dialect.name != "sqlite":
+                    await self._conn.execute(text("SELECT pg_advisory_unlock(:lock_id)"), {"lock_id": self._lock_id})
+            except Exception:
+                pass
+            await self._close_conn()
 
 
 def request_stop(*_args) -> None:
@@ -414,11 +506,19 @@ async def process_claimed_job(db: AsyncSession, job: Job) -> None:
                 await fail_job(failure_db, failed_job, f"{type(exc).__name__}: {exc}")
 
 
-async def process_stream_messages(client: redis.Redis, consumer: str) -> int:
-    claimed = await client.xautoclaim(JOB_STREAM, JOB_GROUP, consumer, min_idle_time=60_000, start_id="0-0", count=10)
-    messages = list(claimed[1])
+async def process_stream_messages(
+    client: redis.Redis,
+    consumer: str,
+    *,
+    run_autoclaim: bool = True,
+    block_ms: int = _STREAM_BLOCK_IDLE_MS,
+) -> int:
+    messages: list[Any] = []
+    if run_autoclaim:
+        claimed = await client.xautoclaim(JOB_STREAM, JOB_GROUP, consumer, min_idle_time=60_000, start_id="0-0", count=10)
+        messages = list(claimed[1])
     if not messages:
-        response = await client.xreadgroup(JOB_GROUP, consumer, {JOB_STREAM: ">"}, count=10, block=500)
+        response = await client.xreadgroup(JOB_GROUP, consumer, {JOB_STREAM: ">"}, count=10, block=block_ms)
         messages = [message for _, entries in response for message in entries]
     acknowledged: list[str] = []
     for stream_id, fields in messages:
@@ -555,86 +655,127 @@ async def run() -> None:
     last_monitor_cs_counters_sync = 0.0
     last_lm_rei_sync = 0.0
     last_crm_customer_sync = 0.0
+    last_recover_stuck = 0.0
+    last_autoclaim = 0.0
+    last_dispatch = 0.0
+    last_pg_fallback = 0.0
     settings = get_settings()
     consumer = f"{socket.gethostname()}:{uuid.uuid4().hex[:12]}"
+    leader = WorkerLeaderLock(engine)
     try:
         while not _stop.is_set():
-            await recover_stuck_jobs()
             current = asyncio.get_running_loop().time()
-            if (
-                settings.monitor_cs_enabled
-                and settings.monitor_cs_poll_enabled
-                and current - last_monitor_cs_poll >= 2.5
-            ):
-                try:
-                    async with SessionLocal() as db:
-                        await poll_monitor_cs_events(db)
-                except Exception as exc:
-                    logger.warning("Polling Monitor-CS events gagal: %s", exc)
-                last_monitor_cs_poll = current
-            if settings.monitor_cs_enabled and current - last_monitor_cs_counters_sync >= 60:
-                try:
-                    async with SessionLocal() as db:
-                        await sync_monitor_cs_counters(db)
-                except Exception as exc:
-                    logger.warning("Sinkronisasi counter Monitor-CS gagal: %s", exc)
-                last_monitor_cs_counters_sync = current
-            if settings.crm_api_enabled and current - last_crm_customer_sync >= max(60, settings.crm_customer_sync_interval_seconds):
-                try:
-                    from .services.crm_customers import sync_crm_customers
+            is_leader = await leader.ensure(current)
 
-                    async with SessionLocal() as db:
-                        await sync_crm_customers(db)
+            if current - last_recover_stuck >= _RECOVER_STUCK_INTERVAL_SECONDS:
+                try:
+                    await recover_stuck_jobs()
                 except Exception as exc:
-                    logger.warning("Sinkronisasi otomatis CRM customers gagal: %s", exc)
-                last_crm_customer_sync = current
-            if current - last_scheduler >= 30:
-                try:
-                    await scheduler_tick()
-                except Exception:
-                    logger.exception("Scheduler tick gagal")
-                last_scheduler = current
-            if current - last_lm_rei_sync >= 120:
-                try:
-                    from .services.lm_rei_prices import get_lm_rei_prices
+                    logger.warning("Pemulihan stuck jobs gagal: %s", exc)
+                last_recover_stuck = current
 
-                    async with SessionLocal() as db:
-                        await get_lm_rei_prices(db=db, force_refresh=True)
-                except Exception as exc:
-                    logger.warning("Sinkronisasi otomatis harga LM REI gagal: %s", exc)
-                last_lm_rei_sync = current
-            if current - last_staff_sync >= 1800:
-                try:
-                    async with SessionLocal() as db:
-                        from .models import Setting
-                        cfg_row = await db.get(Setting, "superadmin_customer_api")
-                        sheet_url = (
-                            cfg_row.value.get("staff_sheet_url")
-                            if cfg_row and isinstance(cfg_row.value, dict)
-                            else None
-                        ) or DEFAULT_STAFF_SHEET_URL
-                        await ensure_staff_directory_synced(db, sheet_url=sheet_url, max_age_minutes=30)
-                        await sync_all_active_branches_staff(db)
-                        await db.commit()
-                except Exception as exc:
-                    logger.warning("Sinkronisasi otomatis data staff gagal: %s", exc)
-                last_staff_sync = current
+            if is_leader:
+                if (
+                    settings.monitor_cs_enabled
+                    and settings.monitor_cs_poll_enabled
+                    and current - last_monitor_cs_poll >= 2.5
+                ):
+                    try:
+                        async with SessionLocal() as db:
+                            await poll_monitor_cs_events(db)
+                    except Exception as exc:
+                        logger.warning("Polling Monitor-CS events gagal: %s", exc)
+                    last_monitor_cs_poll = current
+                if settings.monitor_cs_enabled and current - last_monitor_cs_counters_sync >= 60:
+                    try:
+                        async with SessionLocal() as db:
+                            await sync_monitor_cs_counters(db)
+                    except Exception as exc:
+                        logger.warning("Sinkronisasi counter Monitor-CS gagal: %s", exc)
+                    last_monitor_cs_counters_sync = current
+                if settings.crm_api_enabled and current - last_crm_customer_sync >= max(60, settings.crm_customer_sync_interval_seconds):
+                    try:
+                        from .services.crm_customers import sync_crm_customers
+
+                        async with SessionLocal() as db:
+                            await sync_crm_customers(db)
+                    except Exception as exc:
+                        logger.warning("Sinkronisasi otomatis CRM customers gagal: %s", exc)
+                    last_crm_customer_sync = current
+                if current - last_scheduler >= 30:
+                    try:
+                        await scheduler_tick()
+                    except Exception:
+                        logger.exception("Scheduler tick gagal")
+                    last_scheduler = current
+                if current - last_lm_rei_sync >= 120:
+                    try:
+                        from .services.lm_rei_prices import get_lm_rei_prices
+
+                        async with SessionLocal() as db:
+                            await get_lm_rei_prices(db=db, force_refresh=True)
+                    except Exception as exc:
+                        logger.warning("Sinkronisasi otomatis harga LM REI gagal: %s", exc)
+                    last_lm_rei_sync = current
+                if current - last_staff_sync >= 1800:
+                    try:
+                        async with SessionLocal() as db:
+                            from .models import Setting
+
+                            cfg_row = await db.get(Setting, "superadmin_customer_api")
+                            sheet_url = (
+                                cfg_row.value.get("staff_sheet_url")
+                                if cfg_row and isinstance(cfg_row.value, dict)
+                                else None
+                            ) or DEFAULT_STAFF_SHEET_URL
+                            await ensure_staff_directory_synced(db, sheet_url=sheet_url, max_age_minutes=30)
+                            await sync_all_active_branches_staff(db)
+                            await db.commit()
+                    except Exception as exc:
+                        logger.warning("Sinkronisasi otomatis data staff gagal: %s", exc)
+                    last_staff_sync = current
+
             processed = False
+            redis_healthy = False
             if hub.redis:
                 try:
                     await ensure_stream_group(hub.redis)
-                    async with SessionLocal() as db:
-                        await dispatch_pending_jobs(db, hub.redis)
-                    processed = bool(await process_stream_messages(hub.redis, consumer))
+                    if current - last_dispatch >= _DISPATCH_INTERVAL_SECONDS:
+                        async with SessionLocal() as db:
+                            await dispatch_pending_jobs(db, hub.redis)
+                        last_dispatch = current
+                    run_autoclaim = current - last_autoclaim >= _XAUTOCLAIM_INTERVAL_SECONDS
+                    if run_autoclaim:
+                        last_autoclaim = current
+                    block_ms = (
+                        _STREAM_BLOCK_LEADER_POLL_MS
+                        if (is_leader and settings.monitor_cs_enabled and settings.monitor_cs_poll_enabled)
+                        else _STREAM_BLOCK_IDLE_MS
+                    )
+                    processed = bool(
+                        await process_stream_messages(
+                            hub.redis,
+                            consumer,
+                            run_autoclaim=run_autoclaim,
+                            block_ms=block_ms,
+                        )
+                    )
+                    redis_healthy = True
                 except RedisError:
                     logger.warning("Redis Streams tidak tersedia, menggunakan antrian PostgreSQL")
-            if not processed:
+            if not processed and (not redis_healthy or current - last_pg_fallback >= _POSTGRES_FALLBACK_INTERVAL_SECONDS):
                 try:
-                    await process_postgres_fallback()
+                    processed = await process_postgres_fallback()
                 except Exception:
                     logger.exception("Pemrosesan antrian PostgreSQL gagal")
-            await asyncio.sleep(0.05 if processed else 0.15)
+                last_pg_fallback = current
+
+            if processed:
+                await asyncio.sleep(0.02)
+            elif not redis_healthy:
+                await asyncio.sleep(1.0)
     finally:
+        await leader.release()
         await hub.shutdown()
 
 
