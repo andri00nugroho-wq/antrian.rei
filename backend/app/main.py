@@ -1,11 +1,12 @@
 import asyncio
+import json
 import time
 import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 
@@ -169,21 +170,21 @@ async def integrity_error_handler(_request: Request, _exc: IntegrityError):
 
 _health_cache_expires = 0.0
 _health_cache_redis_id: int | None = None
-_health_cache_content: dict | None = None
+_health_cache_bytes: bytes | None = None
 
 
 @app.get("/api/health", response_model=HealthRead)
 async def health():
-    global _health_cache_expires, _health_cache_redis_id, _health_cache_content
+    global _health_cache_expires, _health_cache_redis_id, _health_cache_bytes
     now_mono = time.monotonic()
     redis_id = id(hub.redis) if hub.redis is not None else None
     if (
-        _health_cache_content is not None
+        _health_cache_bytes is not None
         and now_mono < _health_cache_expires
         and redis_id is not None
         and redis_id == _health_cache_redis_id
     ):
-        return JSONResponse(status_code=200, content=_health_cache_content)
+        return Response(content=_health_cache_bytes, status_code=200, media_type="application/json")
 
     try:
         async with SessionLocal() as db:
@@ -207,13 +208,14 @@ async def health():
         redis=redis,
     ).model_dump(mode="json")
     if healthy:
-        _health_cache_content = payload
+        body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        _health_cache_bytes = body
         _health_cache_redis_id = redis_id
         _health_cache_expires = now_mono + 1.0
-    else:
-        _health_cache_content = None
-        _health_cache_expires = 0.0
-    return JSONResponse(status_code=200 if healthy else 503, content=payload)
+        return Response(content=body, status_code=200, media_type="application/json")
+    _health_cache_bytes = None
+    _health_cache_expires = 0.0
+    return JSONResponse(status_code=503, content=payload)
 
 
 app.include_router(auth.router, prefix="/api")

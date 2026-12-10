@@ -40,7 +40,13 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
       {
-        source: "/((?!_next/static|_next/image|api|ws|healthz|.*\\.(?:webp|png|jpg|jpeg|svg|ico|woff2?|mp4|webm|css|js|webmanifest)$).*)",
+        source: "/",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=60, s-maxage=300, stale-while-revalidate=60" },
+        ],
+      },
+      {
+        source: "/:panel(admin|superadmin|loket|t|r)/:path*",
         headers: [
           { key: "Cache-Control", value: "no-store, no-cache, must-revalidate, proxy-revalidate" },
           { key: "Pragma", value: "no-cache" },
