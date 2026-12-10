@@ -81,6 +81,10 @@ function buildCspHeader(nonce: string): string {
 export default function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  if (pathname === "/healthz") {
+    return NextResponse.next();
+  }
+
   if (isTrackingHost(request) && !isAllowedTrackingPath(pathname, request.method)) {
     return new NextResponse("Not Found", { status: 404 });
   }
@@ -112,5 +116,10 @@ export default function proxy(request: NextRequest) {
     request: { headers: requestHeaders },
   });
   response.headers.set("Content-Security-Policy", buildCspHeader(nonce));
+  response.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  response.headers.set("X-Content-Type-Options", "nosniff");
+  response.headers.set("X-Frame-Options", "SAMEORIGIN");
+  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  response.headers.set("Permissions-Policy", "camera=(self), microphone=(), geolocation=(self)");
   return response;
 }
