@@ -214,8 +214,21 @@ function KioskContent({ branchCode }: { branchCode: string }) {
 
   const [printing, setPrinting] = useState(false);
   const printResetTimerRef = useRef<number | null>(null);
+  const afterPrintHandlerRef = useRef<(() => void) | null>(null);
+
+  const clearPrintListeners = useCallback(() => {
+    if (printResetTimerRef.current) {
+      window.clearTimeout(printResetTimerRef.current);
+      printResetTimerRef.current = null;
+    }
+    if (afterPrintHandlerRef.current) {
+      window.removeEventListener("afterprint", afterPrintHandlerRef.current);
+      afterPrintHandlerRef.current = null;
+    }
+  }, []);
 
   const resetKiosk = useCallback(() => {
+    clearPrintListeners();
     idempotencyKeyRef.current = null;
     setIssuedTicket(null);
     setIssuedEstimateMinutes(null);
@@ -227,16 +240,34 @@ function KioskContent({ branchCode }: { branchCode: string }) {
     setLookupFound(false);
     setTicketError(null);
     setPrinting(false);
-  }, []);
+  }, [clearPrintListeners]);
+
+  useEffect(() => () => clearPrintListeners(), [clearPrintListeners]);
 
   const handlePrintTicket = () => {
     if (printing) return;
     setPrinting(true);
+    clearPrintListeners();
+
+    let completed = false;
+    const finishPrint = () => {
+      if (completed) return;
+      completed = true;
+      clearPrintListeners();
+      printResetTimerRef.current = window.setTimeout(() => {
+        resetKiosk();
+      }, 150);
+    };
+
+    afterPrintHandlerRef.current = finishPrint;
+    window.addEventListener("afterprint", finishPrint, { once: true });
+    // Safety fallback if a browser/webview does not emit afterprint
+    printResetTimerRef.current = window.setTimeout(finishPrint, 10000);
+
     try {
       window.print();
-    } finally {
-      if (printResetTimerRef.current) window.clearTimeout(printResetTimerRef.current);
-      printResetTimerRef.current = window.setTimeout(() => setPrinting(false), 1500);
+    } catch {
+      finishPrint();
     }
   };
 

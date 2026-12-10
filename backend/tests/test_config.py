@@ -10,10 +10,7 @@ def settings_with(**overrides):
         "environment": "development",
         "admin_email": "",
         "admin_password": "",
-        "apico_id_enabled": False,
-        "apico_id_auth_token": "",
-        "apico_id_wa_number": "",
-        "apico_id_webhook_secret": "",
+        "dial_api_enabled": False,
         "dial_id_webhook_secret": "",
         "_env_file": None,
     }
@@ -21,9 +18,9 @@ def settings_with(**overrides):
     return Settings(**values)
 
 
-def test_apico_id_requires_complete_secure_configuration() -> None:
-    with pytest.raises(ValidationError, match="APICO_ID_WEBHOOK_SECRET"):
-        settings_with(apico_id_enabled=True)
+def test_dial_api_requires_complete_configuration() -> None:
+    with pytest.raises(ValidationError, match="Dial.id API"):
+        settings_with(dial_api_enabled=True)
 
 
 def test_admin_credentials_must_be_supplied_together() -> None:
@@ -36,14 +33,13 @@ def test_production_public_url_requires_https() -> None:
         settings_with(
             environment="production",
             public_base_url="http://queue.example.test",
-            apico_id_webhook_secret="configuration-test-webhook-secret",
         )
 
 
-def test_production_does_not_require_apico_secret_when_integration_is_disabled() -> None:
+def test_production_does_not_require_dial_secret_when_integration_is_disabled() -> None:
     settings = settings_with(environment="production", public_base_url="https://queue.example.test")
 
-    assert not settings.apico_id_enabled
+    assert not settings.dial_api_enabled
 
 
 def test_dial_id_webhook_secret_requires_at_least_32_characters() -> None:

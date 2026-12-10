@@ -1,4 +1,5 @@
 import pytest
+from conftest import use_user
 
 
 @pytest.mark.asyncio
@@ -12,6 +13,7 @@ import pytest
     ],
 )
 async def test_kiosk_rejects_invalid_phone_numbers(client, clean_db, bad_phone: str) -> None:
+    use_user(clean_db.staff)
     resp = await client.post(
         "/api/kiosk/tickets",
         json={
@@ -32,6 +34,7 @@ async def test_kiosk_rejects_invalid_phone_numbers(client, clean_db, bad_phone: 
     ],
 )
 async def test_kiosk_accepts_and_normalizes_valid_indonesian_phone(client, clean_db, good_phone: str) -> None:
+    use_user(clean_db.staff)
     resp = await client.post(
         "/api/kiosk/tickets",
         json={

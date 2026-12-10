@@ -12,10 +12,12 @@ os.environ["SECRET_KEY"] = "test-secret-key-with-at-least-32-characters"
 os.environ["ENVIRONMENT"] = "development"
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_db_path}"
 os.environ["REDIS_URL"] = "redis://127.0.0.1:1/0"
-os.environ["APICO_ID_ENABLED"] = "false"
-os.environ["APICO_ID_AUTH_TOKEN"] = ""
-os.environ["APICO_ID_WA_NUMBER"] = ""
-os.environ["APICO_ID_WEBHOOK_SECRET"] = ""
+os.environ["DIAL_API_ENABLED"] = "false"
+os.environ["MONITOR_CS_ENABLED"] = "false"
+os.environ["CRM_API_ENABLED"] = "false"
+os.environ["SHORTENER_ENABLED"] = "false"
+os.environ["S3_ENDPOINT"] = ""
+os.environ["S3_BUCKET"] = ""
 
 from app.database import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402

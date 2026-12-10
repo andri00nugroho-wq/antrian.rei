@@ -23,7 +23,7 @@ DEFAULT_STAFF_SHEET_URL = (
     "https://docs.google.com/spreadsheets/d/17UmpSTcOhMStjnbcMdtDbyJwEVw8bilmT58sAVxVeSw/export?format=csv"
 )
 DEFAULT_EMPLOYEE_API_URL = "https://api-rei-a.vercel.app/api/v1/employees"
-DEFAULT_EMPLOYEE_API_KEY = "rei_DuGC-XKFMMPwY41kaNEEDkO_2VL3O1A7F3KDWsdCX2Y"
+DEFAULT_EMPLOYEE_API_KEY = "rei_hwwwiUwdMLG_ufy6GUSk3C1OgcKhvcMMl1113eFNTaA"
 DEFAULT_SYNCED_STAFF_PASSWORD = "ReiStaff2026!"
 REQUEST_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
 
@@ -207,47 +207,107 @@ async def fetch_staff_sheet(sheet_url: str | None = None) -> list[StaffSheetEntr
     return await fetch_rei_employees()
 
 
+_BRANCH_LABEL_ALIASES: dict[str, set[str]] = {
+    "bandung bonjongsoang": {"bandung bojong soang", "bandung bojongsoang"},
+    "bekasi cibubur": {"cibubur plaza"},
+    "bekasi harapan indah": {"bekasi hi"},
+    "bekasi mega bekasi hypermall": {"bekasi mbh"},
+    "bogor": {"bogor ps kebon kembang"},
+    "bogor surya kencana": {"bogor surken"},
+    "jakarta barat cengkareng": {"cengkareng sedayu"},
+    "jakarta selatan pejaten": {"pejaten park"},
+    "jakarta selatan plaza melawai blok m": {"blok m plaza", "blok m mall"},
+    "jakarta selatan plaza melawai blok m 2": {"melawai 2"},
+    "jakarta timur pgc": {"pgc cililitan"},
+    "jakarta utara itc mangga dua": {"itc mangga2", "itc mangga 2"},
+    "rangkas": {"rangkasbitung"},
+    "tangerang tangcity 2": {"tangcity mall2", "tangcity mall 2"},
+    "surabaya 7 kedung doro": {"surabaya 7 kedungdoro"},
+    "medan 5 johor": {"medan 5"},
+    "surabaya 5 san antonio": {"surabaya 5"},
+    "bali denpasar": {"bali"},
+    "bali outlet 2": {"bali 2"},
+    "bali outlet 3": {"bali 3"},
+    "yogyakarta plaza malioboro": {"yogyakarta", "malioboro"},
+    "yogyakarta sleman": {"yogyakarta 2"},
+    "jakarta barat mall ciputra grogol": {"ciputra"},
+    "jakarta pusat cikini": {"cikini 1"},
+    "jakarta selatan mall ambassador kuningan": {"ambassador"},
+    "jakarta selatan mall kalibata city": {"kalibata"},
+    "kabupaten bekasi aeon mall deltamas cikarang": {"aeon delta mas"},
+    "madura bangkalan": {"madura"},
+    "medan 6 setiabudi": {"medan setiabudi"},
+    "palu sulteng": {"palu"},
+    "solo pakuwon mall solo": {"solo"},
+    "surabaya 4 ptc": {"surabaya ptc", "surabaya ptc 2"},
+    "tangerang selatan pasar modern bintaro jaya": {"bintaro"},
+}
+
+
+def _canonical_branch_text(value: str) -> str:
+    text = _normalize_text(value)
+    text = re.sub(r"([a-z])(\d+)", r"\1 \2", text)
+    replacements = {
+        "centre": "center",
+        "bonjongsoang": "bojongsoang",
+        "bojong soang": "bojongsoang",
+        "lubuklinggau": "lubuk linggau",
+        "palangkaraya": "palangka raya",
+        "kedungdoro": "kedung doro",
+        "makasar": "makassar",
+    }
+    for src, dst in replacements.items():
+        text = text.replace(src, dst)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _extract_trailing_number(norm_text: str) -> str | None:
+    match = re.search(r"(?:^|\s)(\d+)$", norm_text)
+    return match.group(1) if match else None
+
+
 def branch_label_matches(branch_name: str, sheet_label: str) -> bool:
-    norm_branch = _normalize_text(branch_name)
-    norm_label = _normalize_text(sheet_label)
+    norm_branch = _canonical_branch_text(branch_name)
+    norm_label = _canonical_branch_text(sheet_label)
     if not norm_branch or not norm_label:
         return False
     if norm_branch == norm_label:
         return True
 
-    # Handle "Jakarta Pusat - Petojo" / "RAJA EMAS – JAKARTA PUSAT – PETOJO" -> "Petojo"
-    parts = [part.strip() for part in re.split(r"[-–—]", branch_name) if part.strip()]
-    suffix = _normalize_text(parts[-1]) if len(parts) > 1 else ""
+    raw_branch_norm = _normalize_text(branch_name)
+    raw_label_norm = _normalize_text(sheet_label)
+    aliases = _BRANCH_LABEL_ALIASES.get(raw_branch_norm) or _BRANCH_LABEL_ALIASES.get(norm_branch)
+    if aliases and (raw_label_norm in aliases or norm_label in aliases):
+        return True
+
+    # Prevent numbered branches/labels from leaking into unnumbered or differently numbered branches
+    branch_parts = [part.strip() for part in re.split(r"[-–—]", branch_name) if part.strip()]
+    prefix_num = _extract_trailing_number(_canonical_branch_text(branch_parts[0])) if len(branch_parts) > 1 else None
+    branch_num = _extract_trailing_number(norm_branch) or prefix_num
+    label_num = _extract_trailing_number(norm_label)
+    if branch_num != label_num:
+        return False
+
+    suffix = _canonical_branch_text(branch_parts[-1]) if len(branch_parts) > 1 else ""
     if suffix and suffix == norm_label:
         return True
 
-    label_tokens = set(norm_label.split())
-    branch_tokens = set(norm_branch.split())
-    if label_tokens and label_tokens.issubset(branch_tokens):
-        return True
-    if branch_tokens and len(branch_tokens) >= 2 and branch_tokens.issubset(label_tokens):
-        return True
+    label_tokens = [t for t in norm_label.split() if t != "rei"]
+    branch_tokens = [t for t in norm_branch.split() if t != "rei"]
+    suffix_tokens = [t for t in suffix.split() if t != "rei"] if suffix else []
 
-    # Strip "REI" prefix/word (e.g. IONBIT "REI - Cibinong" vs "Cibinong" / "Bogor - Cibinong")
-    clean_label_tokens = label_tokens - {"rei"}
-    clean_branch_tokens = branch_tokens - {"rei"}
-    if clean_label_tokens and clean_branch_tokens:
-        if clean_label_tokens == clean_branch_tokens:
+    if label_tokens and branch_tokens:
+        if "ptc" in label_tokens and "ptc" not in branch_tokens:
+            return False
+        if label_tokens == branch_tokens:
             return True
-        if suffix and " ".join(sorted(clean_label_tokens)) == " ".join(sorted(set(suffix.split()) - {"rei"})):
+        if suffix_tokens and label_tokens == suffix_tokens:
             return True
-        if len(clean_label_tokens) >= 1 and clean_label_tokens.issubset(clean_branch_tokens) and len(clean_label_tokens) == len(clean_branch_tokens):
+        if len(label_tokens) >= 2 and set(label_tokens).issubset(set(branch_tokens)):
+            return True
+        if len(branch_tokens) >= 2 and set(branch_tokens).issubset(set(label_tokens)):
             return True
 
-    # Handle numbered sheet labels like "Cikini 1" / "Cikini 2" matching "Jakarta Pusat - Cikini"
-    if not re.search(r"\d+$", norm_branch):
-        label_base = re.sub(r"\s+\d+$", "", norm_label).strip()
-        if label_base and label_base != norm_label:
-            if suffix and suffix == label_base:
-                return True
-            base_tokens = set(label_base.split())
-            if base_tokens and base_tokens.issubset(branch_tokens):
-                return True
     return False
 
 

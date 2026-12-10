@@ -1,5 +1,3 @@
-import uuid
-from datetime import time, timedelta
 
 import pytest
 from conftest import use_user
@@ -9,20 +7,14 @@ from test_branch_superadmin import create_superadmin
 from app.database import SessionLocal
 from app.models import (
     ActivityLog,
-    Booking,
-    BookingStatus,
     Branch,
     DeliveryStatus,
     MessageDirection,
-    QrToken,
     Service,
-    SessionStatus,
     Ticket,
     WaMessage,
-    WaSession,
 )
-from app.services.queue_service import business_today, create_ticket
-from app.state_machine import utcnow
+from app.services.queue_service import create_ticket
 
 
 @pytest.mark.asyncio
@@ -53,47 +45,16 @@ async def test_superadmin_ticket_single_and_bulk_delete_with_fk_cleanup(client, 
             phone="628333333333",
             source="kiosk",
         )
-        now = utcnow()
-        qr = QrToken(
-            branch_id=clean_db.branch.id,
-            ticket_id=t1.id,
-            token=f"tok-{uuid.uuid4().hex[:8]}",
-            expires_at=now + timedelta(minutes=10),
-            used_at=now,
-        )
-        db.add(qr)
-        await db.flush()
-        sess = WaSession(
-            branch_id=clean_db.branch.id,
-            phone="628111111111",
-            qr_token_id=qr.id,
-            status=SessionStatus.COMPLETED,
-            ticket_id=t1.id,
-            expires_at=now + timedelta(minutes=10),
-        )
-        db.add(sess)
-        await db.flush()
         msg = WaMessage(
             branch_id=clean_db.branch.id,
-            session_id=sess.id,
             ticket_id=t1.id,
             direction=MessageDirection.OUTBOUND,
             kind="ticket_created",
             delivery_status=DeliveryStatus.SENT,
         )
-        booking = Booking(
-            branch_id=clean_db.branch.id,
-            service_id=svc_a.id,
-            ticket_id=t1.id,
-            booking_date=business_today(),
-            booking_time=time(10, 0),
-            customer_name="Budi Satu",
-            phone="628111111111",
-            status=BookingStatus.CONFIRMED,
-        )
-        db.add_all([msg, booking])
+        db.add(msg)
         await db.commit()
-        qr_id, sess_id, msg_id, booking_id = qr.id, sess.id, msg.id, booking.id
+        msg_id = msg.id
 
     # Non-superadmin forbidden
     use_user(clean_db.admin)
@@ -115,10 +76,7 @@ async def test_superadmin_ticket_single_and_bulk_delete_with_fk_cleanup(client, 
 
     async with SessionLocal() as db:
         assert await db.get(Ticket, t1.id) is None
-        assert (await db.get(QrToken, qr_id)).ticket_id is None
-        assert (await db.get(WaSession, sess_id)).ticket_id is None
         assert (await db.get(WaMessage, msg_id)).ticket_id is None
-        assert (await db.get(Booking, booking_id)).ticket_id is None
         logs = (
             await db.scalars(
                 select(ActivityLog).where(ActivityLog.action == "superadmin.ticket.deleted")

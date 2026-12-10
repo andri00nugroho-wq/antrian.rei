@@ -1,5 +1,4 @@
 import pytest
-
 from sqlalchemy import select
 
 from app.database import SessionLocal
@@ -40,12 +39,57 @@ def test_parse_lm_rei_csv_rejects_html_login_page() -> None:
 
 
 @pytest.mark.asyncio
-async def test_lm_rei_endpoint_and_display_include_prices(client, clean_db) -> None:
+async def test_lm_rei_endpoint_and_display_include_prices(client, clean_db, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from app.services import lm_rei_prices
+
+    sample_csv = "\n".join(
+        [
+            "KODE,NAMA,BERAT,HARGA",
+            "LMK-20,Kitkat Gold,20,46926300",
+            "LMB-01,LM Raja Emas,0.1,290000",
+            "LMB-05,LM Raja Emas,0.5,1235000",
+            "LMB-1,LM Raja Emas,1,2358000",
+            "LMB-2,LM Raja Emas,2,4715000",
+            "LMB-5,LM Raja Emas,5,11760000",
+            "LMB-10,LM Raja Emas,10,23463000",
+            "LMB-25,LM Raja Emas,25,58380000",
+            "LMB-50,LM Raja Emas,50,116482000",
+            "LMB-100,LM Raja Emas,100,232408000",
+            "LMB-250,LM Raja Emas,250,578240000",
+            "LMB-500,LM Raja Emas,500,1153700000",
+            "LMB-1000,LM Raja Emas,1000,2301840000",
+        ]
+    )
+
+    class MockAsyncClient:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args) -> None:
+            return None
+
+        async def get(self, url: str):
+            if "api-harga" in url:
+                import httpx
+                raise httpx.ConnectError("offline")
+            return SimpleNamespace(status_code=200, text=sample_csv)
+
+    monkeypatch.setattr(lm_rei_prices.httpx, "AsyncClient", MockAsyncClient)
+    monkeypatch.setitem(lm_rei_prices._MEM_CACHE, "data", None)
+    monkeypatch.setitem(lm_rei_prices._MEM_CACHE, "expires_at", 0.0)
+
     res = await client.get("/api/prices/lm-rei")
     assert res.status_code == 200, res.text
     data = res.json()
     assert [item["code"] for item in data["items"]] == list(TARGET_LM_REI_ORDER)
 
+    from conftest import use_user
+    use_user(clean_db.staff)
     disp = await client.get("/api/display")
     assert disp.status_code == 200, disp.text
     disp_data = disp.json()

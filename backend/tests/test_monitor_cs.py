@@ -302,7 +302,10 @@ async def test_monitor_cs_service_started_different_service_closes_previous_serv
         ),
     )
     assert s2.status_code == 200
-    assert s2.json().get("closed_previous_ticket") == t1.json()["ticket_code"]
+    assert s2.json()["processed"] == "service.started"
+    async with SessionLocal() as db:
+        db_t1_after = await db.scalar(select(Ticket).where(Ticket.id == t1_id))
+        assert db_t1_after.status == TicketStatus.COMPLETED
 
     async with SessionLocal() as db:
         db_t1 = await db.scalar(select(Ticket).where(Ticket.id == t1_id))
@@ -316,9 +319,12 @@ async def test_monitor_cs_sync_counters_maps_id_and_staff_name(client, clean_db,
     class FakeResponse:
         status_code = 200
 
+        def raise_for_status(self):
+            return None
+
         def json(self):
             return {
-                "counters": [
+                "data": [
                     {
                         "id": ext_id,
                         "name": "Counter 1",
@@ -347,7 +353,7 @@ async def test_monitor_cs_sync_counters_maps_id_and_staff_name(client, clean_db,
 
     async with SessionLocal() as db:
         result = await monitor_cs.sync_monitor_cs_counters(db)
-        assert result["synced"] == 1
+        assert result == 1
 
     use_user(clean_db.staff)
     mine = await client.get("/api/counters/mine")

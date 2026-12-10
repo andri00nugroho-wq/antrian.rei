@@ -12,8 +12,9 @@ from app.state_machine import utcnow
 
 @pytest.mark.asyncio
 async def test_kiosk_uses_shortlink_when_enabled(client, clean_db, monkeypatch):
+    use_user(clean_db.staff)
     async def fake_shorten(url: str) -> str:
-        return f"https://s.rajaemas.cloud/abc123"
+        return "https://s.rajaemas.cloud/abc123"
 
     monkeypatch.setattr("app.api.routes.kiosk.shorten_url", fake_shorten)
     monkeypatch.setenv("TIKET_WORKERS_ENABLED", "true")
@@ -97,8 +98,15 @@ async def test_tracking_expires_when_transaction_completed(client, clean_db):
     # Still active while serving
     assert (await client.get(f"/api/tickets/{token}")).status_code == 200
 
-    # Finish transaction -> tracking link expires (410)
+    # Finish transaction -> still active during 5-minute grace window, then expires (410)
     assert (await client.post(f"/api/tickets/{ticket_id}/finish")).status_code == 200
+    assert (await client.get(f"/api/tickets/{token}")).status_code == 200
+
+    async with SessionLocal() as db:
+        ticket = await db.scalar(select(Ticket).where(Ticket.id == ticket_id))
+        ticket.completed_at = utcnow() - timedelta(minutes=5, seconds=1)
+        await db.commit()
+
     res_done = await client.get(f"/api/tickets/{token}")
     assert res_done.status_code == 410
-    assert "selesai" in res_done.json()["detail"].lower()
+    assert "tidak aktif" in res_done.json()["detail"].lower()

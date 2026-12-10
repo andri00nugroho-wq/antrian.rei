@@ -1,6 +1,3 @@
-import hashlib
-import hmac
-import json
 import re
 import uuid
 from datetime import UTC, datetime
@@ -18,14 +15,12 @@ from app.api.routes.media import upload_media
 from app.api.routes.realtime import authorize_channel, counter_user_is_authorized
 from app.config import get_settings
 from app.database import SessionLocal
-from app.models import Branch, Counter, Service, User, UserRole, WaMessage
+from app.models import Branch, Counter, Service, User, UserRole
 from app.services import gold_price_service, rei_branches
 from app.services.branch_service import STANDARD_SERVICE_NAMES, ensure_standard_services
 from app.services.gold_price_service import PriceCache, filter_gold_prices, get_gold_prices
 from app.services.queue_service import create_ticket
 from app.services.rei_branches import ReiBranch, ReiBranchError, fetch_rei_branches, normalize_rei_branches
-from app.services.secrets import decrypt_secret
-from app.worker import handle_inbound
 
 MP4_PREFIX = b"\x00\x00\x00\x18ftypisom" + b"\x00" * 52
 WEBM_PREFIX = b"\x1aE\xdf\xa3" + b"\x00" * 60
@@ -61,21 +56,6 @@ async def create_second_branch(client, *, code: str = "CAB2") -> dict:
     return response.json()
 
 
-async def configure_second_whatsapp(client, branch_id: str) -> None:
-    response = await client.put(
-        f"/api/superadmin/branches/{branch_id}/whatsapp",
-        json={
-            "enabled": True,
-            "api_base_url": "https://chat.api.co.id/api/v1/public",
-            "auth_token": "cab2-only-api-token",
-            "wa_number": "6289876543210",
-            "phone_number_id": "cab2-phone-number-id",
-            "webhook_secret": "cab2-only-webhook-secret",
-        },
-    )
-    assert response.status_code == 200, response.text
-
-
 @pytest.mark.asyncio
 async def test_superadmin_authorization_and_branch_creation(client, clean_db) -> None:
     use_user(clean_db.admin)
@@ -93,7 +73,6 @@ async def test_superadmin_authorization_and_branch_creation(client, clean_db) ->
     assert branch["code"] == "CAB2"
     assert branch["gold_karat_region"] == "batam"
     assert branch["gold_buyback_region"] == "sumatera-bali"
-    assert branch["apico_id_configured"] is False
 
     async with SessionLocal() as db:
         services = (
@@ -212,58 +191,6 @@ async def test_last_superadmin_and_branch_admin_are_protected(client, clean_db) 
         },
     )
     assert invalid_counter.status_code == 422
-
-
-@pytest.mark.asyncio
-async def test_branch_whatsapp_secrets_are_encrypted_and_never_returned(client, clean_db) -> None:
-    superadmin = await create_superadmin()
-    use_user(superadmin)
-    token = "test-only-api-token"
-    webhook_secret = "test-only-webhook-secret"
-    payload = {
-        "enabled": True,
-        "api_base_url": "https://chat.api.co.id/api/v1/public",
-        "auth_token": token,
-        "wa_number": "6281234567890",
-        "phone_number_id": "branch-phone-id",
-        "webhook_secret": webhook_secret,
-    }
-    response = await client.put(f"/api/superadmin/branches/{clean_db.branch.id}/whatsapp", json=payload)
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["apico_id_configured"] is True
-    assert "apico_id_auth_token" not in body
-    assert "apico_id_webhook_secret" not in body
-    assert token not in response.text
-    assert webhook_secret not in response.text
-
-    async with SessionLocal() as db:
-        branch = await db.get(Branch, clean_db.branch.id)
-        assert branch.apico_id_auth_token.startswith("fernet:")
-        assert branch.apico_id_webhook_secret.startswith("fernet:")
-        assert branch.apico_id_auth_token != token
-        assert branch.apico_id_webhook_secret != webhook_secret
-        assert decrypt_secret(branch.apico_id_auth_token) == token
-        assert decrypt_secret(branch.apico_id_webhook_secret) == webhook_secret
-
-    preserved = await client.put(
-        f"/api/superadmin/branches/{clean_db.branch.id}/whatsapp",
-        json={
-            "enabled": True,
-            "api_base_url": payload["api_base_url"],
-            "wa_number": payload["wa_number"],
-            "phone_number_id": "updated-phone-id",
-        },
-    )
-    assert preserved.status_code == 200
-    async with SessionLocal() as db:
-        branch = await db.get(Branch, clean_db.branch.id)
-        assert decrypt_secret(branch.apico_id_auth_token) == token
-        assert decrypt_secret(branch.apico_id_webhook_secret) == webhook_secret
-        assert branch.apico_id_phone_number_id == "updated-phone-id"
-
-    use_user(clean_db.admin)
-    assert (await client.get("/api/superadmin/branches")).status_code == 403
 
 
 @pytest.mark.asyncio
@@ -475,63 +402,6 @@ async def test_gold_price_cache_filters_each_branch_without_contamination(monkey
 
 
 @pytest.mark.asyncio
-async def test_webhook_and_qr_require_branch_specific_whatsapp(client, clean_db) -> None:
-    superadmin = await create_superadmin()
-    use_user(superadmin)
-    second_branch = await create_second_branch(client)
-    await configure_second_whatsapp(client, second_branch["id"])
-
-    qr = await client.get("/api/kiosk/qr", params={"branch": "CAB2", "kiosk_id": "cabang-2"})
-    assert qr.status_code == 200, qr.text
-    assert qr.json()["qr_payload"].startswith("https://wa.me/6289876543210?text=")
-    assert qr.json()["branch"]["code"] == "CAB2"
-    repeated = await client.get(
-        "/api/kiosk/qr",
-        params={"branch": "CAB2", "kiosk_id": "cabang-2", "refresh": True},
-    )
-    assert repeated.json()["token"] == qr.json()["token"]
-
-    payload = {
-        "event_type": "message.received",
-        "data": {"message_id": "cab2-inbound", "customer_phone": "6289876543210", "content": "A"},
-    }
-    body = json.dumps(payload, separators=(",", ":")).encode()
-    wrong_signature = hmac.new(b"test-only-webhook-secret", body, hashlib.sha256).hexdigest()
-    rejected = await client.post(
-        "/api/webhooks/apico-id/CAB2",
-        content=body,
-        headers={"Content-Type": "application/json", "X-Webhook-Signature": wrong_signature},
-    )
-    assert rejected.status_code == 403
-    unsigned = await client.post("/api/webhooks/apico-id/CAB2", content=body, headers={"Content-Type": "application/json"})
-    assert unsigned.status_code == 403
-    signature = hmac.new(b"cab2-only-webhook-secret", body, hashlib.sha256).hexdigest()
-    accepted = await client.post(
-        "/api/webhooks/apico-id/CAB2",
-        content=body,
-        headers={"Content-Type": "application/json", "X-Webhook-Signature": signature},
-    )
-    assert accepted.status_code == 200
-    assert accepted.json()["accepted"] == 1
-
-    disabled = await client.put(
-        f"/api/superadmin/branches/{second_branch['id']}/whatsapp",
-        json={
-            "enabled": False,
-            "api_base_url": "https://chat.api.co.id/api/v1/public",
-            "wa_number": "6289876543210",
-            "phone_number_id": "cab2-phone-number-id",
-        },
-    )
-    assert disabled.status_code == 200
-    assert (await client.get("/api/kiosk/qr", params={"branch": "CAB2"})).status_code == 503
-    inactive = await client.patch(f"/api/superadmin/branches/{second_branch['id']}", json={"active": False})
-    assert inactive.status_code == 200
-    assert (await client.get("/api/kiosk/qr", params={"branch": "CAB2"})).status_code == 404
-    assert (await client.post("/api/webhooks/apico-id/CAB2", content=body, headers={"Content-Type": "application/json"})).status_code == 404
-
-
-@pytest.mark.asyncio
 async def test_inactive_branch_or_counter_blocks_staff_and_worker(client, clean_db) -> None:
     use_user(clean_db.staff)
     async with SessionLocal() as db:
@@ -540,12 +410,6 @@ async def test_inactive_branch_or_counter_blocks_staff_and_worker(client, clean_
         staff = await db.get(User, clean_db.staff.id)
         await db.commit()
         await db.refresh(staff, ["branch"])
-        await handle_inbound(
-            db,
-            {"phone": "6281234567890", "text": "A", "provider_message_id": "inactive-inbound"},
-            branch.id,
-        )
-        assert await db.scalar(select(WaMessage).where(WaMessage.branch_id == branch.id)) is None
     use_user(staff)
     assert (await client.post("/api/tickets/backup", json={"service_id": str(clean_db.services["A"].id)})).status_code == 403
 

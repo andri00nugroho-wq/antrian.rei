@@ -102,12 +102,17 @@ async def _save_snapshot(data: dict, *, db: AsyncSession | None = None) -> None:
 
 async def _load_latest_snapshot_from_db(db: AsyncSession | None = None) -> dict | None:
     async def _fetch(session: AsyncSession) -> dict | None:
-        row = await session.scalar(
-            select(GoldPriceSnapshot)
-            .order_by(GoldPriceSnapshot.price_date.desc())
-            .limit(1)
-        )
-        return row.payload if row and isinstance(row.payload, dict) else None
+        rows = (
+            await session.execute(
+                select(GoldPriceSnapshot)
+                .order_by(GoldPriceSnapshot.price_date.desc())
+                .limit(10)
+            )
+        ).scalars().all()
+        for row in rows:
+            if isinstance(row.payload, dict) and isinstance(row.payload.get("tabel"), dict):
+                return row.payload
+        return None
 
     try:
         if db is not None:
@@ -266,7 +271,10 @@ def filter_gold_prices(
 ) -> dict:
     selected = {"karat": karat_region, "kami-beli": buyback_region}
     tables = {}
-    for table_id, table in data["tabel"].items():
+    raw_tables = data.get("tabel")
+    if not isinstance(raw_tables, dict):
+        return data
+    for table_id, table in raw_tables.items():
         region_id = selected.get(table_id)
         wilayah = table["wilayah"] if region_id is None else [item for item in table["wilayah"] if item["id"] == region_id]
         tables[table_id] = {**table, "wilayah": wilayah}
@@ -282,7 +290,9 @@ async def get_gold_prices(
     global _cache
 
     def select_regions(data: dict | None) -> dict | None:
-        if data is None or (karat_region is None and buyback_region is None):
+        if not isinstance(data, dict) or not isinstance(data.get("tabel"), dict):
+            return None
+        if karat_region is None and buyback_region is None:
             return data
         return filter_gold_prices(data, karat_region=karat_region, buyback_region=buyback_region)
 

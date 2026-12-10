@@ -9,7 +9,7 @@ from conftest import use_user
 from sqlalchemy import select
 
 from app.database import SessionLocal
-from app.models import Branch, Ticket, TicketStatus
+from app.models import Ticket, TicketStatus
 from app.services.jobs import claim_next_job, complete_job
 from app.services.queue_service import business_today
 from app.services.realtime import hub
@@ -70,7 +70,7 @@ async def sample_gold_prices(**_kwargs):
 
 
 @pytest.mark.asyncio
-async def test_health_and_dynamic_qr(client, monkeypatch):
+async def test_health_endpoint(client, monkeypatch):
     health = await client.get("/api/health")
     assert health.status_code == 503
     assert health.json()["database"] == "ok"
@@ -81,20 +81,6 @@ async def test_health_and_dynamic_qr(client, monkeypatch):
     monkeypatch.setattr(hub, "redis", HealthyRedis())
     health = await client.get("/api/health")
     assert health.status_code == 200
-
-    first = await client.get("/api/kiosk/qr")
-    assert first.status_code == 200
-    token = first.json()["token"]
-    second = await client.get("/api/kiosk/qr")
-    assert second.json()["token"] == token
-    refreshed = await client.get("/api/kiosk/qr", params={"refresh": True})
-    assert refreshed.status_code == 200, refreshed.text
-    assert refreshed.json()["token"] == token
-    async with SessionLocal() as db:
-        from app.models import QrToken
-
-        old_token = await db.scalar(select(QrToken).where(QrToken.token == token))
-        assert old_token.used_at is None
 
 
 @pytest.mark.asyncio
@@ -272,10 +258,15 @@ async def test_display_serving_video_and_prices(client, clean_db, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_prices_rate_limit_returns_429_not_500(client, monkeypatch):
+    from app.services import rate_limit
+
     monkeypatch.setattr("app.api.routes.prices.get_gold_prices", sample_gold_prices)
+    custom_policies = list(rate_limit._POLICIES)
+    custom_policies[9] = rate_limit.RatePolicy("prices", 10, 60)
+    monkeypatch.setattr(rate_limit, "_POLICIES", tuple(custom_policies))
     headers = {"X-Forwarded-For": "198.51.100.27"}
 
-    for _ in range(120):
+    for _ in range(10):
         response = await client.get("/api/prices?all_regions=true", headers=headers)
         assert response.status_code == 200
 
@@ -283,51 +274,7 @@ async def test_prices_rate_limit_returns_429_not_500(client, monkeypatch):
     assert limited.status_code == 429
     assert limited.json()["detail"] == "Terlalu banyak permintaan. Silakan coba lagi nanti."
     assert limited.headers["Retry-After"]
-    assert limited.headers["X-RateLimit-Limit"] == "120"
-
-
-@pytest.mark.asyncio
-async def test_whatsapp_token_service_flow_and_deduplication(client, clean_db, monkeypatch):
-    from app.services.apico_id import ApiCoIdClient
-
-    async def fake_send(self, phone, text, buttons=None):
-        return "provider-out"
-
-    monkeypatch.setattr(ApiCoIdClient, "send_text", fake_send)
-    qr = (await client.get("/api/kiosk/qr")).json()
-    inbound = {
-        "event_type": "message.received",
-        "data": {"message_id": "provider-in-1", "customer_phone": "6281234567890", "content": qr["token"]},
-    }
-    accepted = await post_signed_webhook(client, inbound)
-    assert accepted.status_code == 200
-    assert accepted.json()["accepted"] == 1
-    assert await process_next_job() == "wa.inbound"
-    duplicate = await post_signed_webhook(client, inbound)
-    assert duplicate.json()["accepted"] == 0
-
-    selection = {
-        "event_type": "message.received",
-        "data": {"message_id": "provider-in-2", "customer_phone": "6281234567890", "content": "A"},
-    }
-    accepted = await post_signed_webhook(client, selection)
-    assert accepted.status_code == 200
-    assert accepted.json()["accepted"] == 1
-    async with SessionLocal() as db:
-        branch = await db.get(Branch, clean_db.branch.id)
-        branch.apico_id_enabled = True
-        branch.apico_id_auth_token = "test-token"
-        await db.commit()
-    assert await process_next_job() == "wa.send"
-    assert await process_next_job() == "wa.inbound"
-
-    async with SessionLocal() as db:
-        from app.models import Ticket
-
-        tickets = (await db.execute(__import__("sqlalchemy").select(Ticket))).scalars().all()
-        assert len(tickets) == 1
-        assert tickets[0].ticket_code == "A-001"
-        assert tickets[0].phone == "6281234567890"
+    assert limited.headers["X-RateLimit-Limit"] == "10"
 
 
 @pytest.mark.asyncio
@@ -403,42 +350,9 @@ async def test_survey_and_invalid_settings(client, clean_db):
 
 
 @pytest.mark.asyncio
-async def test_booking_validation_and_creation(client, clean_db):
-    from app.services.queue_service import business_today
-
-    payload = {
-        "service_id": str(clean_db.services["B"].id),
-        "customer_name": "Customer",
-        "phone": "081234567890",
-        "booking_date": business_today().isoformat(),
-        "booking_time": "10:00",
-    }
-    invalid = await client.post("/api/public/bookings", json={**payload, "booking_time": "22:00"})
-    assert invalid.status_code == 422
-    created = await client.post("/api/public/bookings", json=payload)
-    assert created.status_code == 201
-    assert created.json()["phone"] == "6281234567890"
-    assert created.json()["service"]["code"] == "B"
-
-    use_user(clean_db.admin)
-    booking_id = created.json()["id"]
-    converted = await client.post(f"/api/admin/bookings/{booking_id}/convert")
-    assert converted.status_code == 200
-    assert converted.json()["ticket_id"]
-    duplicate = await client.post(f"/api/admin/bookings/{booking_id}/convert")
-    assert duplicate.status_code == 409
-
-    future = await client.post(
-        "/api/public/bookings",
-        json={**payload, "booking_date": (business_today() + timedelta(days=1)).isoformat(), "phone": "081234567891"},
-    )
-    assert future.status_code == 201
-    too_early = await client.post(f"/api/admin/bookings/{future.json()['id']}/convert")
-    assert too_early.status_code == 409
-
-
-@pytest.mark.asyncio
 async def test_tracking_link_expires_on_finish_and_skip_with_reason(client, clean_db):
+    from app.state_machine import utcnow
+
     use_user(clean_db.staff)
     service_id = clean_db.services["A"].id
     counter_id = clean_db.counter_a.id
@@ -451,9 +365,19 @@ async def test_tracking_link_expires_on_finish_and_skip_with_reason(client, clea
     assert (await client.post(f"/api/tickets/{t1['id']}/start")).status_code == 200
     assert (await client.post(f"/api/tickets/{t1['id']}/finish", json={"transaction_outcome": "transacted"})).status_code == 200
 
+    # Within the 5-minute grace window after completion, tracking remains accessible for the survey.
+    assert (await client.get(f"/api/tickets/{t1['token']}")).status_code == 200
+
+    async with SessionLocal() as db:
+        from app.models import Ticket
+
+        ticket = await db.get(Ticket, uuid.UUID(t1["id"]))
+        ticket.completed_at = utcnow() - timedelta(minutes=6)
+        await db.commit()
+
     finished_track = await client.get(f"/api/tickets/{t1['token']}")
     assert finished_track.status_code == 410
-    assert "hangus" in finished_track.json()["detail"].lower()
+    assert "tidak aktif" in finished_track.json()["detail"].lower()
 
     assert (await client.post(f"/api/counters/{counter_id}/call-next")).status_code == 200
     skipped = await client.post(f"/api/tickets/{t2['id']}/skip", json={"reason": "Customer tidak ada di tempat"})
@@ -461,8 +385,8 @@ async def test_tracking_link_expires_on_finish_and_skip_with_reason(client, clea
     assert skipped.json()["ticket"]["status"] == "skipped"
 
     skipped_track = await client.get(f"/api/tickets/{t2['token']}")
-    assert skipped_track.status_code == 410
-    assert "hangus" in skipped_track.json()["detail"].lower()
+    assert skipped_track.status_code == 200
+    assert skipped_track.json()["status"] == "skipped"
 
     async with SessionLocal() as db:
         from app.models import ActivityLog

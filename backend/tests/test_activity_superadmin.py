@@ -1,6 +1,5 @@
 import json
 import uuid
-from datetime import timedelta
 
 import pytest
 from conftest import use_user
@@ -8,10 +7,10 @@ from sqlalchemy import select
 from test_branch_superadmin import create_second_branch, create_superadmin
 
 from app.database import SessionLocal
-from app.models import ActivityLog, Service, User, UserRole, WaSession, WebhookEvent
+from app.models import ActivityLog, Service, User, UserRole, WebhookEvent
 from app.services.queue_service import business_today, create_ticket
 from app.state_machine import utcnow
-from app.worker import handle_inbound, process_day_close, process_session_expire, process_session_reminder
+from app.worker import process_day_close
 
 
 @pytest.mark.asyncio
@@ -237,22 +236,6 @@ async def test_admin_mutations_are_audited_without_secret_values(client, clean_d
     superadmin = await create_superadmin()
     use_user(superadmin)
     second_branch = await create_second_branch(client)
-    whatsapp_token = "test-only-cab2-api-token"
-    whatsapp_secret = "test-only-cab2-webhook-secret"
-    configured = await client.put(
-        f"/api/superadmin/branches/{second_branch['id']}/whatsapp",
-        json={
-            "enabled": True,
-            "api_base_url": "https://chat.api.co.id/api/v1/public",
-            "auth_token": whatsapp_token,
-            "wa_number": "6289876543210",
-            "phone_number_id": "cab2-phone-id",
-            "webhook_secret": whatsapp_secret,
-        },
-    )
-    assert configured.status_code == 200, configured.text
-    assert whatsapp_token not in configured.text
-    assert whatsapp_secret not in configured.text
 
     use_user(clean_db.admin)
     service_update = await client.patch(
@@ -260,11 +243,6 @@ async def test_admin_mutations_are_audited_without_secret_values(client, clean_d
         json={"avg_duration_minutes": 15},
     )
     assert service_update.status_code == 200, service_update.text
-    counter = await client.post(
-        "/api/admin/counters",
-        json={"name": "Loket Tambahan", "service_id": str(clean_db.services["B"].id)},
-    )
-    assert counter.status_code == 201, counter.text
     staff_password = "test-only-staff-password"
     staff = await client.post(
         "/api/admin/staff",
@@ -315,28 +293,13 @@ async def test_admin_mutations_are_audited_without_secret_values(client, clean_d
     actions = {item["action"] for item in items}
     assert {
         "branch.created",
-        "branch.whatsapp_updated",
         "branch.updated",
         "service.updated",
-        "counter.created",
         "user.created",
         "user.updated",
         "user.deleted",
         "settings.updated",
     } <= actions
-
-    whatsapp_log = next(item for item in items if item["action"] == "branch.whatsapp_updated")
-    assert whatsapp_log["actor_id"] == str(superadmin.id)
-    assert whatsapp_log["branch_id"] == second_branch["id"]
-    assert set(whatsapp_log["metadata"]) == {
-        "enabled",
-        "wa_number",
-        "phone_number_id",
-        "auth_token_changed",
-        "webhook_secret_changed",
-    }
-    assert whatsapp_log["metadata"]["auth_token_changed"] is True
-    assert whatsapp_log["metadata"]["webhook_secret_changed"] is True
 
     staff_log = next(
         item
@@ -349,7 +312,7 @@ async def test_admin_mutations_are_audited_without_secret_values(client, clean_d
     assert "password_hash" not in staff_log["metadata"]
 
     serialized = json.dumps(items)
-    for secret in (whatsapp_token, whatsapp_secret, staff_password, managed_password, "fernet:", "$argon2"):
+    for secret in (staff_password, managed_password, "fernet:", "$argon2"):
         assert secret not in serialized
     assert "api_base_url" not in serialized
 
@@ -359,46 +322,8 @@ async def test_admin_mutations_are_audited_without_secret_values(client, clean_d
 
 
 @pytest.mark.asyncio
-async def test_public_booking_whatsapp_session_and_day_close_are_audited(client, clean_db) -> None:
-    booking = await client.post(
-        "/api/public/bookings",
-        json={
-            "branch_code": "PUSAT",
-            "service_id": str(clean_db.services["B"].id),
-            "customer_name": "Customer Booking",
-            "phone": "081234567899",
-            "booking_date": business_today().isoformat(),
-            "booking_time": "10:00",
-        },
-    )
-    assert booking.status_code == 201, booking.text
-    booking_id = booking.json()["id"]
-
-    use_user(clean_db.admin)
-    converted = await client.post(f"/api/admin/bookings/{booking_id}/convert")
-    assert converted.status_code == 200, converted.text
-    ticket_id = converted.json()["ticket_id"]
-
-    qr = await client.get("/api/kiosk/qr", params={"kiosk_id": "audit-kiosk"})
-    assert qr.status_code == 200, qr.text
+async def test_day_close_is_audited(client, clean_db) -> None:
     async with SessionLocal() as db:
-        await handle_inbound(
-            db,
-            {"phone": "628111100099", "text": qr.json()["token"], "provider_message_id": "audit-session-inbound"},
-            clean_db.branch.id,
-        )
-        session = await db.scalar(select(WaSession).where(WaSession.phone == "628111100099"))
-        session_id = session.id
-        session.expires_at = utcnow() + timedelta(minutes=2)
-        await db.commit()
-
-    async with SessionLocal() as db:
-        await process_session_reminder(db, {"session_id": str(session_id)}, clean_db.branch.id)
-        session = await db.get(WaSession, session_id)
-        session.expires_at = utcnow() - timedelta(seconds=1)
-        await db.commit()
-    async with SessionLocal() as db:
-        await process_session_expire(db, {"session_id": str(session_id)}, clean_db.branch.id)
         waiting_ticket = await create_ticket(db, clean_db.services["A"].id, branch_id=clean_db.branch.id)
         await db.commit()
         waiting_ticket_id = waiting_ticket.id
@@ -410,33 +335,6 @@ async def test_public_booking_whatsapp_session_and_day_close_are_audited(client,
     activity = await client.get("/api/superadmin/activity", params={"limit": 500})
     assert activity.status_code == 200, activity.text
     items = activity.json()["items"]
-    booking_log = next(item for item in items if item["action"] == "booking.created")
-    assert booking_log["entity_id"] == booking_id
-    assert booking_log["actor_name"] == "Pelanggan"
-    assert booking_log["metadata"] == {
-        "service_code": "B",
-        "booking_date": business_today().isoformat(),
-        "booking_time": "10:00",
-    }
-    assert "Customer Booking" not in json.dumps(booking_log)
-    assert "6281234567899" not in json.dumps(booking_log)
-
-    converted_log = next(item for item in items if item["action"] == "booking.converted")
-    assert converted_log["actor_id"] == str(clean_db.admin.id)
-    assert converted_log["metadata"]["ticket_id"] == ticket_id
-    created_ticket_log = next(
-        item for item in items if item["action"] == "ticket.created" and item["entity_id"] == ticket_id
-    )
-    assert created_ticket_log["actor_id"] == str(clean_db.admin.id)
-    assert created_ticket_log["metadata"]["source"] == "booking"
-
-    session_logs = {item["action"]: item for item in items if item["entity_type"] == "wa_session"}
-    assert set(session_logs) == {"wa.session.created", "wa.session.reminded", "wa.session.expired"}
-    assert session_logs["wa.session.created"]["actor_name"] == "Pelanggan"
-    assert session_logs["wa.session.reminded"]["actor_name"] == "Sistem"
-    assert session_logs["wa.session.reminded"]["metadata"]["remaining_minutes"] == 2
-    assert session_logs["wa.session.expired"]["actor_name"] == "Sistem"
-    assert "628111100099" not in json.dumps(session_logs)
 
     day_close_log = next(
         item
