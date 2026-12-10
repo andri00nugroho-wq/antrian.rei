@@ -12,6 +12,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { KioskBackground } from "@/components/kiosk-background";
 import { LoginScreen } from "@/components/login-screen";
 import { BrandMark } from "@/components/public-shell";
 import { Icon, type IconName } from "@/components/icon";
@@ -337,8 +338,9 @@ export function SuperadminShellLayout({ children }: { children: ReactNode }) {
 
   if (checking) {
     return (
-      <main className="dark-grid flex min-h-dvh items-center justify-center px-4">
-        <div className="rounded-3xl bg-white/95 px-8 py-6 shadow-2xl">
+      <main className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-[#f6f6ff] px-4 text-[#0f052c]">
+        <KioskBackground />
+        <div className="relative z-[1] rounded-3xl border border-[#eceafe] bg-white/85 px-8 py-6 shadow-[0_18px_45px_-24px_rgba(55,31,118,0.28)] backdrop-blur-xl">
           <LoadingState label="Memeriksa akses SUPERADMIN..." />
         </div>
       </main>
@@ -365,24 +367,24 @@ export function SuperadminShellLayout({ children }: { children: ReactNode }) {
 
   return (
     <SuperadminSessionContext.Provider value={{ session, logout }}>
-      <div className="admin-pattern min-h-dvh text-ink">
+      <div className="relative min-h-dvh overflow-x-hidden bg-[#f6f6ff] text-[#0f052c]">
+        <KioskBackground />
         <a href="#superadmin-content" className="skip-link">Lewati ke konten</a>
-        <aside className="fixed inset-y-0 left-0 z-50 hidden w-72 flex-col overflow-hidden bg-navy text-white lg:flex">
-          <div className="relative border-b border-white/10 px-6 py-6">
-            <div className="absolute -right-16 -top-20 h-52 w-52 rounded-full bg-brand/25 blur-3xl" />
+        <aside className="fixed inset-y-0 left-0 z-50 hidden w-72 flex-col border-r border-[#eceafe] bg-white/80 text-[#0f052c] shadow-[0_12px_36px_-18px_rgba(55,31,118,0.18)] backdrop-blur-xl lg:flex">
+          <div className="relative border-b border-[#eceafe] px-6 py-6">
             <div className="relative flex items-center gap-3">
-              <BrandMark className="h-11 w-11 rounded-2xl" priority />
+              <BrandMark className="h-11 w-11 rounded-2xl shadow-sm" priority />
               <div>
-                <p className="text-xl font-black tracking-tight">Antrian REI</p>
-                <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-gold">Superadmin</p>
+                <p className="text-xl font-black tracking-tight text-[#371f76]">Antrian REI</p>
+                <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#966e0e]">Superadmin</p>
               </div>
             </div>
           </div>
           <div className="px-4 pt-5">
-            <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-white/10 to-white/[0.03] p-4">
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-400">Pusat kendali</p>
-              <p className="mt-2 text-sm font-extrabold">Satu jaringan, data terpisah.</p>
-              <p className="mt-1 text-[11px] leading-relaxed text-slate-400">Kelola cabang dan akses tanpa mencampur antrian pelanggan.</p>
+            <div className="rounded-2xl border border-[#ead48e]/70 bg-[#fbf7ec]/90 p-4">
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#966e0e]">Pusat kendali</p>
+              <p className="mt-2 text-sm font-extrabold text-[#371f76]">Satu jaringan, data terpisah.</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-[#525252]">Kelola cabang dan akses tanpa mencampur antrian pelanggan.</p>
             </div>
           </div>
           <nav aria-label="Navigasi SUPERADMIN" className="flex-1 space-y-1 overflow-y-auto px-4 py-6">
@@ -395,38 +397,40 @@ export function SuperadminShellLayout({ children }: { children: ReactNode }) {
                   aria-current={active ? "page" : undefined}
                   className={cx(
                     "flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-extrabold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30",
-                    active ? "bg-white/10 text-white shadow-inner" : "text-slate-400 hover:bg-white/5 hover:text-white",
+                    active
+                      ? "bg-[#371f76] text-white shadow-[0_10px_22px_-12px_rgba(55,31,118,0.75)]"
+                      : "text-[#525252] hover:bg-[#f6f6ff] hover:text-[#371f76]",
                   )}
                 >
-                  <Icon name={item.icon} className={cx("w-5", active ? "text-gold" : "text-slate-500")} />
+                  <Icon name={item.icon} className={cx("w-5", active ? "text-[#f5bd24]" : "text-[#737373]")} />
                   {item.label}
-                  {active ? <Icon name="chevronRight" className="ml-auto text-slate-500" /> : null}
+                  {active ? <Icon name="chevronRight" className="ml-auto text-white/70" /> : null}
                 </Link>
               );
             })}
           </nav>
-          <div className="border-t border-white/10 p-4">
-            <div className="flex items-center gap-3 rounded-2xl bg-white/5 p-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand"><Icon name="userShield" size="lg" /></span>
-              <div className="min-w-0 flex-1"><p className="truncate text-sm font-extrabold">{session.name}</p><p className="truncate text-[11px] font-semibold text-slate-400">{formatAccountSubtitle(session.email)}</p></div>
-              <Button type="button" variant="ghost" size="icon" icon="logout" onClick={logout} aria-label="Keluar dari akun" className="shrink-0 text-slate-400 hover:bg-white/10 hover:text-white" />
+          <div className="border-t border-[#eceafe] p-4">
+            <div className="flex items-center gap-3 rounded-2xl border border-[#eceafe] bg-[#f6f6ff]/80 p-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#371f76]/10 text-[#371f76]"><Icon name="userShield" size="lg" /></span>
+              <div className="min-w-0 flex-1"><p className="truncate text-sm font-extrabold text-[#0f052c]">{session.name}</p><p className="truncate text-[11px] font-semibold text-[#525252]">{formatAccountSubtitle(session.email)}</p></div>
+              <Button type="button" variant="ghost" size="icon" icon="logout" onClick={logout} aria-label="Keluar dari akun" className="shrink-0 text-[#371f76] hover:bg-[#eceafe]/70" />
             </div>
           </div>
         </aside>
 
-        <header className="sticky top-0 z-40 border-b border-line bg-white/90 backdrop-blur-xl lg:hidden">
+        <header className="sticky top-0 z-40 border-b border-[#eceafe] bg-white/80 backdrop-blur-xl lg:hidden">
           <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
             <div className="flex min-w-0 items-center gap-3">
               <BrandMark className="h-10 w-10 rounded-xl" priority />
-              <div className="min-w-0"><p className="truncate text-sm font-black">Pusat kendali</p><p className="truncate text-[11px] font-bold text-muted">{current.label}</p></div>
+              <div className="min-w-0"><p className="truncate text-sm font-black text-[#371f76]">Pusat kendali</p><p className="truncate text-[11px] font-bold text-[#525252]">{current.label}</p></div>
             </div>
             <div className="flex items-center gap-1">
-              <Button type="button" variant="ghost" size="icon" icon="logout" onClick={logout} aria-label="Keluar dari akun" />
+              <Button type="button" variant="ghost" size="icon" icon="logout" onClick={logout} aria-label="Keluar dari akun" className="text-[#371f76]" />
               <Button type="button" variant="outline" size="icon" icon={mobileOpen ? "xmark" : "bars"} onClick={() => setMobileOpen((open) => !open)} aria-label={mobileOpen ? "Tutup navigasi" : "Buka navigasi"} aria-expanded={mobileOpen} aria-controls="superadmin-mobile-nav" />
             </div>
           </div>
           {mobileOpen ? (
-            <nav id="superadmin-mobile-nav" aria-label="Navigasi SUPERADMIN seluler" className="grid grid-cols-2 gap-2 border-t border-line bg-white p-4 sm:grid-cols-5">
+            <nav id="superadmin-mobile-nav" aria-label="Navigasi SUPERADMIN seluler" className="grid grid-cols-2 gap-2 border-t border-[#eceafe] bg-white/95 p-4 sm:grid-cols-5">
               {SUPERADMIN_NAVIGATION.map((item) => {
                 const active = isNavActive(pathname, item.href);
                 return (
@@ -449,11 +453,11 @@ export function SuperadminShellLayout({ children }: { children: ReactNode }) {
           ) : null}
         </header>
 
-        <div className="flex min-h-dvh flex-col lg:pl-72">
+        <div className="relative z-[1] flex min-h-dvh flex-col lg:pl-72">
           <main id="superadmin-content" className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
             {children}
           </main>
-          <footer className="border-t border-line bg-white/70 px-4 py-5 text-center text-xs font-bold text-muted sm:px-6 lg:px-8">
+          <footer className="border-t border-[#eceafe] bg-white/70 px-4 py-5 text-center text-xs font-bold text-muted backdrop-blur-md sm:px-6 lg:px-8">
             © 2026 Raja Emas Indonesia | Sistem Antrian
           </footer>
         </div>

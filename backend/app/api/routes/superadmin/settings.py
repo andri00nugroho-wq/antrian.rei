@@ -106,7 +106,7 @@ async def get_whatsapp_overview(
         server_wa_number="",
         server_phone_number_id="",
         total_wa_tickets=sum(wa_tickets_map.values()),
-        total_wa_sessions=sum(wa_sessions_map.values()),
+        total_wa_sessions=0,
         total_outbound=total_outbound,
         total_inbound=total_inbound,
         outbound_sent=outbound_sent,
