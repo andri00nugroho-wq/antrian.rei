@@ -3,6 +3,23 @@ import type { NextConfig } from "next";
 const backendApiUrl = (process.env.BACKEND_API_URL ?? "http://127.0.0.1:8000").replace(/\/+$/, "");
 const buildId = process.env.NEXT_PUBLIC_BUILD_ID || String(Date.now());
 
+const cspHeader = [
+  "default-src 'self'",
+  process.env.NODE_ENV !== "production"
+    ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
+    : "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  "connect-src 'self' ws: wss: https:",
+  "media-src 'self' blob: https:",
+  "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+].join("; ");
+
 const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -34,6 +51,10 @@ const nextConfig: NextConfig = {
       {
         source: "/(.*)",
         headers: securityHeaders,
+      },
+      {
+        source: "/((?!api/|ws/).*)",
+        headers: [{ key: "Content-Security-Policy", value: cspHeader }],
       },
       {
         source: "/:asset(.*\\.(?:webp|png|jpg|jpeg|svg|ico|woff2?|css|js|webmanifest))",

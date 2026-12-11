@@ -45,8 +45,9 @@ async def display(
         except Exception:
             pass
     raw_payload = await get_display_payload(db, branch_data)
-    raw_payload["lm_rei_prices"] = await get_lm_rei_prices(db=db)
-    raw_payload["gold_price_history"] = await get_lm_rei_chart_history(db, days=7)
+    lm_rei_data = await get_lm_rei_prices(db=db)
+    raw_payload["lm_rei_prices"] = lm_rei_data
+    raw_payload["gold_price_history"] = await get_lm_rei_chart_history(db, days=7, today_prices=lm_rei_data)
     payload = DisplayRead.model_validate(raw_payload)
     if redis_client is not None:
         try:

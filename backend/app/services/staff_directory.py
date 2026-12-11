@@ -23,7 +23,7 @@ DEFAULT_STAFF_SHEET_URL = (
     "https://docs.google.com/spreadsheets/d/17UmpSTcOhMStjnbcMdtDbyJwEVw8bilmT58sAVxVeSw/export?format=csv"
 )
 DEFAULT_EMPLOYEE_API_URL = "https://api-rei-a.vercel.app/api/v1/employees"
-DEFAULT_EMPLOYEE_API_KEY = "rei_hwwwiUwdMLG_ufy6GUSk3C1OgcKhvcMMl1113eFNTaA"
+DEFAULT_EMPLOYEE_API_KEY = ""
 DEFAULT_SYNCED_STAFF_PASSWORD = "ReiStaff2026!"
 REQUEST_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
 
@@ -148,6 +148,8 @@ async def fetch_ionbit_customer_services() -> list[StaffSheetEntry]:
 async def fetch_rei_employees() -> list[StaffSheetEntry]:
     endpoint = os.getenv("EMPLOYEE_API_URL", "").strip() or DEFAULT_EMPLOYEE_API_URL
     api_key = os.getenv("EMPLOYEE_API_KEY", "").strip() or DEFAULT_EMPLOYEE_API_KEY
+    if not api_key:
+        raise StaffDirectoryError("EMPLOYEE_API_KEY belum dikonfigurasi", status_code=503)
     headers = {"X-API-Key": api_key, "Accept": "application/json"}
 
     entries: list[StaffSheetEntry] = []

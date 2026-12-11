@@ -5,7 +5,7 @@ import logging
 import os
 import re
 import time
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -97,7 +97,7 @@ def _parse_weight(raw: str, default_weight: float) -> float:
 def _fallback_payload() -> dict[str, Any]:
     return {
         "source": "fallback",
-        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(UTC).isoformat(),
         "items": [
             {
                 "code": code,
@@ -158,7 +158,7 @@ def parse_lm_rei_csv(csv_text: str) -> list[dict[str, Any]]:
 async def _upsert_lm_rei_snapshot(db: AsyncSession | None, payload: dict[str, Any]) -> bool:
     """Persist LM REI prices in today's GoldPriceSnapshot; returns True if prices changed."""
     today = _today_business_date()
-    now_dt = datetime.now(timezone.utc)
+    now_dt = datetime.now(UTC)
 
     async def _save(session: AsyncSession) -> bool:
         existing = await session.scalar(
@@ -251,7 +251,7 @@ async def get_lm_rei_prices(
             if items:
                 payload = {
                     "source": "sheet",
-                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                    "updated_at": datetime.now(UTC).isoformat(),
                     "items": items,
                 }
                 _MEM_CACHE["data"] = payload
@@ -294,7 +294,6 @@ async def get_lm_rei_prices(
         return result
 
     fallback = _fallback_payload()
-    await _upsert_lm_rei_snapshot(db, fallback)
     _MEM_CACHE["data"] = fallback
     _MEM_CACHE["expires_at"] = now + 30.0
     return fallback
@@ -329,13 +328,16 @@ def _extract_lm_rei_chart_points(payload: dict[str, Any]) -> tuple[int, int] | N
     return jual, beli
 
 
-async def get_lm_rei_chart_history(db: AsyncSession, *, days: int = 7) -> list[dict[str, Any]]:
+async def get_lm_rei_chart_history(
+    db: AsyncSession,
+    *,
+    days: int = 7,
+    today_prices: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     today = _today_business_date()
-    today_row = await db.scalar(
-        select(GoldPriceSnapshot).where(GoldPriceSnapshot.price_date == today)
-    )
-    if not today_row or not isinstance(today_row.payload, dict) or "lm_rei" not in today_row.payload:
-        await get_lm_rei_prices(db=db)
+    today_iso = today.isoformat()
+    if today_prices is None:
+        today_prices = await get_lm_rei_prices(db=db)
 
     rows = (
         await db.execute(
@@ -358,4 +360,20 @@ async def get_lm_rei_chart_history(db: AsyncSession, *, days: int = 7) -> list[d
                 "beli": beli,
             }
         )
+
+    # Always align "Hari ini" in the chart with the exact live national LM REI prices
+    # shown in the TV table below the video so chart and table never diverge.
+    live_pair = _extract_lm_rei_chart_points({"lm_rei": today_prices}) if isinstance(today_prices, dict) else None
+    if live_pair is not None:
+        jual_live, beli_live = live_pair
+        existing_today = next((item for item in history if item["date"] == today_iso), None)
+        if existing_today is not None:
+            existing_today["jual"] = jual_live
+            existing_today["beli"] = beli_live
+        else:
+            history.append({"date": today_iso, "jual": jual_live, "beli": beli_live})
+            max_days = max(1, min(days, 30))
+            if len(history) > max_days:
+                history = history[-max_days:]
+
     return history

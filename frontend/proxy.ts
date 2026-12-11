@@ -47,29 +47,6 @@ function isAllowedTrackingPath(pathname: string, method: string): boolean {
   return false;
 }
 
-function buildCspHeader(): string {
-  const isDev = process.env.NODE_ENV !== "production";
-  const scriptSrc = isDev
-    ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
-    : "script-src 'self' 'unsafe-inline'";
-  return [
-    "default-src 'self'",
-    scriptSrc,
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https:",
-    "font-src 'self' data:",
-    "connect-src 'self' ws: wss: https:",
-    "media-src 'self' blob: https:",
-    "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-    "frame-ancestors 'self'",
-  ].join("; ");
-}
-
-const CSP_HEADER = buildCspHeader();
-
 export default function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -100,12 +77,5 @@ export default function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const response = NextResponse.next();
-  response.headers.set("Content-Security-Policy", CSP_HEADER);
-  response.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
-  response.headers.set("X-Content-Type-Options", "nosniff");
-  response.headers.set("X-Frame-Options", "SAMEORIGIN");
-  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  response.headers.set("Permissions-Policy", "camera=(self), microphone=(), geolocation=(self)");
-  return response;
+  return NextResponse.next();
 }
