@@ -81,3 +81,5 @@ COPY --chown=nextjs:nodejs frontend/cluster.mjs ./cluster.mjs
 USER nextjs
 EXPOSE 3000
 CMD ["node", "cluster.mjs"]
+
+# rebuild 2026-12-11 pasca-migrasi Layerbase
