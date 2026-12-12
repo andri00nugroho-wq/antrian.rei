@@ -375,8 +375,7 @@ async def test_deleted_user_activity_keeps_actor_snapshot(client, clean_db) -> N
     use_user(superadmin)
     assert (await client.delete(f"/api/superadmin/users/{staff_id}")).status_code == 204
 
-    actor_foreign_key = next(iter(ActivityLog.__table__.c.actor_id.foreign_keys))
-    assert actor_foreign_key.ondelete == "SET NULL"
+    assert not ActivityLog.__table__.c.actor_id.foreign_keys
     async with SessionLocal() as db:
         assert await db.get(User, uuid.UUID(staff_id)) is None
         log = await db.scalar(

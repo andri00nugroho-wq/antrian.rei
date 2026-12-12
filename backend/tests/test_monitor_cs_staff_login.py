@@ -7,8 +7,7 @@ from sqlalchemy import select
 
 from app.config import get_settings
 from app.database import SessionLocal
-from app.models import ActivityLog, Branch, Counter, Setting, User, UserRole
-from app.security import verify_password
+from app.models import ActivityLog, Branch, Counter, Setting, User
 from app.services import monitor_cs
 
 
@@ -114,8 +113,7 @@ async def test_staff_login_verifies_via_monitor_cs_and_never_stores_pin(client, 
 
     async with SessionLocal() as db:
         saved = await db.get(User, uuid.UUID(staff_uuid))
-        assert saved is not None
-        assert not verify_password(saved.password_hash, "654321")
+        assert saved is None
         logs = (await db.execute(select(ActivityLog).where(ActivityLog.action == "auth.staff_login"))).scalars().all()
         assert len(logs) == 1
         assert "654321" not in str(logs[0].metadata_)

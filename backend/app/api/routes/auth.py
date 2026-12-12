@@ -1,6 +1,5 @@
 import math
 import re
-import secrets
 import uuid
 from datetime import timedelta
 
@@ -9,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...database import get_db
-from ...models import Branch, StaffDirectoryRecord, User, UserRole
+from ...models import Branch, User, UserRole
 from ...schemas import ChangePasswordRequest, LoginRequest, StaffLoginRequest, TokenResponse, UserRead
 from ...security import create_access_token, get_current_user, hash_password, verify_password
 from ...services.activity_service import record_activity
@@ -259,14 +258,13 @@ async def staff_login(
         from ...services.staff_directory import (
             StaffDirectoryError,
             branch_label_matches,
-            ensure_staff_directory_synced,
+            get_staff_directory_entries,
         )
 
         try:
-            await ensure_staff_directory_synced(db, max_age_minutes=30)
+            _, _, emp_rows = await get_staff_directory_entries(max_age_minutes=30)
         except StaffDirectoryError:
-            pass
-        emp_rows = (await db.execute(select(StaffDirectoryRecord))).scalars().all()
+            emp_rows = []
         head_matches = [
             row.name
             for row in emp_rows
@@ -277,44 +275,36 @@ async def staff_login(
 
     safe_username = re.sub(r"[^a-z0-9._+-]", ".", raw_username).strip(".") or f"mcs-{user_uuid}"
     synthetic_email = raw_username if "@" in raw_username else f"{safe_username}@monitor-cs.local"
-    user = await db.get(User, user_uuid)
-    if not user:
-        user = await db.scalar(select(User).where(User.email == synthetic_email))
-    if not user:
-        # PIN is never stored; generate an unused random hash to satisfy NOT NULL constraint.
-        user = User(
-            id=user_uuid,
-            branch_id=branch.id if branch else None,
-            name=staff_name,
-            email=synthetic_email,
-            password_hash=hash_password(secrets.token_urlsafe(32)),
-            role=role,
-            active=True,
-        )
-        db.add(user)
-    else:
-        if user.email.startswith("mcs-") and user.email.endswith("@monitor-cs.local") and user.email != synthetic_email:
-            taken = await db.scalar(select(User.id).where(User.email == synthetic_email, User.id != user.id))
-            if not taken:
-                user.email = synthetic_email
-        user.name = staff_name
-        user.role = role
-        user.branch_id = branch.id if branch else None
-        user.active = True
-        user.login_failed_attempts = 0
-        user.login_locked_until = None
-        user.login_blocked = False
-
+    now = utcnow()
+    resolved_counter_id: uuid.UUID | None = None
     if role == UserRole.STAFF:
         resolved_counter_id = await find_monitor_cs_counter_for_staff(
             db,
             staff_id=staff_id,
             branch_id=branch.id if branch else None,
         )
-        if resolved_counter_id:
-            user.counter_id = resolved_counter_id
 
-    await db.flush()
+    # Stateless Monitor-CS user: never persisted to the local `users` table.
+    user = User(
+        id=user_uuid,
+        branch_id=branch.id if branch else None,
+        counter_id=resolved_counter_id,
+        name=staff_name,
+        email=synthetic_email,
+        password_hash="",
+        role=role,
+        active=True,
+        login_blocked=False,
+        login_failed_attempts=0,
+        password_change_count=0,
+        created_at=now,
+        updated_at=now,
+    )
+    from sqlalchemy.orm import make_transient
+
+    make_transient(user)
+    user.branch = branch
+
     await record_activity(
         db,
         actor=user,
@@ -326,7 +316,10 @@ async def staff_login(
         metadata={"role": str(staff.get("role") or "cs"), "demo": bool(staff.get("demo", False))},
     )
     await db.commit()
-    return TokenResponse(access_token=create_access_token(user), user=UserRead.model_validate(user))
+    return TokenResponse(
+        access_token=create_access_token(user, source="monitor_cs"),
+        user=UserRead.model_validate(user),
+    )
 
 
 @router.get("/me", response_model=UserRead)
@@ -340,6 +333,11 @@ async def change_password(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if not user.password_hash:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Ubah PIN petugas dilakukan di sistem Monitor-CS.",
+        )
     if user.password_change_count >= MAX_PASSWORD_CHANGES:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

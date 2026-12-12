@@ -1,21 +1,22 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import re
-from dataclasses import dataclass
-from datetime import timedelta
+from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta
 
 import httpx
-from sqlalchemy import func, or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import get_settings
-from ..models import Branch, StaffDirectoryRecord, User, UserRole
+from ..models import Branch, User, UserRole
 from ..security import hash_password
 from ..state_machine import utcnow
-from .gold_price_service import infer_region_and_province
+from .realtime import hub
 
 logger = logging.getLogger("antrian.staff_directory")
 
@@ -26,6 +27,8 @@ DEFAULT_EMPLOYEE_API_URL = "https://api-rei-a.vercel.app/api/v1/employees"
 DEFAULT_EMPLOYEE_API_KEY = ""
 DEFAULT_SYNCED_STAFF_PASSWORD = "ReiStaff2026!"
 REQUEST_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
+_REDIS_CACHE_KEY = "antrian:staff_directory:v1"
+_MEM_CACHE: dict[str, object] = {"synced_at": None, "entries": []}
 
 
 class StaffDirectoryError(RuntimeError):
@@ -317,149 +320,158 @@ def match_branch_staff(branch_name: str, entries: list[StaffSheetEntry]) -> list
     return [entry for entry in entries if entry.branch_label and branch_label_matches(branch_name, entry.branch_label)]
 
 
+def _serialize_cache(entries: list[StaffSheetEntry], synced_at: datetime) -> str:
+    return json.dumps(
+        {
+            "synced_at": synced_at.isoformat(),
+            "entries": [asdict(entry) for entry in entries],
+        },
+        separators=(",", ":"),
+    )
+
+
+def _deserialize_cache(raw: str | bytes) -> tuple[datetime, list[StaffSheetEntry]] | None:
+    try:
+        text = raw.decode("utf-8") if isinstance(raw, bytes) else raw
+        data = json.loads(text)
+        synced_at = datetime.fromisoformat(str(data["synced_at"]))
+        entries = [StaffSheetEntry(**item) for item in data.get("entries") or []]
+        return synced_at, entries
+    except Exception:
+        return None
+
+
+async def _read_cached_entries() -> tuple[str, datetime | None, list[StaffSheetEntry]]:
+    mem_synced_at = _MEM_CACHE.get("synced_at")
+    mem_entries = _MEM_CACHE.get("entries")
+    if isinstance(mem_synced_at, datetime) and isinstance(mem_entries, list) and mem_entries:
+        return "memory", mem_synced_at, list(mem_entries)
+
+    redis_client = hub.redis
+    if redis_client is not None:
+        try:
+            raw = await redis_client.get(_REDIS_CACHE_KEY)
+            if raw:
+                parsed = _deserialize_cache(raw)
+                if parsed and parsed[1]:
+                    synced_at, entries = parsed
+                    _MEM_CACHE["synced_at"] = synced_at
+                    _MEM_CACHE["entries"] = entries
+                    return "redis", synced_at, entries
+        except Exception:
+            pass
+    return "empty", None, []
+
+
+async def _write_cached_entries(entries: list[StaffSheetEntry], synced_at: datetime, ttl_seconds: int = 1800) -> None:
+    _MEM_CACHE["synced_at"] = synced_at
+    _MEM_CACHE["entries"] = entries
+    redis_client = hub.redis
+    if redis_client is not None:
+        try:
+            await redis_client.setex(_REDIS_CACHE_KEY, max(60, ttl_seconds), _serialize_cache(entries, synced_at))
+        except Exception:
+            pass
+
+
+async def get_staff_directory_entries(
+    *,
+    force_refresh: bool = False,
+    max_age_minutes: int = 30,
+    sheet_url: str | None = None,
+) -> tuple[str, datetime | None, list[StaffSheetEntry]]:
+    source, synced_at, cached_entries = await _read_cached_entries()
+    fresh = (
+        not force_refresh
+        and bool(cached_entries)
+        and synced_at is not None
+        and synced_at >= utcnow() - timedelta(minutes=max_age_minutes)
+    )
+    if fresh:
+        return source, synced_at, cached_entries
+
+    try:
+        entries = await fetch_staff_sheet(sheet_url)
+        deduped: dict[str, StaffSheetEntry] = {}
+        for entry in entries:
+            deduped[entry.nip] = entry
+        ordered = sorted(deduped.values(), key=lambda item: (item.branch_label.lower(), item.name.lower()))
+        now = utcnow()
+        await _write_cached_entries(ordered, now, ttl_seconds=max(300, max_age_minutes * 60))
+        return "api_synced", now, ordered
+    except StaffDirectoryError as exc:
+        logger.warning("API karyawan tidak dapat diakses, memakai cache (%s): %s", len(cached_entries), exc)
+        if cached_entries:
+            return "cache_fallback", synced_at, cached_entries
+        raise
+
+
 async def sync_staff_directory_to_db(
-    db: AsyncSession,
+    db: AsyncSession | None = None,
     *,
     sheet_url: str | None = None,
 ) -> dict[str, object]:
-    entries = await fetch_staff_sheet(sheet_url)
-    now = utcnow()
-
-    deduped: dict[str, StaffSheetEntry] = {}
-    for entry in entries:
-        deduped[entry.nip] = entry
-
-    existing_rows = (await db.execute(select(StaffDirectoryRecord))).scalars().all()
-    existing_by_nip = {row.nip: row for row in existing_rows}
-
-    created = 0
-    updated = 0
-    deleted = 0
-
-    for nip, entry in deduped.items():
-        row = existing_by_nip.get(nip)
-        region, _ = infer_region_and_province(entry.branch_label)
-        if row is None:
-            db.add(
-                StaffDirectoryRecord(
-                    nip=nip[:64],
-                    name=entry.name[:120],
-                    region=region,
-                    branch_label=entry.branch_label[:120],
-                    company=entry.company[:160],
-                    sub_division=entry.sub_division[:160],
-                    position=entry.position[:160],
-                    employment_status=entry.employment_status[:80],
-                    phone=entry.phone[:32],
-                    email=entry.email[:255],
-                    synced_at=now,
-                )
-            )
-            created += 1
-        else:
-            changed = (
-                row.name != entry.name[:120]
-                or row.region != region
-                or row.branch_label != entry.branch_label[:120]
-                or row.company != entry.company[:160]
-                or row.sub_division != entry.sub_division[:160]
-                or row.position != entry.position[:160]
-                or row.employment_status != entry.employment_status[:80]
-                or row.phone != entry.phone[:32]
-                or row.email != entry.email[:255]
-            )
-            if changed:
-                row.name = entry.name[:120]
-                row.region = region
-                row.branch_label = entry.branch_label[:120]
-                row.company = entry.company[:160]
-                row.sub_division = entry.sub_division[:160]
-                row.position = entry.position[:160]
-                row.employment_status = entry.employment_status[:80]
-                row.phone = entry.phone[:32]
-                row.email = entry.email[:255]
-                updated += 1
-            row.synced_at = now
-
-    for nip, row in existing_by_nip.items():
-        if nip not in deduped:
-            await db.delete(row)
-            deleted += 1
-
-    await db.flush()
+    _ = db
+    _, synced_at, entries = await get_staff_directory_entries(force_refresh=True, sheet_url=sheet_url)
     return {
-        "total": len(deduped),
-        "created": created,
-        "updated": updated,
-        "deleted": deleted,
-        "synced_at": now,
+        "total": len(entries),
+        "created": 0,
+        "updated": 0,
+        "deleted": 0,
+        "synced_at": synced_at or utcnow(),
     }
 
 
 async def ensure_staff_directory_synced(
-    db: AsyncSession,
+    db: AsyncSession | None = None,
     *,
     sheet_url: str | None = None,
     max_age_minutes: int = 30,
 ) -> str:
-    stats_row = (
-        await db.execute(select(func.count(StaffDirectoryRecord.id), func.max(StaffDirectoryRecord.synced_at)))
-    ).one()
-    total_rows = int(stats_row[0] or 0)
-    last_synced = stats_row[1]
-
-    needs_sync = total_rows == 0 or last_synced is None or last_synced < utcnow() - timedelta(minutes=max_age_minutes)
-    if not needs_sync:
-        return "postgres"
-
-    try:
-        async with db.begin_nested():
-            await sync_staff_directory_to_db(db, sheet_url=sheet_url)
-        await db.commit()
-        return "sheet_synced"
-    except StaffDirectoryError as exc:
-        logger.warning("Sheet tidak dapat diakses, memakai backup PostgreSQL (%s): %s", total_rows, exc)
-        if total_rows > 0:
-            return "postgres_fallback"
-        raise
+    _ = db
+    source, _, _ = await get_staff_directory_entries(
+        force_refresh=False,
+        max_age_minutes=max_age_minutes,
+        sheet_url=sheet_url,
+    )
+    return source
 
 
 async def query_staff_directory_db(
-    db: AsyncSession,
+    db: AsyncSession | None = None,
     *,
     branch: str | None = None,
     search: str | None = None,
     limit: int = 50,
     offset: int = 0,
-) -> tuple[int, list[StaffDirectoryRecord]]:
-    filters = []
-    if branch and branch.strip():
-        filters.append(StaffDirectoryRecord.branch_label.ilike(f"%{branch.strip()}%"))
-    if search and search.strip():
-        term = f"%{search.strip()}%"
-        filters.append(
-            or_(
-                StaffDirectoryRecord.name.ilike(term),
-                StaffDirectoryRecord.nip.ilike(term),
-                StaffDirectoryRecord.email.ilike(term),
-                StaffDirectoryRecord.phone.ilike(term),
-                StaffDirectoryRecord.branch_label.ilike(term),
-                StaffDirectoryRecord.position.ilike(term),
-                StaffDirectoryRecord.company.ilike(term),
+) -> tuple[int, list[StaffSheetEntry]]:
+    _ = db
+    _, _, entries = await _read_cached_entries()
+    branch_term = (branch or "").strip().lower()
+    search_term = (search or "").strip().lower()
+
+    filtered = [
+        entry
+        for entry in entries
+        if (not branch_term or branch_term in entry.branch_label.lower())
+        and (
+            not search_term
+            or any(
+                search_term in (val or "").lower()
+                for val in (
+                    entry.name,
+                    entry.nip,
+                    entry.email,
+                    entry.phone,
+                    entry.branch_label,
+                    entry.position,
+                    entry.company,
+                )
             )
         )
-
-    total = int((await db.scalar(select(func.count(StaffDirectoryRecord.id)).where(*filters))) or 0)
-    rows = (
-        await db.execute(
-            select(StaffDirectoryRecord)
-            .where(*filters)
-            .order_by(StaffDirectoryRecord.branch_label, StaffDirectoryRecord.name)
-            .limit(limit)
-            .offset(offset)
-        )
-    ).scalars().all()
-    return total, list(rows)
+    ]
+    total = len(filtered)
+    return total, filtered[offset : offset + limit]
 
 
 async def sync_branch_staff_from_sheet(
@@ -470,28 +482,15 @@ async def sync_branch_staff_from_sheet(
     default_password: str = DEFAULT_SYNCED_STAFF_PASSWORD,
     refresh_sheet: bool = True,
 ) -> dict[str, object]:
-    if refresh_sheet:
-        try:
-            async with db.begin_nested():
-                await sync_staff_directory_to_db(db, sheet_url=sheet_url)
-        except StaffDirectoryError as exc:
-            logger.warning("Gagal refresh sheet saat sync cabang %s, fallback ke PostgreSQL: %s", branch.code, exc)
-
-    db_rows = (await db.execute(select(StaffDirectoryRecord))).scalars().all()
-    entries = [
-        StaffSheetEntry(
-            nip=row.nip,
-            name=row.name,
-            branch_label=row.branch_label,
-            company=row.company,
-            sub_division=row.sub_division,
-            position=row.position,
-            employment_status=row.employment_status,
-            phone=row.phone,
-            email=row.email,
+    try:
+        _, _, entries = await get_staff_directory_entries(
+            force_refresh=refresh_sheet,
+            max_age_minutes=30,
+            sheet_url=sheet_url,
         )
-        for row in db_rows
-    ]
+    except StaffDirectoryError as exc:
+        logger.warning("Gagal mengambil data karyawan saat sync cabang %s: %s", branch.code, exc)
+        entries = []
     matched = [entry for entry in match_branch_staff(branch.name, entries) if entry.email and "@" in entry.email]
     if not matched:
         return {

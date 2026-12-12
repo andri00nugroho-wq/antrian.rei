@@ -19,8 +19,12 @@ def _prepare_async_db_config(raw_url: str) -> tuple[str, dict]:
     connect_args: dict = {}
 
     ssl_vals = query.pop("sslmode", None) or query.pop("ssl", None)
-    if ssl_vals and ssl_vals[0] and ssl_vals[0].lower() not in {"disable", "false", "0"}:
-        connect_args["ssl"] = ssl_vals[0]
+    if ssl_vals and ssl_vals[0]:
+        mode = ssl_vals[0].lower()
+        if mode in {"disable", "false", "0"}:
+            connect_args["ssl"] = False
+        else:
+            connect_args["ssl"] = ssl_vals[0]
 
     if parts.hostname and "-pooler" in parts.hostname:
         connect_args["statement_cache_size"] = 0

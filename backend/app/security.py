@@ -10,7 +10,7 @@ from fastapi import Depends, HTTPException, Query, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import make_transient, selectinload
 
 from .config import get_settings
 from .database import get_db
@@ -32,7 +32,7 @@ def verify_password(password_hash: str, password: str) -> bool:
         return False
 
 
-def create_access_token(user: User) -> str:
+def create_access_token(user: User, *, source: str = "local") -> str:
     settings = get_settings()
     now = datetime.now(UTC)
     payload: dict[str, Any] = {
@@ -42,6 +42,11 @@ def create_access_token(user: User) -> str:
         "iat": now,
         "exp": now + timedelta(minutes=settings.access_token_minutes),
     }
+    if source == "monitor_cs":
+        payload["source"] = "monitor_cs"
+        payload["name"] = user.name
+        payload["email"] = user.email
+        payload["counter_id"] = str(user.counter_id) if user.counter_id else None
     return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
 
 
@@ -61,6 +66,34 @@ async def get_current_user(
         user_id = uuid.UUID(payload["sub"])
     except (jwt.PyJWTError, KeyError, ValueError):
         raise unauthorized from None
+    if payload.get("source") == "monitor_cs":
+        try:
+            role = UserRole(str(payload["role"]))
+            branch_id = uuid.UUID(payload["branch_id"]) if payload.get("branch_id") else None
+            counter_id = uuid.UUID(payload["counter_id"]) if payload.get("counter_id") else None
+        except (KeyError, ValueError):
+            raise unauthorized from None
+        if role == UserRole.SUPERADMIN:
+            raise unauthorized
+        branch = await db.get(Branch, branch_id) if branch_id else None
+        user = User(
+            id=user_id,
+            branch_id=branch_id,
+            counter_id=counter_id,
+            name=str(payload.get("name") or "Petugas CS")[:120],
+            email=str(payload.get("email") or f"mcs-{user_id}@monitor-cs.local")[:255],
+            password_hash="",
+            role=role,
+            active=True,
+            login_blocked=False,
+            login_failed_attempts=0,
+            password_change_count=0,
+            created_at=datetime.now(UTC),
+            updated_at=datetime.now(UTC),
+        )
+        make_transient(user)
+        user.branch = branch
+        return user
     result = await db.execute(select(User).options(selectinload(User.branch)).where(User.id == user_id))
     user = result.scalar_one_or_none()
     if not user or not user.active or user.login_blocked:

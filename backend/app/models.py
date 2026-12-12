@@ -7,7 +7,6 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
-    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
@@ -102,7 +101,7 @@ class MediaAsset(Base):
 
     filename: Mapped[str] = mapped_column(String(48), primary_key=True)
     branch_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("branches.id", ondelete="CASCADE"))
-    uploaded_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    uploaded_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     content_type: Mapped[str] = mapped_column(String(32), nullable=False)
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -179,7 +178,7 @@ class Ticket(Base):
         SAEnum(TicketStatus, native_enum=False, values_callable=enum_values), default=TicketStatus.WAITING, nullable=False, index=True
     )
     counter_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("counters.id", ondelete="SET NULL"))
-    served_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    served_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     call_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     queued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     called_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -253,9 +252,7 @@ class ActivityLog(Base):
     branch_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("branches.id", ondelete="SET NULL"), index=True
     )
-    actor_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("users.id", ondelete="SET NULL"), index=True
-    )
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True, index=True)
     actor_name: Mapped[str] = mapped_column(String(120), nullable=False)
     actor_email: Mapped[str | None] = mapped_column(String(255))
     actor_role: Mapped[UserRole | None] = mapped_column(
@@ -313,25 +310,6 @@ class WebhookEvent(Base):
     __table_args__ = (UniqueConstraint("branch_id", "provider_event_id", name="uq_webhook_event_branch"),)
 
 
-class StaffDirectoryRecord(Base):
-    __tablename__ = "staff_directory"
-
-    id: Mapped[uuid.UUID] = uuid_pk()
-    nip: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
-    name: Mapped[str] = mapped_column(String(120), nullable=False)
-    region: Mapped[str] = mapped_column(String(32), default="jawa", server_default="jawa", nullable=False, index=True)
-    branch_label: Mapped[str] = mapped_column(String(120), default="", nullable=False, index=True)
-    company: Mapped[str] = mapped_column(String(160), default="", nullable=False)
-    sub_division: Mapped[str] = mapped_column(String(160), default="", nullable=False)
-    position: Mapped[str] = mapped_column(String(160), default="", nullable=False)
-    employment_status: Mapped[str] = mapped_column(String(80), default="", nullable=False)
-    phone: Mapped[str] = mapped_column(String(32), default="", nullable=False)
-    email: Mapped[str] = mapped_column(String(255), default="", nullable=False, index=True)
-    synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
-
-
 class GoldPriceSnapshot(Base):
     __tablename__ = "gold_price_snapshots"
 
@@ -339,24 +317,5 @@ class GoldPriceSnapshot(Base):
     price_date: Mapped[date] = mapped_column(Date, unique=True, nullable=False, index=True)
     source_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
-
-
-class CrmCustomer(Base):
-    __tablename__ = "crm_customers"
-
-    id: Mapped[uuid.UUID] = uuid_pk()
-    crm_id: Mapped[int] = mapped_column(BigInteger, unique=True, nullable=False, index=True)
-    name: Mapped[str] = mapped_column(String(180), nullable=False, index=True)
-    phone: Mapped[str | None] = mapped_column(String(32), index=True)
-    phone_normalized: Mapped[str | None] = mapped_column(String(24), index=True)
-    email: Mapped[str | None] = mapped_column(String(255), index=True)
-    gender: Mapped[str | None] = mapped_column(String(32))
-    religion: Mapped[str | None] = mapped_column(String(64))
-    birth_date: Mapped[date | None] = mapped_column(Date)
-    is_google_maps_reviewed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    crm_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

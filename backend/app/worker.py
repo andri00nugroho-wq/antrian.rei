@@ -654,7 +654,6 @@ async def run() -> None:
     last_monitor_cs_poll = 0.0
     last_monitor_cs_counters_sync = 0.0
     last_lm_rei_sync = 0.0
-    last_crm_customer_sync = 0.0
     last_recover_stuck = 0.0
     last_autoclaim = 0.0
     last_dispatch = 0.0
@@ -693,15 +692,6 @@ async def run() -> None:
                     except Exception as exc:
                         logger.warning("Sinkronisasi counter Monitor-CS gagal: %s", exc)
                     last_monitor_cs_counters_sync = current
-                if settings.crm_api_enabled and current - last_crm_customer_sync >= max(60, settings.crm_customer_sync_interval_seconds):
-                    try:
-                        from .services.crm_customers import sync_crm_customers
-
-                        async with SessionLocal() as db:
-                            await sync_crm_customers(db)
-                    except Exception as exc:
-                        logger.warning("Sinkronisasi otomatis CRM customers gagal: %s", exc)
-                    last_crm_customer_sync = current
                 if current - last_scheduler >= 30:
                     try:
                         await scheduler_tick()

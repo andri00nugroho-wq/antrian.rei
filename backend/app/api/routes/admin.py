@@ -16,7 +16,6 @@ from ...models import (
     JobStatus,
     MediaAsset,
     Service,
-    StaffDirectoryRecord,
     Ticket,
     TicketStatus,
     User,
@@ -341,27 +340,16 @@ async def list_branch_staff_directory(
     from ...services.staff_directory import (
         StaffDirectoryError,
         branch_label_matches,
-        ensure_staff_directory_synced,
-        sync_staff_directory_to_db,
+        get_staff_directory_entries,
     )
 
-    source = "postgres"
     try:
-        if refresh:
-            async with db.begin_nested():
-                await sync_staff_directory_to_db(db)
-            await db.commit()
-            source = "api_synced"
-        else:
-            source = await ensure_staff_directory_synced(db, max_age_minutes=30)
+        source, synced_at, rows = await get_staff_directory_entries(force_refresh=refresh, max_age_minutes=30)
     except StaffDirectoryError:
-        source = "postgres_fallback"
+        source, synced_at, rows = "api_unavailable", None, []
 
-    rows = (
-        await db.execute(select(StaffDirectoryRecord).order_by(StaffDirectoryRecord.name.asc()))
-    ).scalars().all()
     term = (search or "").strip().lower()
-    matched: list[StaffDirectoryRecord] = []
+    matched = []
     for row in rows:
         if not branch_label_matches(scope.branch.name, row.branch_label):
             continue
@@ -377,7 +365,7 @@ async def list_branch_staff_directory(
         limit=len(matched) or 1,
         offset=0,
         source=source,
-        synced_at=matched[0].synced_at if matched else None,
+        synced_at=synced_at,
         items=[
             StaffDirectoryEntryRead(
                 nip=row.nip,

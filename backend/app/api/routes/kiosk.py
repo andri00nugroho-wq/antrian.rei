@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...config import get_settings
 from ...database import get_db
-from ...models import CrmCustomer, Ticket, User
+from ...models import Ticket, User
 from ...schemas import KioskTicketCreate, KioskTicketReceipt
 from ...security import get_current_user, resolve_user_branch
 from ...services.branch_service import resolve_branch_wa_config
@@ -47,18 +47,7 @@ async def lookup_customer(
     )
     name = result.scalar_one_or_none()
     if not name:
-        crm_result = await db.execute(
-            select(CrmCustomer.name)
-            .where(
-                CrmCustomer.phone_normalized.is_not(None),
-                CrmCustomer.phone_normalized.ilike(f"%{clean_phone[-8:]}"),
-            )
-            .order_by(CrmCustomer.crm_id.desc())
-            .limit(1)
-        )
-        name = crm_result.scalar_one_or_none()
-    if not name:
-        name = await lookup_and_cache_crm_customer_by_phone(db, clean_phone)
+        name = await lookup_and_cache_crm_customer_by_phone(clean_phone)
     return {"found": bool(name), "customer_name": name}
 
 
