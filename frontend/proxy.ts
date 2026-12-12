@@ -47,6 +47,13 @@ function isAllowedTrackingPath(pathname: string, method: string): boolean {
   return false;
 }
 
+// Skip middleware for hashed build assets: they are always allowed (also on the
+// tracking host) and never need header rewriting, so running proxy() on them only
+// burns CPU on every static request.
+export const config = {
+  matcher: ["/((?!_next/static/|_next/image).*)"],
+};
+
 export default function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 

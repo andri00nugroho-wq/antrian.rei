@@ -57,7 +57,11 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Content-Security-Policy", value: cspHeader }],
       },
       {
-        source: "/:asset(.*\\.(?:webp|png|jpg|jpeg|svg|ico|woff2?|css|js|webmanifest))",
+        source: "/:asset((?!_next/static/).*\\.(?:webp|png|jpg|jpeg|svg|ico|woff2?|css|js|webmanifest))",
+        headers: [{ key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" }],
+      },
+      {
+        source: "/:asset(.*-[a-f0-9]{8,}\\.(?:webp|png|jpg|jpeg|svg|ico|woff2?|css|js|webmanifest))",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
       {
